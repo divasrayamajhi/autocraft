@@ -287,6 +287,12 @@ export function normalizeCompanySlug(companyInput: string): string {
     .slice(0, 63);
 }
 
+export function isDeveloperSubdomainHost(): boolean {
+  if (typeof window === 'undefined' || isPreviewOrLocalHost()) return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === `dev.${APP_ROOT_DOMAIN}` || host === `developer.${APP_ROOT_DOMAIN}`;
+}
+
 export function getUrlSubdomainIfPresent(): string | null {
   if (typeof window === 'undefined') return null;
 
@@ -294,13 +300,18 @@ export function getUrlSubdomainIfPresent(): string | null {
     const host = window.location.hostname.toLowerCase();
     if (host.endsWith(`.${APP_ROOT_DOMAIN}`)) {
       const sub = host.slice(0, -(`.${APP_ROOT_DOMAIN}`).length);
-      if (sub && sub !== 'www' && SUBDOMAIN_PATTERN.test(sub)) {
+      if (sub && sub !== 'www' && sub !== 'dev' && sub !== 'developer' && SUBDOMAIN_PATTERN.test(sub)) {
         return sub;
       }
     }
   }
 
   try {
+    const pathname = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+    const workspaceMatch = pathname.match(/^\/workspace\/([a-z0-9-]+)$/);
+    if (workspaceMatch && SUBDOMAIN_PATTERN.test(workspaceMatch[1])) {
+      return workspaceMatch[1];
+    }
     const params = new URLSearchParams(window.location.search);
     const paramTenant = params.get('tenant')?.trim().toLowerCase();
     if (paramTenant && SUBDOMAIN_PATTERN.test(paramTenant)) {
@@ -312,7 +323,38 @@ export function getUrlSubdomainIfPresent(): string | null {
   return null;
 }
 
-export function syncBrowserToTenantSubdomain(subdomain: string): void {
+export function syncBrowserPortalPath(
+  path: '/' | '/developer' | '/workspace',
+  query?: Record<string, string | undefined>,
+  pushHistory = false
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.origin + path);
+    if (query) {
+      Object.entries(query).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') {
+          url.searchParams.set(key, value);
+        }
+      });
+    }
+    const nextUrl = url.pathname + url.search;
+    const currentUrl = window.location.pathname + window.location.search;
+    if (nextUrl === currentUrl) return;
+    if (pushHistory) {
+      window.history.pushState({}, '', nextUrl);
+    } else {
+      window.history.replaceState({}, '', nextUrl);
+    }
+  } catch {
+    // Ignore history API restrictions
+  }
+}
+
+export function syncBrowserToTenantSubdomain(
+  subdomain: string,
+  options?: { demo?: boolean }
+): void {
   if (typeof window === 'undefined') return;
   const clean = subdomain.trim().toLowerCase();
   if (!SUBDOMAIN_PATTERN.test(clean)) return;
@@ -322,33 +364,21 @@ export function syncBrowserToTenantSubdomain(subdomain: string): void {
   // On the production custom domain (autocraftpro.com.np), route to <tenant>.autocraftpro.com.np
   const host = window.location.hostname.toLowerCase();
   if (host === APP_ROOT_DOMAIN || host === `www.${APP_ROOT_DOMAIN}`) {
-    window.location.assign(`${window.location.protocol}//${clean}.${APP_ROOT_DOMAIN}/`);
+    const demoSuffix = options?.demo ? '?demo=1' : '';
+    window.location.assign(`${window.location.protocol}//${clean}.${APP_ROOT_DOMAIN}/${demoSuffix}`);
     return;
   }
 
-  // On Cloud Run / preview / localhost, reflect the active tenant subdomain cleanly in the URL query
-  try {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('portal');
-    url.searchParams.delete('company');
-    url.searchParams.set('tenant', clean);
-    window.history.replaceState({}, '', url.toString());
-  } catch {
-    // Ignore history API restrictions
-  }
+  // On Cloud Run / preview / localhost / Firebase Hosting, reflect the workspace portal & tenant cleanly
+  syncBrowserPortalPath('/workspace', {
+    tenant: clean,
+    ...(options?.demo ? { demo: '1' } : {}),
+  });
 }
 
 export function clearBrowserPortalParams(): void {
   if (typeof window === 'undefined') return;
-  try {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('tenant');
-    url.searchParams.delete('portal');
-    url.searchParams.delete('company');
-    window.history.replaceState({}, '', url.toString());
-  } catch {
-    // Ignore history API restrictions
-  }
+  syncBrowserPortalPath('/');
 }
 
 export function getActiveTenantSubdomain(): string {

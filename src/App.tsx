@@ -16,12 +16,14 @@ import {
   getDemoSessionMode,
   getUrlSubdomainIfPresent,
   isDemoSessionActive,
+  isDeveloperSubdomainHost,
   loadDemoTenantWorkspaceSnapshot,
   normalizeCompanySlug,
   readDemoDevelopers,
   saveDemoTenantWorkspaceSnapshot,
   setActiveTenantSubdomain,
   setDemoSessionMode,
+  syncBrowserPortalPath,
   syncBrowserToTenantSubdomain,
   TenantRecord,
   waitForOnboardingIfActive,
@@ -108,32 +110,98 @@ type SurfaceMode =
 
 const LAST_SURFACE_STORAGE_KEY = 'AUTOCRAFT_LAST_SURFACE';
 
+interface UrlPortalIntent {
+  portal: 'site' | 'developer' | 'workspace' | null;
+  demo: boolean;
+  tenantSlug: string | null;
+  companyHint: string;
+}
+
+function resolveUrlPortalIntent(): UrlPortalIntent {
+  if (typeof window === 'undefined') {
+    return { portal: null, demo: false, tenantSlug: null, companyHint: '' };
+  }
+  try {
+    const pathname = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+    const params = new URLSearchParams(window.location.search);
+    const portalParam = params.get('portal')?.trim().toLowerCase();
+    const demo = params.get('demo') === '1' || params.get('demo') === 'true';
+    const tenantSlug = getUrlSubdomainIfPresent();
+    const companyHint = params.get('company')?.trim() || tenantSlug || '';
+
+    if (portalParam === 'site') {
+      return { portal: 'site', demo: false, tenantSlug: null, companyHint: '' };
+    }
+    if (
+      pathname === '/developer' ||
+      pathname.startsWith('/developer/') ||
+      portalParam === 'developer' ||
+      isDeveloperSubdomainHost()
+    ) {
+      return { portal: 'developer', demo, tenantSlug: null, companyHint: '' };
+    }
+    if (
+      pathname === '/workspace' ||
+      pathname.startsWith('/workspace/') ||
+      portalParam === 'workspace' ||
+      Boolean(tenantSlug)
+    ) {
+      return { portal: 'workspace', demo, tenantSlug, companyHint };
+    }
+    return { portal: null, demo, tenantSlug: null, companyHint };
+  } catch {
+    return { portal: null, demo: false, tenantSlug: null, companyHint: '' };
+  }
+}
+
 function getInitialSurfaceMode(): SurfaceMode {
   if (typeof window === 'undefined') return 'public_site';
+  const urlIntent = resolveUrlPortalIntent();
+
+  if (urlIntent.portal === 'site') {
+    setDemoSessionMode(null);
+    return 'public_site';
+  }
+
+  if (urlIntent.portal === 'developer') {
+    if (urlIntent.demo) {
+      setDemoSessionMode('developer');
+      return 'developer_portal';
+    }
+    if (getDemoSessionMode() === 'developer') {
+      return 'developer_portal';
+    }
+    if (getDemoSessionMode() === 'workspace') {
+      setDemoSessionMode(null);
+    }
+    return 'developer_login';
+  }
+
+  if (urlIntent.portal === 'workspace') {
+    if (urlIntent.tenantSlug) {
+      setActiveTenantSubdomain(urlIntent.tenantSlug);
+    }
+    if (urlIntent.demo) {
+      setDemoSessionMode('workspace');
+      return 'tenant_workspace';
+    }
+    if (getDemoSessionMode() === 'workspace') {
+      return 'tenant_workspace';
+    }
+    if (getDemoSessionMode() === 'developer') {
+      setDemoSessionMode(null);
+    }
+    return 'workspace_login';
+  }
+
   const demoMode = getDemoSessionMode();
   if (demoMode === 'developer') return 'developer_portal';
   if (demoMode === 'workspace') return 'tenant_workspace';
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const portal = params.get('portal');
-    if (portal === 'developer') return 'developer_login';
-    if (portal === 'workspace') return 'workspace_login';
-  } catch {
-    // Ignore URL errors
-  }
   return 'public_site';
 }
 
 function getInitialCompanyHint(): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const company = params.get('company')?.trim();
-    if (company) return company;
-  } catch {
-    // Ignore URL errors
-  }
-  return '';
+  return resolveUrlPortalIntent().companyHint;
 }
 
 export default function App() {
@@ -344,17 +412,30 @@ export default function App() {
         setFirebaseUser(null);
         setIsCloudHydrating(false);
 
+        const urlIntent = resolveUrlPortalIntent();
+        if (urlIntent.portal === 'developer' && urlIntent.demo) {
+          setDemoSessionMode('developer');
+        } else if (urlIntent.portal === 'workspace' && urlIntent.demo) {
+          setDemoSessionMode('workspace');
+          if (urlIntent.tenantSlug) setActiveTenantSubdomain(urlIntent.tenantSlug);
+        }
+
         const demoMode = getDemoSessionMode();
         if (demoMode === 'developer') {
           const demoTenants = await apiClient.listAllTenants();
           if (!active) return;
+          setDeveloperIdentity({
+            name: 'Divas Rayamajhi',
+            email: 'divasrayamajhi2@gmail.com',
+          });
           setAllTenants(demoTenants);
           setIsDemoMode(true);
+          syncBrowserPortalPath('/developer', { demo: '1' });
           setSurfaceMode('developer_portal');
         } else if (demoMode === 'workspace') {
           const demoTenants = await apiClient.listAllTenants();
           if (!active) return;
-          const urlSub = getUrlSubdomainIfPresent();
+          const urlSub = urlIntent.tenantSlug || getUrlSubdomainIfPresent();
           const selected =
             (urlSub && demoTenants.find((t) => t.subdomain === urlSub)) || demoTenants[0] || null;
           setAllTenants(demoTenants);
@@ -366,9 +447,10 @@ export default function App() {
             const snap = loadDemoTenantWorkspaceSnapshot(selected);
             storage.saveDatabase(snap);
             storage.bindAuthenticatedUser(
-              selected.adminEmail || 'demo@autocraftpro.com.np',
+              selected.adminEmail || `admin@${selected.subdomain}.${APP_ROOT_DOMAIN}`,
               `${selected.companyName} Admin`
             );
+            syncBrowserToTenantSubdomain(selected.subdomain, { demo: true });
           }
           setDb(storage.getDatabase());
           setIsDemoMode(true);
@@ -424,17 +506,20 @@ export default function App() {
 
         const intent = loginIntentRef.current;
         loginIntentRef.current = null;
+        const urlIntent = resolveUrlPortalIntent();
 
         // Route A: Developer Portal Session
         if (
           intent?.type === 'developer' ||
-          (!intent && savedSurface === 'developer_portal')
+          (!intent && urlIntent.portal === 'developer') ||
+          (!intent && urlIntent.portal === null && savedSurface === 'developer_portal')
         ) {
           if (!developerFlag) {
             setAuthError(
               'This account is not registered in Developer Accounts. Contact the platform owner to grant developer access.'
             );
             setFirebaseUser(null);
+            syncBrowserPortalPath('/developer');
             setSurfaceMode('developer_login');
             void signOut(auth);
             return;
@@ -460,6 +545,7 @@ export default function App() {
           } catch {
             // Ignore storage restrictions
           }
+          syncBrowserPortalPath('/developer');
           setSurfaceMode('developer_portal');
           return;
         }
@@ -681,7 +767,7 @@ export default function App() {
         storageUsedBytes: bytes,
         activeUsersCount: (nextDb.users || []).filter((u) => u.isActive !== false).length || 1,
       });
-      syncBrowserToTenantSubdomain(tenant.subdomain);
+      syncBrowserToTenantSubdomain(tenant.subdomain, { demo: true });
       setActiveTab('dashboard');
       setSurfaceMode('tenant_workspace');
       setIsCloudHydrating(false);
@@ -723,7 +809,7 @@ export default function App() {
     setActiveTenant(null);
     activeTenantRef.current = null;
     setActiveWorkspaceOwnerUid(null);
-    clearBrowserPortalParams();
+    syncBrowserPortalPath('/developer', { demo: '1' }, true);
     setDeveloperIdentity({
       name: 'Divas Rayamajhi',
       email: 'divasrayamajhi2@gmail.com',
@@ -735,6 +821,40 @@ export default function App() {
       setAuthReady(true);
     });
   }, []);
+
+  // Support browser Back/Forward navigation across the 3 independent portal routes
+  useEffect(() => {
+    const handlePopState = () => {
+      const intent = resolveUrlPortalIntent();
+      setAuthError(null);
+      if (intent.portal === 'developer') {
+        if (intent.demo) {
+          handleEnterDeveloperDemo();
+        } else {
+          setDemoSessionMode(null);
+          setIsDemoMode(false);
+          setSurfaceMode('developer_login');
+        }
+        return;
+      }
+      if (intent.portal === 'workspace') {
+        if (intent.demo) {
+          handleEnterWorkspaceDemo(intent.companyHint || undefined);
+        } else {
+          setDemoSessionMode(null);
+          setIsDemoMode(false);
+          setWorkspaceCompanyHint(intent.companyHint);
+          setSurfaceMode('workspace_login');
+        }
+        return;
+      }
+      setDemoSessionMode(null);
+      setIsDemoMode(false);
+      setSurfaceMode('public_site');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [handleEnterDeveloperDemo, handleEnterWorkspaceDemo]);
 
   const handleDeveloperGoogleSignIn = useCallback(async () => {
     setAuthError(null);
@@ -926,6 +1046,7 @@ export default function App() {
     void signOut(auth);
     setWorkspaceCompanyHint(tenantSubdomain);
     setAuthError(null);
+    syncBrowserPortalPath('/workspace', { company: tenantSubdomain }, true);
     setSurfaceMode('workspace_login');
   }, []);
 
@@ -2747,10 +2868,12 @@ export default function App() {
         onOpenWorkspaceLogin={(hint) => {
           setAuthError(null);
           setWorkspaceCompanyHint(hint || '');
+          syncBrowserPortalPath('/workspace', hint ? { company: hint } : undefined, true);
           setSurfaceMode('workspace_login');
         }}
         onOpenDeveloperLogin={() => {
           setAuthError(null);
+          syncBrowserPortalPath('/developer', undefined, true);
           setSurfaceMode('developer_login');
         }}
       />
@@ -2766,11 +2889,12 @@ export default function App() {
         initialCompanyHint={workspaceCompanyHint}
         onBackToWebsite={() => {
           setAuthError(null);
-          clearBrowserPortalParams();
+          syncBrowserPortalPath('/', undefined, true);
           setSurfaceMode('public_site');
         }}
         onSwitchMode={(nextMode) => {
           setAuthError(null);
+          syncBrowserPortalPath(nextMode === 'workspace' ? '/workspace' : '/developer', undefined, true);
           setSurfaceMode(nextMode === 'workspace' ? 'workspace_login' : 'developer_login');
         }}
         onWorkspaceSignIn={handleWorkspaceSignIn}
