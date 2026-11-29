@@ -29,6 +29,17 @@
         "isActive": {
           "type": "boolean"
         },
+        "emailVerified": {
+          "type": "boolean"
+        },
+        "verificationSentAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "lastPasswordResetSentAt": {
+          "type": "string",
+          "maxLength": 40
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -385,6 +396,9 @@
         "subdomain": { "type": "string", "minLength": 2, "maxLength": 63, "pattern": "^[a-z0-9](?:[a-z0-9\\-]{0,61}[a-z0-9])?$" },
         "companyName": { "type": "string", "minLength": 2, "maxLength": 160 },
         "adminEmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "adminEmailVerified": { "type": "boolean" },
+        "verificationSentAt": { "type": "string", "maxLength": 40 },
+        "lastPasswordResetSentAt": { "type": "string", "maxLength": 40 },
         "panVatNumber": { "type": "string", "maxLength": 40 },
         "city": { "type": "string", "maxLength": 100 },
         "address": { "type": "string", "maxLength": 240 },
@@ -393,6 +407,11 @@
         "plan": { "type": "string", "enum": ["Starter", "Professional", "Enterprise"] },
         "storageQuotaMb": { "type": "number" },
         "bandwidthQuotaGb": { "type": "number" },
+        "maxStaffUsers": { "type": "number" },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 240 },
+        "enabledModules": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 500 },
         "storageUsedBytes": { "type": "number" },
         "bandwidthUsedBytes": { "type": "number" },
         "networkRequestsCount": { "type": "number" },
@@ -406,6 +425,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "subdomain", "companyName", "isActive", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "DeveloperAuditLog": {
+      "title": "DeveloperAuditLog",
+      "description": "Immutable platform developer governance audit trail for tenant provisioning, password resets, verification emails, and account actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetType": { "type": "string", "enum": ["tenant", "developer", "platform"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "actorEmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "action", "targetType", "targetId", "summary", "actorEmail", "actorUid", "createdAt", "updatedAt"]
     },
     "TenantIntegrationRecord": {
       "title": "TenantIntegrationRecord",
@@ -433,6 +469,10 @@
     "/tenants/{tenantId}": {
       "schema": { "$ref": "#/entities/TenantWorkspace" },
       "description": "Multi-tenant company workspaces keyed by subdomain."
+    },
+    "/developer_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/DeveloperAuditLog" },
+      "description": "Immutable developer governance audit logs."
     },
     "/tenant_integrations/{integrationId}": {
       "schema": { "$ref": "#/entities/TenantIntegrationRecord" },

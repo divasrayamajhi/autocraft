@@ -96,13 +96,20 @@ service cloud.firestore {
     // =========================================================================
     function isValidAdminUser(data, adminId) {
       return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'name', 'role', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'name', 'role', 'isActive',
+          'emailVerified', 'verificationSentAt', 'lastPasswordResetSentAt',
+          'createdAt', 'updatedAt'
+        ])
         && isValidId(data.uid)
         && data.uid == adminId
         && isValidString(data.email, 3, 254)
         && isValidOptionalString(data, 'name', 120)
         && (!('role' in data) || data.role in ['Super Developer', 'Platform Engineer', 'Support Engineer'])
         && (!('isActive' in data) || data.isActive is bool)
+        && (!('emailVerified' in data) || data.emailVerified is bool)
+        && isValidOptionalString(data, 'verificationSentAt', 40)
+        && isValidOptionalString(data, 'lastPasswordResetSentAt', 40)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -110,11 +117,13 @@ service cloud.firestore {
     function isValidTenantWorkspace(data, tenantId) {
       return data.keys().hasAll(['id', 'subdomain', 'companyName', 'isActive', 'ownerUid', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'id', 'subdomain', 'companyName', 'adminEmail', 'panVatNumber',
+          'id', 'subdomain', 'companyName', 'adminEmail', 'adminEmailVerified',
+          'verificationSentAt', 'lastPasswordResetSentAt', 'panVatNumber',
           'city', 'address', 'contactNumber', 'fiscalYear', 'plan',
-          'storageQuotaMb', 'bandwidthQuotaGb', 'storageUsedBytes',
-          'bandwidthUsedBytes', 'networkRequestsCount', 'readOpsCount',
-          'writeOpsCount', 'docCount', 'activeUsersCount',
+          'storageQuotaMb', 'bandwidthQuotaGb', 'maxStaffUsers',
+          'maintenanceMode', 'maintenanceMessage', 'enabledModules', 'notes',
+          'storageUsedBytes', 'bandwidthUsedBytes', 'networkRequestsCount',
+          'readOpsCount', 'writeOpsCount', 'docCount', 'activeUsersCount',
           'isActive', 'ownerUid', 'createdAt', 'updatedAt'
         ])
         && isValidSubdomain(data.id)
@@ -123,6 +132,9 @@ service cloud.firestore {
         && data.subdomain == tenantId
         && isValidString(data.companyName, 2, 160)
         && (!('adminEmail' in data) || isValidString(data.adminEmail, 3, 254))
+        && (!('adminEmailVerified' in data) || data.adminEmailVerified is bool)
+        && isValidOptionalString(data, 'verificationSentAt', 40)
+        && isValidOptionalString(data, 'lastPasswordResetSentAt', 40)
         && isValidOptionalString(data, 'panVatNumber', 40)
         && isValidOptionalString(data, 'city', 100)
         && isValidOptionalString(data, 'address', 240)
@@ -131,6 +143,11 @@ service cloud.firestore {
         && (!('plan' in data) || data.plan in ['Starter', 'Professional', 'Enterprise'])
         && (!('storageQuotaMb' in data) || (isValidNumber(data.storageQuotaMb) && data.storageQuotaMb >= 1 && data.storageQuotaMb <= 102400))
         && (!('bandwidthQuotaGb' in data) || (isValidNumber(data.bandwidthQuotaGb) && data.bandwidthQuotaGb >= 1 && data.bandwidthQuotaGb <= 10240))
+        && (!('maxStaffUsers' in data) || (isValidNumber(data.maxStaffUsers) && data.maxStaffUsers >= 1 && data.maxStaffUsers <= 500))
+        && (!('maintenanceMode' in data) || data.maintenanceMode is bool)
+        && isValidOptionalString(data, 'maintenanceMessage', 240)
+        && (!('enabledModules' in data) || (data.enabledModules is list && data.enabledModules.size() <= 10 && (data.enabledModules.size() == 0 || data.enabledModules[0] is string)))
+        && isValidOptionalString(data, 'notes', 500)
         && (!('storageUsedBytes' in data) || (isValidNumber(data.storageUsedBytes) && data.storageUsedBytes >= 0))
         && (!('bandwidthUsedBytes' in data) || (isValidNumber(data.bandwidthUsedBytes) && data.bandwidthUsedBytes >= 0))
         && (!('networkRequestsCount' in data) || (isValidNumber(data.networkRequestsCount) && data.networkRequestsCount >= 0))
@@ -140,6 +157,28 @@ service cloud.firestore {
         && (!('activeUsersCount' in data) || (isValidNumber(data.activeUsersCount) && data.activeUsersCount >= 0))
         && data.isActive is bool
         && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeveloperAuditLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'action', 'targetType', 'targetId', 'summary',
+          'actorEmail', 'actorUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'action', 'targetType', 'targetId', 'summary',
+          'actorEmail', 'actorUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == logId
+        && isValidString(data.action, 1, 80)
+        && data.targetType in ['tenant', 'developer', 'platform']
+        && isValidString(data.targetId, 1, 128)
+        && isValidString(data.summary, 1, 400)
+        && isValidString(data.actorEmail, 3, 254)
+        && isValidId(data.actorUid)
+        && data.actorUid == request.auth.uid
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -440,7 +479,10 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'name', 'role', 'isActive', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'name', 'role', 'isActive',
+          'emailVerified', 'verificationSentAt', 'lastPasswordResetSentAt', 'updatedAt'
+        ]);
       allow delete: if isValidId(adminId) && isAdmin();
     }
 
@@ -475,22 +517,24 @@ service cloud.firestore {
         && (
           // Tier 1: Platform Developer Super Admin has full tenant lifecycle control
           isAdmin() ||
-          // Tier 2a: Provisioned Tenant Admin claiming placeholder ownerUid on first verified sign-in
+          // Tier 2a: Provisioned Tenant Admin claiming placeholder ownerUid & recording verified status on first verified sign-in
           (
             existing().isActive == true
             && 'adminEmail' in existing()
             && existing().adminEmail == request.auth.token.email
-            && existing().ownerUid.matches('^tenant_[a-z0-9_\\-]+$')
+            && (existing().ownerUid == request.auth.uid || existing().ownerUid.matches('^tenant_[a-z0-9_\\-]+$'))
             && incoming().ownerUid == request.auth.uid
-            && incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'updatedAt'])
+            && (!('adminEmailVerified' in incoming()) || incoming().adminEmailVerified == true)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'adminEmailVerified', 'updatedAt'])
           ) ||
-          // Tier 2b: Active Tenant Admin updating profile metadata & telemetry counters (cannot alter quotas, plan, or isActive)
+          // Tier 2b: Active Tenant Admin updating profile metadata & telemetry counters (cannot alter quotas, modules, maintenance, or isActive)
           (
             existing().isActive == true
             && isOwner(existing().ownerUid)
             && incoming().ownerUid == existing().ownerUid
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'companyName', 'panVatNumber', 'city', 'address', 'contactNumber', 'fiscalYear',
+              'adminEmailVerified',
               'storageUsedBytes', 'bandwidthUsedBytes', 'networkRequestsCount',
               'readOpsCount', 'writeOpsCount', 'docCount', 'activeUsersCount', 'updatedAt'
             ])
@@ -498,6 +542,19 @@ service cloud.firestore {
         );
       // Strictly Developer / Platform Admin only can delete tenants
       allow delete: if isValidSubdomain(tenantId) && isVerifiedUser() && isAdmin();
+    }
+
+    // 4.2b Immutable Developer Governance Audit Log
+    match /developer_audit_logs/{logId} {
+      allow get: if isValidId(logId) && isVerifiedUser() && (resource == null || isAdmin());
+      allow list: if isVerifiedUser()
+        && (isBootstrappedAdmin() || resource.data.actorUid == request.auth.uid);
+      allow create: if isValidId(logId)
+        && isVerifiedUser()
+        && isValidDeveloperAuditLog(incoming(), logId)
+        && hasValidCreateTimestamps(incoming())
+        && isAdmin();
+      allow update, delete: if false;
     }
 
     // 4.3 Per-Tenant Integration Settings (Masked Hints Only, Owner-Isolated)

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   onAuthStateChanged,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -26,6 +27,7 @@ import {
   syncBrowserPortalPath,
   syncBrowserToTenantSubdomain,
   TenantRecord,
+  verifyDemoAccountPassword,
   waitForOnboardingIfActive,
 } from './services/apiClient';
 import { 
@@ -52,7 +54,7 @@ import { CloudSyncModal } from './components/common/CloudSyncModal';
 import { PrintInvoiceModal } from './components/common/PrintInvoiceModal';
 import { PrintGatePassModal } from './components/common/PrintGatePassModal';
 import { KeyboardShortcutsModal } from './components/common/KeyboardShortcutsModal';
-import { AuthScreen } from './components/auth/AuthScreen';
+import { AuthScreen, AuthScreenMode } from './components/auth/AuthScreen';
 import {
   ensureGlobalEscapeListener,
   isEditableTarget,
@@ -413,7 +415,10 @@ export default function App() {
         setIsCloudHydrating(false);
 
         const urlIntent = resolveUrlPortalIntent();
-        if (urlIntent.portal === 'developer' && urlIntent.demo) {
+        if (urlIntent.portal === 'site') {
+          setDemoSessionMode(null);
+          setSurfaceMode('public_site');
+        } else if (urlIntent.portal === 'developer' && urlIntent.demo) {
           setDemoSessionMode('developer');
         } else if (urlIntent.portal === 'workspace' && urlIntent.demo) {
           setDemoSessionMode('workspace');
@@ -471,7 +476,7 @@ export default function App() {
 
       if (!fbUser.emailVerified) {
         setAuthError(
-          'Please verify your email address before signing in, or use Continue with Google on Developer Login.'
+          'Please verify your email address before signing in. Check your inbox or click Resend Verification Email below.'
         );
         firestoreSync.resetTracking();
         setFirebaseUser(null);
@@ -581,6 +586,16 @@ export default function App() {
             void signOut(auth);
             return;
           }
+          if (wsResult.status === 'maintenance') {
+            setAuthError(
+              wsResult.tenant?.maintenanceMessage ||
+                `Workspace "${targetCompany}" is temporarily in maintenance mode. Please try again shortly.`
+            );
+            setFirebaseUser(null);
+            setSurfaceMode('workspace_login');
+            void signOut(auth);
+            return;
+          }
           if (wsResult.status === 'unauthorized' || !wsResult.tenant) {
             setAuthError(
               `Your account is not authorized to sign in to "${targetCompany}". Enter your tenant Admin credentials or an authorized Developer account.`
@@ -674,6 +689,13 @@ export default function App() {
       '9': 'admin_settings',
     };
 
+    const isModuleEnabled = (tab: TabType): boolean => {
+      if (tab === 'dashboard' || tab === 'admin_settings' || tab === 'admin') return true;
+      const mods = activeTenant?.enabledModules;
+      if (!mods || mods.length === 0) return true;
+      return (mods as string[]).includes(tab);
+    };
+
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (surfaceMode !== 'tenant_workspace') return;
 
@@ -686,6 +708,7 @@ export default function App() {
 
       // Alt + N -> Quick New Vehicle Intake (Job Cards)
       if (e.altKey && e.key.toLowerCase() === 'n') {
+        if (!isModuleEnabled('jobcards')) return;
         e.preventDefault();
         setActiveTab('jobcards');
         setQuickIntakeTrigger((n) => n + 1);
@@ -694,8 +717,10 @@ export default function App() {
 
       // Alt + 1..9 / 0 -> Switch primary modules
       if (e.altKey && !e.ctrlKey && !e.metaKey && TAB_SHORTCUTS[e.key]) {
+        const nextTab = TAB_SHORTCUTS[e.key];
+        if (!isModuleEnabled(nextTab)) return;
         e.preventDefault();
-        setActiveTab(TAB_SHORTCUTS[e.key]);
+        setActiveTab(nextTab);
         setIsMobileNavOpen(false);
         return;
       }
@@ -715,7 +740,22 @@ export default function App() {
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [surfaceMode]);
+  }, [surfaceMode, activeTenant]);
+
+  // Guard activeTab if a developer disables a module on the active tenant
+  useEffect(() => {
+    if (
+      activeTab === 'dashboard' ||
+      activeTab === 'admin_settings' ||
+      activeTab === 'admin'
+    ) {
+      return;
+    }
+    const mods = activeTenant?.enabledModules;
+    if (mods && mods.length > 0 && !(mods as string[]).includes(activeTab)) {
+      setActiveTab('dashboard');
+    }
+  }, [activeTab, activeTenant]);
 
   // Sync state changes with local cache & Cloud Firestore persistence (scoped to active tenant ownerUid)
   const updateDb = (partial: Partial<AppDatabase>) => {
@@ -884,11 +924,21 @@ export default function App() {
           code === 'auth/invalid-credential' ||
           code === 'auth/user-not-found')
       ) {
+        const passwordValid = await verifyDemoAccountPassword(normalizedEmail, password);
+        if (!passwordValid) {
+          throw new Error('Invalid password for this developer account. Use Forgot Password if needed.');
+        }
+        if (matchedDemoDev.emailVerified === false) {
+          throw new Error(
+            'Please verify your developer email address before signing in. (In Sandbox mode, you can also toggle verification inside Developer Accounts.)'
+          );
+        }
         setDemoSessionMode('developer');
         setIsDemoMode(true);
         setDeveloperIdentity({ name: matchedDemoDev.name, email: matchedDemoDev.email });
         const demoTenants = await apiClient.listAllTenants();
         setAllTenants(demoTenants);
+        syncBrowserPortalPath('/developer', { demo: '1' });
         setSurfaceMode('developer_portal');
         return;
       }
@@ -918,7 +968,7 @@ export default function App() {
           if (!fbUser.emailVerified) {
             await signOut(auth).catch(() => {});
             throw new Error(
-              'Please verify your work email address before signing into your workspace.'
+              'Please verify your work email address before signing into your workspace. Check your inbox or click Resend Verification Email below.'
             );
           }
 
@@ -940,6 +990,13 @@ export default function App() {
             await signOut(auth).catch(() => {});
             throw new Error(
               `Workspace "${companyName}" is currently suspended. Please contact your platform administrator.`
+            );
+          }
+          if (wsResult.status === 'maintenance') {
+            await signOut(auth).catch(() => {});
+            throw new Error(
+              wsResult.tenant?.maintenanceMessage ||
+                `Workspace "${companyName}" is temporarily under maintenance. Please retry shortly.`
             );
           }
           if (wsResult.status === 'unauthorized' || !wsResult.tenant) {
@@ -1000,7 +1057,32 @@ export default function App() {
             throw new Error(`Workspace "${matchedTenant.companyName}" is currently suspended.`);
           }
 
+          if (matchedTenant.maintenanceMode && !matchedDev) {
+            setDemoSessionMode(null);
+            throw new Error(
+              matchedTenant.maintenanceMessage ||
+                `Workspace "${matchedTenant.companyName}" is currently in maintenance mode.`
+            );
+          }
+
           if (matchedDev || isTenantAdmin) {
+            const passwordValid = await verifyDemoAccountPassword(normalizedEmail, password);
+            if (!passwordValid) {
+              setDemoSessionMode(null);
+              throw new Error('Invalid password. Verify your password or use Forgot Password.');
+            }
+            if (matchedDev && matchedDev.emailVerified === false) {
+              setDemoSessionMode(null);
+              throw new Error(
+                'Please verify your developer email address before signing into a tenant workspace.'
+              );
+            }
+            if (!matchedDev && isTenantAdmin && matchedTenant.adminEmailVerified === false) {
+              setDemoSessionMode(null);
+              throw new Error(
+                'Please verify your Tenant Admin email address before signing in. (Check your verification email or toggle verification inside Developer Portal Sandbox.)'
+              );
+            }
             await enterDemoTenantWorkspace(
               matchedTenant,
               normalizedEmail,
@@ -1024,6 +1106,53 @@ export default function App() {
       }
     },
     [enterDemoTenantWorkspace, hydrateCloudTenantWorkspace]
+  );
+
+  const handleRequestPasswordReset = useCallback(
+    async (email: string, mode: AuthScreenMode, companyHint?: string): Promise<string> => {
+      const slug = companyHint ? normalizeCompanySlug(companyHint) : undefined;
+      const res = await apiClient.sendPasswordReset(email, {
+        type: mode === 'developer' ? 'developer' : 'tenant',
+        targetId: slug && slug.length >= 2 ? slug : undefined,
+        companyName: companyHint,
+      });
+      return res.message;
+    },
+    []
+  );
+
+  const handleResendVerification = useCallback(
+    async (email: string, password: string): Promise<string> => {
+      const normalizedEmail = email.trim().toLowerCase();
+      manualAuthFlowRef.current = true;
+      try {
+        const cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
+        if (cred.user.emailVerified) {
+          await signOut(auth).catch(() => {});
+          return 'Your email address is already verified. You can sign in now.';
+        }
+        await sendEmailVerification(cred.user);
+        await signOut(auth).catch(() => {});
+        return `Verification email resent to ${normalizedEmail}. Open the link in your inbox, then sign in again.`;
+      } catch (err) {
+        await signOut(auth).catch(() => {});
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: string }).code)
+            : '';
+        if (code === 'auth/too-many-requests') {
+          throw new Error('Verification email was sent recently. Please check your inbox or spam folder before requesting another.');
+        }
+        throw new Error(
+          err instanceof Error
+            ? err.message
+            : 'Unable to resend verification email. Confirm your email and password are correct.'
+        );
+      } finally {
+        manualAuthFlowRef.current = false;
+      }
+    },
+    []
   );
 
   // From Developer Portal: routes strictly to Workspace Login (forces Developer ID & Password entry)
@@ -2900,6 +3029,8 @@ export default function App() {
         onWorkspaceSignIn={handleWorkspaceSignIn}
         onDeveloperEmailSignIn={handleDeveloperEmailSignIn}
         onDeveloperGoogleSignIn={handleDeveloperGoogleSignIn}
+        onRequestPasswordReset={handleRequestPasswordReset}
+        onResendVerification={handleResendVerification}
         onEnterWorkspaceDemo={handleEnterWorkspaceDemo}
         onEnterDeveloperDemo={handleEnterDeveloperDemo}
       />

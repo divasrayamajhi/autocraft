@@ -10,7 +10,14 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signOut as firebaseSignOut,
+  updateProfile,
+} from 'firebase/auth';
+import { auth, db, getProvisioningAuth, handleFirestoreError, OperationType } from '../firebase';
 import { COLLECTIONS, firestoreSync } from './firestoreSyncService';
 import { AppDatabase, storage } from './storageService';
 
@@ -25,6 +32,8 @@ const DEMO_SESSION_MODE_KEY = 'AUTOCRAFT_DEMO_SESSION_MODE';
 const DEMO_INTEGRATIONS_STORAGE_KEY = 'AUTOCRAFT_DEMO_INTEGRATIONS';
 const DEMO_TENANTS_STORAGE_KEY = 'AUTOCRAFT_DEMO_TENANTS_V1';
 const DEMO_DEVELOPERS_STORAGE_KEY = 'AUTOCRAFT_DEMO_DEVELOPERS_V1';
+const DEMO_AUDIT_LOGS_STORAGE_KEY = 'AUTOCRAFT_DEMO_AUDIT_LOGS_V1';
+const DEMO_PASSWORD_HASHES_KEY = 'AUTOCRAFT_DEMO_PWD_HASHES_V1';
 const DEMO_TENANT_DB_PREFIX = 'AUTOCRAFT_DEMO_TENANT_DB_';
 const SUBDOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const ALLOWED_PROVIDERS = new Set(['ird_cbms', 'sparrow_sms', 'fonepay', 'connectips']);
@@ -33,6 +42,37 @@ export type TenantPlan = 'Starter' | 'Professional' | 'Enterprise';
 export type DeveloperRole = 'Super Developer' | 'Platform Engineer' | 'Support Engineer';
 export type DemoSessionMode = 'workspace' | 'developer' | null;
 
+export type TenantModuleKey =
+  | 'jobcards'
+  | 'customers'
+  | 'inventory'
+  | 'warranty'
+  | 'billing'
+  | 'accounting'
+  | 'analytics';
+
+export const ALL_TENANT_MODULES: Array<{
+  key: TenantModuleKey;
+  label: string;
+  description: string;
+}> = [
+  { key: 'jobcards', label: 'Job Cards & Bays', description: 'Vehicle intake, bay dispatch, technician allocation & gate locks' },
+  { key: 'customers', label: 'Customer Garages', description: 'Owner profiles, multi-vehicle history & service reminders' },
+  { key: 'inventory', label: 'Spare Parts Master', description: 'SKU inventory, barcode lookup, POs & OTC counter sales' },
+  { key: 'warranty', label: 'Warranty & Claims', description: 'OEM warranty records, claim lifecycle & insurance tracking' },
+  { key: 'billing', label: 'Invoicing & IRD Tax', description: '13% Nepal VAT tax invoices, Fonepay/connectIPS & gate passes' },
+  { key: 'accounting', label: 'GL & VAT Ledger', description: 'Double-entry journals, trial balance, P&L & IRD VAT register' },
+  { key: 'analytics', label: 'BI & Performance', description: 'Bay efficiency, parts margin & revenue analytics' },
+];
+
+export const DEFAULT_ENABLED_MODULES: TenantModuleKey[] = ALL_TENANT_MODULES.map((m) => m.key);
+
+export interface AuthProvisionStatus {
+  authCreated: boolean;
+  verificationEmailSent: boolean;
+  notice?: string;
+}
+
 export interface DeveloperAccount {
   uid: string;
   email: string;
@@ -40,13 +80,18 @@ export interface DeveloperAccount {
   role: DeveloperRole;
   isActive: boolean;
   isBootstrapped?: boolean;
+  emailVerified?: boolean;
+  verificationSentAt?: string;
+  lastPasswordResetSentAt?: string;
   createdAt?: string;
   updatedAt?: string;
+  authProvisionStatus?: AuthProvisionStatus;
 }
 
 export interface CreateDeveloperPayload {
   name: string;
   email: string;
+  password: string;
   role: DeveloperRole;
   uid?: string;
 }
@@ -56,6 +101,9 @@ export interface UpdateDeveloperPayload {
   email?: string;
   role?: DeveloperRole;
   isActive?: boolean;
+  emailVerified?: boolean;
+  verificationSentAt?: string;
+  lastPasswordResetSentAt?: string;
 }
 
 export interface TenantInfo {
@@ -64,12 +112,17 @@ export interface TenantInfo {
   companyName: string;
   ownerUid?: string;
   adminEmail?: string;
+  adminEmailVerified?: boolean;
   panVatNumber?: string;
   city?: string;
   address?: string;
   contactNumber?: string;
   fiscalYear?: string;
   plan?: TenantPlan;
+  maxStaffUsers?: number;
+  maintenanceMode?: boolean;
+  maintenanceMessage?: string;
+  enabledModules?: TenantModuleKey[];
   isActive?: boolean;
 }
 
@@ -85,14 +138,22 @@ export interface TenantRecord {
   subdomain: string;
   companyName: string;
   adminEmail?: string;
+  adminEmailVerified?: boolean;
+  verificationSentAt?: string;
+  lastPasswordResetSentAt?: string;
   panVatNumber?: string;
   city?: string;
   address?: string;
   contactNumber?: string;
   fiscalYear?: string;
-  plan: TenantPlan;
+  plan?: TenantPlan;
   storageQuotaMb: number;
   bandwidthQuotaGb: number;
+  maxStaffUsers: number;
+  maintenanceMode: boolean;
+  maintenanceMessage?: string;
+  enabledModules: TenantModuleKey[];
+  notes?: string;
   storageUsedBytes: number;
   bandwidthUsedBytes: number;
   networkRequestsCount: number;
@@ -105,34 +166,56 @@ export interface TenantRecord {
   createdAt?: string;
   updatedAt?: string;
   collectionBreakdown?: TenantCollectionBreakdown[];
+  authProvisionStatus?: AuthProvisionStatus;
 }
 
 export interface CreateTenantPayload {
   companyName: string;
   subdomain: string;
   adminEmail: string;
+  adminPassword: string;
   panVatNumber?: string;
   city?: string;
   address?: string;
   contactNumber?: string;
   fiscalYear?: string;
-  plan?: TenantPlan;
   storageQuotaMb?: number;
   bandwidthQuotaGb?: number;
+  maxStaffUsers?: number;
+  enabledModules?: TenantModuleKey[];
+  notes?: string;
 }
 
 export interface UpdateTenantPayload {
   companyName?: string;
   adminEmail?: string;
+  adminEmailVerified?: boolean;
+  verificationSentAt?: string;
+  lastPasswordResetSentAt?: string;
   panVatNumber?: string;
   city?: string;
   address?: string;
   contactNumber?: string;
   fiscalYear?: string;
-  plan?: TenantPlan;
   storageQuotaMb?: number;
   bandwidthQuotaGb?: number;
+  maxStaffUsers?: number;
+  maintenanceMode?: boolean;
+  maintenanceMessage?: string;
+  enabledModules?: TenantModuleKey[];
+  notes?: string;
   isActive?: boolean;
+}
+
+export interface DeveloperAuditLogRecord {
+  id: string;
+  action: string;
+  targetType: 'tenant' | 'developer' | 'platform';
+  targetId: string;
+  summary: string;
+  actorEmail: string;
+  actorUid: string;
+  createdAt: string;
 }
 
 export interface ApiCustomerRow {
@@ -409,6 +492,177 @@ export function setActiveTenantSubdomain(subdomain: string): string {
   return valid;
 }
 
+async function hashSandboxPassword(email: string, password: string): Promise<string> {
+  const input = `${email.trim().toLowerCase()}::autocraft::${password}`;
+  if (typeof window !== 'undefined' && window.crypto?.subtle) {
+    const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return `fb_${input.length}`;
+}
+
+export async function setDemoAccountPassword(email: string, password: string): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.sessionStorage.getItem(DEMO_PASSWORD_HASHES_KEY);
+    const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+    map[email.trim().toLowerCase()] = await hashSandboxPassword(email, password);
+    window.sessionStorage.setItem(DEMO_PASSWORD_HASHES_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function verifyDemoAccountPassword(email: string, password: string): Promise<boolean> {
+  if (typeof window === 'undefined') return password.length >= 6;
+  try {
+    const raw = window.sessionStorage.getItem(DEMO_PASSWORD_HASHES_KEY);
+    const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+    const storedHash = map[email.trim().toLowerCase()];
+    if (!storedHash) {
+      // Pre-seeded demo accounts (lavish, himalayan, everest-ev, default devs) accept >= 6 char demo password
+      return password.length >= 6;
+    }
+    const candidateHash = await hashSandboxPassword(email, password);
+    return candidateHash === storedHash;
+  } catch {
+    return password.length >= 6;
+  }
+}
+
+function readDemoAuditLogs(): DeveloperAuditLogRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.sessionStorage.getItem(DEMO_AUDIT_LOGS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as DeveloperAuditLogRecord[];
+    }
+  } catch {
+    // Fallback to initial seed
+  }
+  const initial: DeveloperAuditLogRecord[] = [
+    {
+      id: 'log_seed_1',
+      action: 'TENANT_ONBOARDED',
+      targetType: 'tenant',
+      targetId: 'lavish',
+      summary: 'Provisioned Lavish Mobility (lavish.autocraftpro.com.np) with verified admin account.',
+      actorEmail: BOOTSTRAPPED_DEVELOPER_EMAIL,
+      actorUid: 'bootstrapped_super_dev',
+      createdAt: '2025-11-12T08:30:00.000Z',
+    },
+    {
+      id: 'log_seed_2',
+      action: 'DEVELOPER_ADDED',
+      targetType: 'developer',
+      targetId: 'dev_platform_ops',
+      summary: 'Authorized AutoCraft Platform Ops (dev@autocraftpro.com.np) as Platform Engineer.',
+      actorEmail: BOOTSTRAPPED_DEVELOPER_EMAIL,
+      actorUid: 'bootstrapped_super_dev',
+      createdAt: '2026-01-10T09:00:00.000Z',
+    },
+  ];
+  try {
+    window.sessionStorage.setItem(DEMO_AUDIT_LOGS_STORAGE_KEY, JSON.stringify(initial));
+  } catch {
+    // Ignore storage errors
+  }
+  return initial;
+}
+
+function writeDemoAuditLogs(logs: DeveloperAuditLogRecord[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(DEMO_AUDIT_LOGS_STORAGE_KEY, JSON.stringify(logs.slice(0, 100)));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+async function provisionFirebaseAuthWithVerification(
+  email: string,
+  password: string,
+  displayName: string,
+  portalReturnPath: '/workspace' | '/developer'
+): Promise<{ uid?: string; status: AuthProvisionStatus }> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (password.length < 8) {
+    throw new Error('Password must be at least 8 characters long.');
+  }
+
+  let provisionAuth;
+  try {
+    provisionAuth = await getProvisioningAuth();
+    const cred = await createUserWithEmailAndPassword(provisionAuth, cleanEmail, password);
+    try {
+      await updateProfile(cred.user, { displayName: displayName.slice(0, 120) });
+    } catch {
+      // Non-fatal display name error
+    }
+
+    let verificationSent = false;
+    let notice: string | undefined;
+    try {
+      const continueUrl =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}${portalReturnPath}`
+          : `https://${APP_ROOT_DOMAIN}${portalReturnPath}`;
+      await sendEmailVerification(cred.user, { url: continueUrl });
+      verificationSent = true;
+    } catch (verifyErr) {
+      notice =
+        verifyErr instanceof Error
+          ? `Account created, but verification email could not be sent automatically: ${verifyErr.message}`
+          : 'Account created, but verification email dispatch requires authorized domain setup in Firebase Console.';
+    }
+
+    const createdUid = cred.user.uid;
+    await firebaseSignOut(provisionAuth).catch(() => {});
+    return {
+      uid: createdUid,
+      status: {
+        authCreated: true,
+        verificationEmailSent: verificationSent,
+        notice,
+      },
+    };
+  } catch (err) {
+    if (provisionAuth) {
+      await firebaseSignOut(provisionAuth).catch(() => {});
+    }
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: string }).code)
+        : '';
+
+    if (code === 'auth/email-already-in-use') {
+      throw new Error(
+        `An authentication account already exists for "${cleanEmail}". Use a different email or dispatch a Password Reset email instead.`
+      );
+    }
+    if (code === 'auth/weak-password') {
+      throw new Error('Password is too weak. Use at least 8 characters with letters and numbers.');
+    }
+    if (code === 'auth/invalid-email') {
+      throw new Error(`"${cleanEmail}" is not a valid email address.`);
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return {
+        status: {
+          authCreated: false,
+          verificationEmailSent: false,
+          notice:
+            'Registry record saved, but Email/Password provider is not yet enabled in Firebase Console (Authentication → Sign-in method). Enable it to auto-provision live credentials and send verification emails.',
+        },
+      };
+    }
+    throw err;
+  }
+}
+
 function getDefaultDemoDevelopers(): DeveloperAccount[] {
   const now = new Date().toISOString();
   return [
@@ -419,6 +673,7 @@ function getDefaultDemoDevelopers(): DeveloperAccount[] {
       role: 'Super Developer',
       isActive: true,
       isBootstrapped: true,
+      emailVerified: true,
       createdAt: '2025-11-01T08:00:00.000Z',
       updatedAt: now,
     },
@@ -429,6 +684,7 @@ function getDefaultDemoDevelopers(): DeveloperAccount[] {
       role: 'Platform Engineer',
       isActive: true,
       isBootstrapped: false,
+      emailVerified: true,
       createdAt: '2026-01-10T09:00:00.000Z',
       updatedAt: now,
     },
@@ -544,23 +800,36 @@ function toIsoDate(ts: unknown): string {
 
 function normalizeTenantDoc(docId: string, data: Record<string, unknown>): TenantRecord {
   const subdomain = String(data.subdomain || docId);
-  const planRaw = String(data.plan || 'Professional');
-  const plan: TenantPlan =
-    planRaw === 'Starter' || planRaw === 'Enterprise' ? planRaw : 'Professional';
+  const validModuleSet = new Set<string>(DEFAULT_ENABLED_MODULES);
+  const rawModules = Array.isArray(data.enabledModules)
+    ? data.enabledModules
+        .map((m) => String(m))
+        .filter((m): m is TenantModuleKey => validModuleSet.has(m))
+    : DEFAULT_ENABLED_MODULES;
 
   return {
     id: docId,
     subdomain,
     companyName: String(data.companyName || formatCompanyLabel(subdomain)),
     adminEmail: data.adminEmail ? String(data.adminEmail) : undefined,
+    adminEmailVerified:
+      typeof data.adminEmailVerified === 'boolean' ? data.adminEmailVerified : true,
+    verificationSentAt: data.verificationSentAt ? String(data.verificationSentAt) : undefined,
+    lastPasswordResetSentAt: data.lastPasswordResetSentAt
+      ? String(data.lastPasswordResetSentAt)
+      : undefined,
     panVatNumber: data.panVatNumber ? String(data.panVatNumber) : undefined,
     city: data.city ? String(data.city) : undefined,
     address: data.address ? String(data.address) : undefined,
     contactNumber: data.contactNumber ? String(data.contactNumber) : undefined,
     fiscalYear: data.fiscalYear ? String(data.fiscalYear) : '2081/2082',
-    plan,
-    storageQuotaMb: Number(data.storageQuotaMb ?? (plan === 'Enterprise' ? 10240 : plan === 'Professional' ? 2048 : 512)),
-    bandwidthQuotaGb: Number(data.bandwidthQuotaGb ?? (plan === 'Enterprise' ? 500 : plan === 'Professional' ? 100 : 25)),
+    storageQuotaMb: Number(data.storageQuotaMb ?? 2048),
+    bandwidthQuotaGb: Number(data.bandwidthQuotaGb ?? 100),
+    maxStaffUsers: Number(data.maxStaffUsers ?? 25),
+    maintenanceMode: Boolean(data.maintenanceMode ?? false),
+    maintenanceMessage: data.maintenanceMessage ? String(data.maintenanceMessage) : undefined,
+    enabledModules: rawModules.length > 0 ? rawModules : DEFAULT_ENABLED_MODULES,
+    notes: data.notes ? String(data.notes) : undefined,
     storageUsedBytes: Number(data.storageUsedBytes ?? 0),
     bandwidthUsedBytes: Number(data.bandwidthUsedBytes ?? 0),
     networkRequestsCount: Number(data.networkRequestsCount ?? 0),
@@ -673,14 +942,18 @@ function getDefaultDemoTenants(): TenantRecord[] {
       subdomain: 'lavish',
       companyName: 'Lavish Mobility',
       adminEmail: 'admin@lavishmobility.com.np',
+      adminEmailVerified: true,
       panVatNumber: '609812453',
       city: 'Kathmandu',
       address: 'Ring Road, Sukedhara-04, Kathmandu',
       contactNumber: '+977-1-4378912',
       fiscalYear: '2081/2082',
-      plan: 'Enterprise',
       storageQuotaMb: 10240,
       bandwidthQuotaGb: 500,
+      maxStaffUsers: 40,
+      maintenanceMode: false,
+      enabledModules: [...DEFAULT_ENABLED_MODULES],
+      notes: 'Primary multi-brand EV & ICE flagship workshop in Sukedhara.',
       storageUsedBytes: localStats.storageUsedBytes,
       bandwidthUsedBytes: 184_520_400,
       networkRequestsCount: 14_820,
@@ -699,14 +972,18 @@ function getDefaultDemoTenants(): TenantRecord[] {
       subdomain: 'himalayan',
       companyName: 'Himalayan Auto Care',
       adminEmail: 'ops@himalayanautocare.com.np',
+      adminEmailVerified: true,
       panVatNumber: '304591827',
       city: 'Lalitpur',
       address: 'Satdobato Ring Road, Lalitpur',
       contactNumber: '+977-1-5541209',
       fiscalYear: '2081/2082',
-      plan: 'Professional',
       storageQuotaMb: 2048,
       bandwidthQuotaGb: 100,
+      maxStaffUsers: 15,
+      maintenanceMode: false,
+      enabledModules: [...DEFAULT_ENABLED_MODULES],
+      notes: 'Satdobato workshop — 10 mechanical + body bays.',
       storageUsedBytes: Math.round(localStats.storageUsedBytes * 0.72),
       bandwidthUsedBytes: 76_310_200,
       networkRequestsCount: 6_490,
@@ -724,14 +1001,18 @@ function getDefaultDemoTenants(): TenantRecord[] {
       subdomain: 'everest-ev',
       companyName: 'Everest EV Service Hub',
       adminEmail: 'director@everestev.com.np',
+      adminEmailVerified: true,
       panVatNumber: '612904318',
       city: 'Pokhara',
       address: 'Prithvi Chowk, Pokhara-08',
       contactNumber: '+977-61-539810',
       fiscalYear: '2081/2082',
-      plan: 'Starter',
-      storageQuotaMb: 512,
-      bandwidthQuotaGb: 25,
+      storageQuotaMb: 1024,
+      bandwidthQuotaGb: 50,
+      maxStaffUsers: 10,
+      maintenanceMode: false,
+      enabledModules: ['jobcards', 'customers', 'inventory', 'billing', 'accounting', 'analytics'],
+      notes: 'Dedicated EV battery & high-voltage diagnostic workshop in Pokhara.',
       storageUsedBytes: Math.round(localStats.storageUsedBytes * 0.45),
       bandwidthUsedBytes: 28_940_000,
       networkRequestsCount: 2_315,
@@ -926,7 +1207,7 @@ export const apiClient = {
     isDeveloper: boolean
   ): Promise<{
     tenant: TenantRecord | null;
-    status: 'ok' | 'not_found' | 'unauthorized' | 'suspended';
+    status: 'ok' | 'not_found' | 'unauthorized' | 'suspended' | 'maintenance';
   }> {
     const cleanInput = companyInput.trim().toLowerCase();
     const slug = normalizeCompanySlug(companyInput);
@@ -949,6 +1230,9 @@ export const apiClient = {
       }
       if (!matched.isActive && !isDeveloper) {
         return { tenant: matched, status: 'suspended' };
+      }
+      if (matched.maintenanceMode && !isDeveloper) {
+        return { tenant: matched, status: 'maintenance' };
       }
       const isTenantAdmin =
         Boolean(normalizedEmail) && matched.adminEmail?.toLowerCase() === normalizedEmail;
@@ -1017,6 +1301,10 @@ export const apiClient = {
       return { tenant: matched, status: 'suspended' };
     }
 
+    if (matched.maintenanceMode && !isDeveloper) {
+      return { tenant: matched, status: 'maintenance' };
+    }
+
     const isOwnerOrAdminEmail =
       matched.ownerUid === uid ||
       (Boolean(normalizedEmail) && matched.adminEmail?.toLowerCase() === normalizedEmail);
@@ -1025,19 +1313,20 @@ export const apiClient = {
       return { tenant: null, status: 'unauthorized' };
     }
 
-    // Claim placeholder ownerUid on first verified Tenant Admin sign-in
+    // Claim placeholder ownerUid & record email verification status on verified Tenant Admin sign-in
     if (
       !isDeveloper &&
-      matched.ownerUid.startsWith('tenant_') &&
       normalizedEmail &&
-      matched.adminEmail?.toLowerCase() === normalizedEmail
+      matched.adminEmail?.toLowerCase() === normalizedEmail &&
+      (matched.ownerUid.startsWith('tenant_') || matched.adminEmailVerified === false)
     ) {
       try {
         await updateDoc(doc(db, 'tenants', matched.id), {
           ownerUid: uid,
+          adminEmailVerified: true,
           updatedAt: serverTimestamp(),
         });
-        matched = { ...matched, ownerUid: uid };
+        matched = { ...matched, ownerUid: uid, adminEmailVerified: true };
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, `tenants/${matched.id}`);
       }
@@ -1074,19 +1363,24 @@ export const apiClient = {
         allTenants = [];
       }
       if (allTenants.length === 0 && email?.trim().toLowerCase() === BOOTSTRAPPED_DEVELOPER_EMAIL) {
-        const defaultCreated = await this.createTenantAsDeveloper({
-          companyName: DEFAULT_COMPANY_NAME,
-          subdomain: DEFAULT_SUBDOMAIN,
-          adminEmail: email || BOOTSTRAPPED_DEVELOPER_EMAIL,
-          panVatNumber: '609812453',
-          city: 'Kathmandu',
-          address: 'Ring Road, Sukedhara-04, Kathmandu',
-          contactNumber: '+977-1-4378912',
-          fiscalYear: '2081/2082',
-          plan: 'Enterprise',
-          storageQuotaMb: 10240,
-          bandwidthQuotaGb: 500,
-        }, uid);
+        const defaultCreated = await this.createTenantAsDeveloper(
+          {
+            companyName: DEFAULT_COMPANY_NAME,
+            subdomain: DEFAULT_SUBDOMAIN,
+            adminEmail: email || BOOTSTRAPPED_DEVELOPER_EMAIL,
+            adminPassword: '',
+            panVatNumber: '609812453',
+            city: 'Kathmandu',
+            address: 'Ring Road, Sukedhara-04, Kathmandu',
+            contactNumber: '+977-1-4378912',
+            fiscalYear: '2081/2082',
+            storageQuotaMb: 10240,
+            bandwidthQuotaGb: 500,
+            maxStaffUsers: 40,
+          },
+          uid,
+          { skipAuthProvisioning: true }
+        );
         setActiveTenantSubdomain(defaultCreated.subdomain);
         return { tenant: defaultCreated, allTenants: [defaultCreated], status: 'ok' };
       }
@@ -1164,6 +1458,11 @@ export const apiClient = {
           role,
           isActive: data.isActive !== false,
           isBootstrapped: emailVal.toLowerCase() === BOOTSTRAPPED_DEVELOPER_EMAIL,
+          emailVerified: typeof data.emailVerified === 'boolean' ? data.emailVerified : true,
+          verificationSentAt: data.verificationSentAt ? String(data.verificationSentAt) : undefined,
+          lastPasswordResetSentAt: data.lastPasswordResetSentAt
+            ? String(data.lastPasswordResetSentAt)
+            : undefined,
           createdAt: toIsoDate(data.createdAt),
           updatedAt: toIsoDate(data.updatedAt),
         };
@@ -1180,6 +1479,7 @@ export const apiClient = {
           role: 'Super Developer',
           isActive: true,
           isBootstrapped: true,
+          emailVerified: true,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         });
@@ -1191,11 +1491,12 @@ export const apiClient = {
   },
 
   /**
-   * Developer Portal Settings: add a new platform developer account.
+   * Developer Portal Settings: add a new platform developer account with password & email verification.
    */
   async addDeveloperAccount(payload: CreateDeveloperPayload): Promise<DeveloperAccount> {
     const cleanEmail = payload.email.trim().toLowerCase().slice(0, 254);
     const cleanName = payload.name.trim().slice(0, 120);
+    const password = payload.password || '';
     const role: DeveloperRole = payload.role || 'Platform Engineer';
 
     if (!cleanEmail.includes('@') || cleanEmail.length < 5) {
@@ -1204,18 +1505,22 @@ export const apiClient = {
     if (cleanName.length < 2) {
       throw new Error('Please enter the developer full name.');
     }
+    if (password.length < 8) {
+      throw new Error('Developer password must be at least 8 characters long.');
+    }
 
-    const explicitUid = (payload.uid || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
-    const docId =
-      explicitUid ||
-      `dev_${cleanEmail.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`.slice(0, 120);
+    const now = new Date().toISOString();
 
     if (isUsingDemoFallback()) {
       const existing = readDemoDevelopers();
       if (existing.some((d) => d.email.toLowerCase() === cleanEmail)) {
         throw new Error(`Developer account "${cleanEmail}" already exists.`);
       }
-      const now = new Date().toISOString();
+      const docId =
+        (payload.uid || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120) ||
+        `dev_${cleanEmail.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`.slice(0, 120);
+
+      await setDemoAccountPassword(cleanEmail, password);
       const created: DeveloperAccount = {
         uid: docId,
         email: cleanEmail,
@@ -1223,14 +1528,39 @@ export const apiClient = {
         role,
         isActive: true,
         isBootstrapped: false,
+        emailVerified: false,
+        verificationSentAt: now,
         createdAt: now,
         updatedAt: now,
+        authProvisionStatus: {
+          authCreated: true,
+          verificationEmailSent: true,
+        },
       };
       writeDemoDevelopers([...existing, created]);
+      await this.recordDeveloperAuditLog({
+        action: 'DEVELOPER_ADDED',
+        targetType: 'developer',
+        targetId: docId,
+        summary: `Created developer account ${cleanName} (${cleanEmail}) as ${role} and dispatched verification email.`,
+      });
       return created;
     }
 
     requireVerifiedUid();
+    const provision = await provisionFirebaseAuthWithVerification(
+      cleanEmail,
+      password,
+      cleanName,
+      '/developer'
+    );
+
+    const explicitUid = (payload.uid || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+    const docId =
+      provision.uid ||
+      explicitUid ||
+      `dev_${cleanEmail.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`.slice(0, 120);
+
     const ref = doc(db, 'admins', docId);
     try {
       const existing = await getDoc(ref);
@@ -1243,8 +1573,18 @@ export const apiClient = {
         name: cleanName,
         role,
         isActive: true,
+        emailVerified: false,
+        verificationSentAt: now,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+      });
+      await this.recordDeveloperAuditLog({
+        action: 'DEVELOPER_ADDED',
+        targetType: 'developer',
+        targetId: docId,
+        summary: `Created developer account ${cleanName} (${cleanEmail}) as ${role}. ${
+          provision.status.verificationEmailSent ? 'Verification email sent.' : 'Awaiting Firebase Email/Password activation.'
+        }`,
       });
       return {
         uid: docId,
@@ -1253,8 +1593,11 @@ export const apiClient = {
         role,
         isActive: true,
         isBootstrapped: false,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        emailVerified: false,
+        verificationSentAt: now,
+        createdAt: now,
+        updatedAt: now,
+        authProvisionStatus: provision.status,
       };
     } catch (err) {
       if (err instanceof Error && err.message.includes('already exists')) throw err;
@@ -1263,7 +1606,7 @@ export const apiClient = {
   },
 
   /**
-   * Developer Portal Settings: update a developer account's name, role, or active status.
+   * Developer Portal Settings: update a developer account's name, role, verification, or active status.
    */
   async updateDeveloperAccount(
     uid: string,
@@ -1294,6 +1637,11 @@ export const apiClient = {
     if (updates.email !== undefined) patch.email = updates.email.trim().toLowerCase().slice(0, 254);
     if (updates.role !== undefined) patch.role = updates.role;
     if (updates.isActive !== undefined) patch.isActive = Boolean(updates.isActive);
+    if (updates.emailVerified !== undefined) patch.emailVerified = Boolean(updates.emailVerified);
+    if (updates.verificationSentAt !== undefined)
+      patch.verificationSentAt = updates.verificationSentAt.slice(0, 40);
+    if (updates.lastPasswordResetSentAt !== undefined)
+      patch.lastPasswordResetSentAt = updates.lastPasswordResetSentAt.slice(0, 40);
 
     try {
       await updateDoc(ref, patch);
@@ -1305,6 +1653,11 @@ export const apiClient = {
         name: String(data.name || ''),
         role: (data.role as DeveloperRole) || 'Platform Engineer',
         isActive: data.isActive !== false,
+        emailVerified: typeof data.emailVerified === 'boolean' ? data.emailVerified : true,
+        verificationSentAt: data.verificationSentAt ? String(data.verificationSentAt) : undefined,
+        lastPasswordResetSentAt: data.lastPasswordResetSentAt
+          ? String(data.lastPasswordResetSentAt)
+          : undefined,
         createdAt: toIsoDate(data.createdAt),
         updatedAt: toIsoDate(data.updatedAt),
       };
@@ -1321,16 +1674,229 @@ export const apiClient = {
       throw new Error('The primary bootstrapped developer account cannot be deleted.');
     }
     if (isUsingDemoFallback()) {
+      const target = readDemoDevelopers().find((d) => d.uid === uid);
       const next = readDemoDevelopers().filter((d) => d.uid !== uid);
       writeDemoDevelopers(next);
+      await this.recordDeveloperAuditLog({
+        action: 'DEVELOPER_REVOKED',
+        targetType: 'developer',
+        targetId: uid,
+        summary: `Revoked developer access for ${target?.email || uid}.`,
+      });
       return { deleted: true };
     }
     requireVerifiedUid();
     try {
       await deleteDoc(doc(db, 'admins', uid));
+      await this.recordDeveloperAuditLog({
+        action: 'DEVELOPER_REVOKED',
+        targetType: 'developer',
+        targetId: uid,
+        summary: `Revoked developer account UID ${uid}.`,
+      });
       return { deleted: true };
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `admins/${uid}`);
+    }
+  },
+
+  /**
+   * Forgot Password Provision Workflow (Self-service & Developer-initiated).
+   * Dispatches an official Firebase password reset email and logs the event.
+   */
+  async sendPasswordReset(
+    email: string,
+    context?: {
+      type: 'tenant' | 'developer';
+      targetId?: string;
+      companyName?: string;
+      sandboxNewPassword?: string;
+    }
+  ): Promise<{ sent: boolean; sentAt: string; message: string }> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.includes('@') || cleanEmail.length < 5) {
+      throw new Error('Please enter a valid email address for password recovery.');
+    }
+    const now = new Date().toISOString();
+
+    if (isUsingDemoFallback()) {
+      if (context?.sandboxNewPassword && context.sandboxNewPassword.length >= 8) {
+        await setDemoAccountPassword(cleanEmail, context.sandboxNewPassword);
+      }
+      if (context?.type === 'tenant' && context.targetId) {
+        const list = readDemoTenants();
+        const idx = list.findIndex((t) => t.subdomain === context.targetId || t.id === context.targetId);
+        if (idx >= 0) {
+          list[idx] = { ...list[idx], lastPasswordResetSentAt: now, updatedAt: now };
+          writeDemoTenants(list);
+        }
+      } else if (context?.type === 'developer' && context.targetId) {
+        const list = readDemoDevelopers();
+        const idx = list.findIndex((d) => d.uid === context.targetId);
+        if (idx >= 0) {
+          list[idx] = { ...list[idx], lastPasswordResetSentAt: now, updatedAt: now };
+          writeDemoDevelopers(list);
+        }
+      }
+      if (context?.targetId) {
+        await this.recordDeveloperAuditLog({
+          action: 'PASSWORD_RESET_SENT',
+          targetType: context.type,
+          targetId: context.targetId,
+          summary: `Dispatched password reset link to ${cleanEmail}${
+            context.companyName ? ` (${context.companyName})` : ''
+          }.`,
+        });
+      }
+      return {
+        sent: true,
+        sentAt: now,
+        message: `Password reset email queued for ${cleanEmail} (Sandbox preview). In live Firebase mode, Firebase Auth emails a secure one-time reset link directly to this address.`,
+      };
+    }
+
+    const portalPath = context?.type === 'developer' ? '/developer' : '/workspace';
+    const continueUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${portalPath}`
+        : `https://${APP_ROOT_DOMAIN}${portalPath}`;
+
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail, { url: continueUrl });
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: string }).code)
+          : '';
+      if (code === 'auth/user-not-found') {
+        throw new Error(
+          `No Firebase Auth account exists yet for "${cleanEmail}". Confirm Email/Password authentication is enabled and the account has been provisioned.`
+        );
+      }
+      if (code === 'auth/invalid-email') {
+        throw new Error(`"${cleanEmail}" is not a valid email address.`);
+      }
+      throw new Error(
+        err instanceof Error ? err.message : 'Unable to send password reset email.'
+      );
+    }
+
+    // Record timestamp on Firestore doc if initiated from Developer Portal
+    if (auth.currentUser?.emailVerified && context?.targetId) {
+      try {
+        if (context.type === 'tenant') {
+          await updateDoc(doc(db, 'tenants', context.targetId), {
+            lastPasswordResetSentAt: now,
+            updatedAt: serverTimestamp(),
+          });
+        } else if (context.type === 'developer' && context.targetId !== 'bootstrapped_super_dev') {
+          await updateDoc(doc(db, 'admins', context.targetId), {
+            lastPasswordResetSentAt: now,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await this.recordDeveloperAuditLog({
+          action: 'PASSWORD_RESET_SENT',
+          targetType: context.type,
+          targetId: context.targetId,
+          summary: `Sent Firebase password reset email to ${cleanEmail}${
+            context.companyName ? ` (${context.companyName})` : ''
+          }.`,
+        });
+      } catch {
+        // Non-fatal metadata update
+      }
+    }
+
+    return {
+      sent: true,
+      sentAt: now,
+      message: `Password reset link sent to ${cleanEmail}. Completing the reset link also verifies their email address.`,
+    };
+  },
+
+  /**
+   * Developer Audit Log: list governance actions.
+   */
+  async listDeveloperAuditLogs(): Promise<DeveloperAuditLogRecord[]> {
+    if (isUsingDemoFallback()) {
+      return readDemoAuditLogs();
+    }
+    const { uid } = requireVerifiedUid();
+    try {
+      const isBootstrapped =
+        (auth.currentUser?.email || '').trim().toLowerCase() === BOOTSTRAPPED_DEVELOPER_EMAIL;
+      const snap = isBootstrapped
+        ? await getDocs(collection(db, 'developer_audit_logs'))
+        : await getDocs(
+            query(collection(db, 'developer_audit_logs'), where('actorUid', '==', uid))
+          );
+      return snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            id: d.id,
+            action: String(data.action || 'EVENT'),
+            targetType:
+              data.targetType === 'developer' || data.targetType === 'platform'
+                ? data.targetType
+                : 'tenant',
+            targetId: String(data.targetId || ''),
+            summary: String(data.summary || ''),
+            actorEmail: String(data.actorEmail || ''),
+            actorUid: String(data.actorUid || ''),
+            createdAt: toIsoDate(data.createdAt),
+          } as DeveloperAuditLogRecord;
+        })
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    } catch {
+      return [];
+    }
+  },
+
+  /**
+   * Developer Audit Log: append immutable governance entry.
+   */
+  async recordDeveloperAuditLog(entry: {
+    action: string;
+    targetType: 'tenant' | 'developer' | 'platform';
+    targetId: string;
+    summary: string;
+  }): Promise<void> {
+    const id = `log_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const now = new Date().toISOString();
+
+    if (isUsingDemoFallback()) {
+      const record: DeveloperAuditLogRecord = {
+        id,
+        action: entry.action.slice(0, 80),
+        targetType: entry.targetType,
+        targetId: entry.targetId.slice(0, 128),
+        summary: entry.summary.slice(0, 400),
+        actorEmail: BOOTSTRAPPED_DEVELOPER_EMAIL,
+        actorUid: 'bootstrapped_super_dev',
+        createdAt: now,
+      };
+      writeDemoAuditLogs([record, ...readDemoAuditLogs()]);
+      return;
+    }
+
+    const user = auth.currentUser;
+    if (!user?.emailVerified) return;
+    try {
+      await setDoc(doc(db, 'developer_audit_logs', id), {
+        id,
+        action: entry.action.slice(0, 80),
+        targetType: entry.targetType,
+        targetId: entry.targetId.slice(0, 128),
+        summary: entry.summary.slice(0, 400),
+        actorEmail: (user.email || BOOTSTRAPPED_DEVELOPER_EMAIL).slice(0, 254),
+        actorUid: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Best-effort audit recording
     }
   },
 
@@ -1354,24 +1920,26 @@ export const apiClient = {
   },
 
   /**
-   * Platform Developer Only: onboard & provision a brand-new client tenant workspace.
+   * Platform Developer Only: onboard & provision a brand-new client tenant workspace
+   * with a password-protected Tenant Admin Auth account and automatic email verification.
    */
   async createTenantAsDeveloper(
     payload: CreateTenantPayload,
-    explicitOwnerUid?: string
+    explicitOwnerUid?: string,
+    options?: { skipAuthProvisioning?: boolean }
   ): Promise<TenantRecord> {
     const cleanSub = payload.subdomain.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
     const cleanCompany = payload.companyName.trim().slice(0, 160);
     const cleanAdminEmail = payload.adminEmail.trim().toLowerCase().slice(0, 254);
-    const plan: TenantPlan = payload.plan || 'Professional';
-    const storageQuotaMb = Math.max(
-      1,
-      Math.min(102400, Number(payload.storageQuotaMb ?? (plan === 'Enterprise' ? 10240 : plan === 'Professional' ? 2048 : 512)))
-    );
-    const bandwidthQuotaGb = Math.max(
-      1,
-      Math.min(10240, Number(payload.bandwidthQuotaGb ?? (plan === 'Enterprise' ? 500 : plan === 'Professional' ? 100 : 25)))
-    );
+    const adminPassword = payload.adminPassword || '';
+    const storageQuotaMb = Math.max(1, Math.min(102400, Number(payload.storageQuotaMb ?? 2048)));
+    const bandwidthQuotaGb = Math.max(1, Math.min(10240, Number(payload.bandwidthQuotaGb ?? 100)));
+    const maxStaffUsers = Math.max(1, Math.min(500, Number(payload.maxStaffUsers ?? 25)));
+    const validModuleSet = new Set<string>(DEFAULT_ENABLED_MODULES);
+    const enabledModules: TenantModuleKey[] =
+      payload.enabledModules && payload.enabledModules.length > 0
+        ? payload.enabledModules.filter((m): m is TenantModuleKey => validModuleSet.has(m))
+        : [...DEFAULT_ENABLED_MODULES];
 
     if (!SUBDOMAIN_PATTERN.test(cleanSub) || cleanSub.length < 2) {
       throw new Error('Subdomain must be 2–63 lowercase letters, digits, or internal hyphens.');
@@ -1382,30 +1950,42 @@ export const apiClient = {
     if (!cleanAdminEmail.includes('@') || cleanAdminEmail.length < 5) {
       throw new Error('Please provide a valid Tenant Admin email address.');
     }
+    if (!options?.skipAuthProvisioning && adminPassword.length < 8) {
+      throw new Error('Tenant Admin password must be at least 8 characters long.');
+    }
 
-    const ownerUid =
-      explicitOwnerUid ||
-      `tenant_${cleanSub.replace(/[^a-z0-9_-]/g, '_')}`.slice(0, 120);
+    const now = new Date().toISOString();
 
     if (isUsingDemoFallback()) {
       const existingList = readDemoTenants();
       if (existingList.some((t) => t.subdomain === cleanSub)) {
         throw new Error(`Subdomain "${cleanSub}" is already onboarded.`);
       }
-      const now = new Date().toISOString();
+      if (!options?.skipAuthProvisioning && adminPassword) {
+        await setDemoAccountPassword(cleanAdminEmail, adminPassword);
+      }
+      const ownerUid =
+        explicitOwnerUid ||
+        `tenant_${cleanSub.replace(/[^a-z0-9_-]/g, '_')}`.slice(0, 120);
+
       const created: TenantRecord = {
         id: cleanSub,
         subdomain: cleanSub,
         companyName: cleanCompany,
         adminEmail: cleanAdminEmail,
+        adminEmailVerified: Boolean(options?.skipAuthProvisioning),
+        verificationSentAt: options?.skipAuthProvisioning ? undefined : now,
         panVatNumber: (payload.panVatNumber || '').trim().slice(0, 40) || '601234567',
         city: (payload.city || '').trim().slice(0, 100) || 'Kathmandu',
         address: (payload.address || '').trim().slice(0, 240) || 'Kathmandu, Nepal',
         contactNumber: (payload.contactNumber || '').trim().slice(0, 80) || '+977-1-4000000',
         fiscalYear: (payload.fiscalYear || '').trim().slice(0, 30) || '2081/2082',
-        plan,
         storageQuotaMb,
         bandwidthQuotaGb,
+        maxStaffUsers,
+        maintenanceMode: false,
+        enabledModules,
+        notes: (payload.notes || '').trim().slice(0, 500) || undefined,
         storageUsedBytes: 0,
         bandwidthUsedBytes: 0,
         networkRequestsCount: 1,
@@ -1417,6 +1997,10 @@ export const apiClient = {
         ownerUid,
         createdAt: now,
         updatedAt: now,
+        authProvisionStatus: {
+          authCreated: !options?.skipAuthProvisioning,
+          verificationEmailSent: !options?.skipAuthProvisioning,
+        },
       };
       const seededSnapshot = loadDemoTenantWorkspaceSnapshot(created);
       const stats = computeLocalDatabaseBreakdown(seededSnapshot);
@@ -1426,6 +2010,12 @@ export const apiClient = {
       created.bandwidthUsedBytes = stats.storageUsedBytes;
       created.collectionBreakdown = stats.breakdown;
       writeDemoTenants([...existingList, created]);
+      await this.recordDeveloperAuditLog({
+        action: 'TENANT_ONBOARDED',
+        targetType: 'tenant',
+        targetId: cleanSub,
+        summary: `Onboarded ${cleanCompany} (${cleanSub}.${APP_ROOT_DOMAIN}) for ${cleanAdminEmail} and sent verification email.`,
+      });
       return created;
     }
 
@@ -1433,25 +2023,48 @@ export const apiClient = {
     const ref = doc(db, 'tenants', cleanSub);
     const path = `tenants/${cleanSub}`;
 
-    try {
-      const existing = await getDoc(ref);
-      if (existing.exists()) {
-        throw new Error(`Subdomain "${cleanSub}" is already onboarded.`);
-      }
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      throw new Error(`Subdomain "${cleanSub}" is already onboarded.`);
+    }
 
+    let authProvisionStatus: AuthProvisionStatus | undefined;
+    let resolvedOwnerUid =
+      explicitOwnerUid ||
+      `tenant_${cleanSub.replace(/[^a-z0-9_-]/g, '_')}`.slice(0, 120);
+
+    if (!options?.skipAuthProvisioning) {
+      const provision = await provisionFirebaseAuthWithVerification(
+        cleanAdminEmail,
+        adminPassword,
+        `${cleanCompany} Admin`,
+        '/workspace'
+      );
+      authProvisionStatus = provision.status;
+      if (provision.uid) {
+        resolvedOwnerUid = provision.uid;
+      }
+    }
+
+    try {
       const writePayload: Record<string, unknown> = {
         id: cleanSub,
         subdomain: cleanSub,
         companyName: cleanCompany,
         adminEmail: cleanAdminEmail,
+        adminEmailVerified: Boolean(options?.skipAuthProvisioning),
+        ...(options?.skipAuthProvisioning ? {} : { verificationSentAt: now }),
         panVatNumber: (payload.panVatNumber || '').trim().slice(0, 40),
         city: (payload.city || 'Kathmandu').trim().slice(0, 100),
         address: (payload.address || '').trim().slice(0, 240),
         contactNumber: (payload.contactNumber || '').trim().slice(0, 80),
         fiscalYear: (payload.fiscalYear || '2081/2082').trim().slice(0, 30),
-        plan,
         storageQuotaMb,
         bandwidthQuotaGb,
+        maxStaffUsers,
+        maintenanceMode: false,
+        enabledModules,
+        ...((payload.notes || '').trim() ? { notes: (payload.notes || '').trim().slice(0, 500) } : {}),
         storageUsedBytes: 0,
         bandwidthUsedBytes: 0,
         networkRequestsCount: 1,
@@ -1460,18 +2073,33 @@ export const apiClient = {
         docCount: 0,
         activeUsersCount: 1,
         isActive: true,
-        ownerUid,
+        ownerUid: resolvedOwnerUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
 
       await setDoc(ref, writePayload);
 
-      return normalizeTenantDoc(cleanSub, {
-        ...writePayload,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+      await this.recordDeveloperAuditLog({
+        action: 'TENANT_ONBOARDED',
+        targetType: 'tenant',
+        targetId: cleanSub,
+        summary: `Onboarded ${cleanCompany} (${cleanSub}.${APP_ROOT_DOMAIN}) for ${cleanAdminEmail}. ${
+          authProvisionStatus?.verificationEmailSent
+            ? 'Verification email sent.'
+            : 'Workspace registered.'
+        }`,
       });
+
+      const normalized = normalizeTenantDoc(cleanSub, {
+        ...writePayload,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return {
+        ...normalized,
+        authProvisionStatus,
+      };
     } catch (err) {
       if (err instanceof Error && err.message.includes('already onboarded')) {
         throw err;
@@ -1481,7 +2109,8 @@ export const apiClient = {
   },
 
   /**
-   * Platform Developer Only: update tenant status (active/suspended), plan, quotas, or contact metadata.
+   * Platform Developer Only: update any aspect of a tenant (identity, admin email, verification, quotas,
+   * staff seat limit, enabled modules, maintenance mode, status, and internal notes).
    */
   async updateTenantAsDeveloper(
     subdomain: string,
@@ -1500,6 +2129,12 @@ export const apiClient = {
       };
       list[idx] = next;
       writeDemoTenants(list);
+      await this.recordDeveloperAuditLog({
+        action: 'TENANT_UPDATED',
+        targetType: 'tenant',
+        targetId: cleanSub,
+        summary: `Updated tenant configuration for ${next.companyName} (${Object.keys(updates).join(', ')}).`,
+      });
       return next;
     }
 
@@ -1508,20 +2143,99 @@ export const apiClient = {
     const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
     if (updates.companyName !== undefined) patch.companyName = updates.companyName.trim().slice(0, 160);
     if (updates.adminEmail !== undefined) patch.adminEmail = updates.adminEmail.trim().toLowerCase().slice(0, 254);
+    if (updates.adminEmailVerified !== undefined)
+      patch.adminEmailVerified = Boolean(updates.adminEmailVerified);
+    if (updates.verificationSentAt !== undefined)
+      patch.verificationSentAt = updates.verificationSentAt.slice(0, 40);
+    if (updates.lastPasswordResetSentAt !== undefined)
+      patch.lastPasswordResetSentAt = updates.lastPasswordResetSentAt.slice(0, 40);
     if (updates.panVatNumber !== undefined) patch.panVatNumber = updates.panVatNumber.trim().slice(0, 40);
     if (updates.city !== undefined) patch.city = updates.city.trim().slice(0, 100);
     if (updates.address !== undefined) patch.address = updates.address.trim().slice(0, 240);
     if (updates.contactNumber !== undefined) patch.contactNumber = updates.contactNumber.trim().slice(0, 80);
     if (updates.fiscalYear !== undefined) patch.fiscalYear = updates.fiscalYear.trim().slice(0, 30);
-    if (updates.plan !== undefined) patch.plan = updates.plan;
-    if (updates.storageQuotaMb !== undefined) patch.storageQuotaMb = Math.max(1, Math.min(102400, Number(updates.storageQuotaMb)));
-    if (updates.bandwidthQuotaGb !== undefined) patch.bandwidthQuotaGb = Math.max(1, Math.min(10240, Number(updates.bandwidthQuotaGb)));
+    if (updates.storageQuotaMb !== undefined)
+      patch.storageQuotaMb = Math.max(1, Math.min(102400, Number(updates.storageQuotaMb)));
+    if (updates.bandwidthQuotaGb !== undefined)
+      patch.bandwidthQuotaGb = Math.max(1, Math.min(10240, Number(updates.bandwidthQuotaGb)));
+    if (updates.maxStaffUsers !== undefined)
+      patch.maxStaffUsers = Math.max(1, Math.min(500, Number(updates.maxStaffUsers)));
+    if (updates.maintenanceMode !== undefined)
+      patch.maintenanceMode = Boolean(updates.maintenanceMode);
+    if (updates.maintenanceMessage !== undefined)
+      patch.maintenanceMessage = updates.maintenanceMessage.trim().slice(0, 240);
+    if (updates.enabledModules !== undefined) {
+      const validSet = new Set<string>(DEFAULT_ENABLED_MODULES);
+      patch.enabledModules = updates.enabledModules
+        .filter((m): m is TenantModuleKey => validSet.has(m))
+        .slice(0, 10);
+    }
+    if (updates.notes !== undefined) patch.notes = updates.notes.trim().slice(0, 500);
     if (updates.isActive !== undefined) patch.isActive = Boolean(updates.isActive);
 
     try {
       await updateDoc(ref, patch);
       const refreshed = await getDoc(ref);
-      return normalizeTenantDoc(cleanSub, (refreshed.data() || {}) as Record<string, unknown>);
+      const result = normalizeTenantDoc(cleanSub, (refreshed.data() || {}) as Record<string, unknown>);
+      await this.recordDeveloperAuditLog({
+        action: 'TENANT_UPDATED',
+        targetType: 'tenant',
+        targetId: cleanSub,
+        summary: `Updated tenant ${result.companyName} (${Object.keys(updates).join(', ')}).`,
+      });
+      return result;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `tenants/${cleanSub}`);
+    }
+  },
+
+  /**
+   * Platform Developer Only: reset monthly bandwidth & network request counters for a tenant.
+   */
+  async resetTenantTelemetry(subdomain: string): Promise<TenantRecord> {
+    const cleanSub = subdomain.trim().toLowerCase();
+    if (isUsingDemoFallback()) {
+      const list = readDemoTenants();
+      const idx = list.findIndex((t) => t.subdomain === cleanSub);
+      if (idx < 0) throw new Error(`Tenant "${cleanSub}" not found.`);
+      const next: TenantRecord = {
+        ...list[idx],
+        bandwidthUsedBytes: 0,
+        networkRequestsCount: 0,
+        readOpsCount: 0,
+        writeOpsCount: 0,
+        updatedAt: new Date().toISOString(),
+      };
+      list[idx] = next;
+      writeDemoTenants(list);
+      await this.recordDeveloperAuditLog({
+        action: 'TELEMETRY_RESET',
+        targetType: 'tenant',
+        targetId: cleanSub,
+        summary: `Reset bandwidth & network telemetry counters for ${next.companyName}.`,
+      });
+      return next;
+    }
+
+    requireVerifiedUid();
+    const ref = doc(db, 'tenants', cleanSub);
+    try {
+      await updateDoc(ref, {
+        bandwidthUsedBytes: 0,
+        networkRequestsCount: 0,
+        readOpsCount: 0,
+        writeOpsCount: 0,
+        updatedAt: serverTimestamp(),
+      });
+      const refreshed = await getDoc(ref);
+      const result = normalizeTenantDoc(cleanSub, (refreshed.data() || {}) as Record<string, unknown>);
+      await this.recordDeveloperAuditLog({
+        action: 'TELEMETRY_RESET',
+        targetType: 'tenant',
+        targetId: cleanSub,
+        summary: `Reset bandwidth & network telemetry counters for ${result.companyName}.`,
+      });
+      return result;
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `tenants/${cleanSub}`);
     }
@@ -1533,6 +2247,7 @@ export const apiClient = {
   async deleteTenantAsDeveloper(subdomain: string): Promise<{ deleted: boolean }> {
     const cleanSub = subdomain.trim().toLowerCase();
     if (isUsingDemoFallback()) {
+      const target = readDemoTenants().find((t) => t.subdomain === cleanSub);
       const list = readDemoTenants().filter((t) => t.subdomain !== cleanSub);
       writeDemoTenants(list);
       try {
@@ -1540,11 +2255,23 @@ export const apiClient = {
       } catch {
         // Ignore storage error
       }
+      await this.recordDeveloperAuditLog({
+        action: 'TENANT_REMOVED',
+        targetType: 'tenant',
+        targetId: cleanSub,
+        summary: `Removed tenant ${target?.companyName || cleanSub} from platform registry.`,
+      });
       return { deleted: true };
     }
     requireVerifiedUid();
     try {
       await deleteDoc(doc(db, 'tenants', cleanSub));
+      await this.recordDeveloperAuditLog({
+        action: 'TENANT_REMOVED',
+        targetType: 'tenant',
+        targetId: cleanSub,
+        summary: `Removed tenant "${cleanSub}" from platform registry.`,
+      });
       return { deleted: true };
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `tenants/${cleanSub}`);

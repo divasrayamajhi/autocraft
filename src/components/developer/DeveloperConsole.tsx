@@ -1,29 +1,44 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
   Building2,
+  Check,
   CheckCircle2,
+  ClipboardList,
+  Copy,
   Database,
-  Edit3,
+  Download,
+  Eye,
+  EyeOff,
   ExternalLink,
   Globe,
   HardDrive,
   KeyRound,
+  Layers,
   Loader2,
   LogOut,
+  Mail,
+  MailCheck,
   Menu,
   Network,
   PauseCircle,
   PlayCircle,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
+  Send,
   Server,
+  ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
   Trash2,
   UserPlus,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -37,19 +52,24 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  ALL_TENANT_MODULES,
   apiClient,
   APP_ROOT_DOMAIN,
   CreateDeveloperPayload,
   CreateTenantPayload,
+  DEFAULT_ENABLED_MODULES,
   DeveloperAccount,
+  DeveloperAuditLogRecord,
   DeveloperRole,
-  TenantPlan,
+  normalizeCompanySlug,
+  TenantModuleKey,
   TenantRecord,
   UpdateTenantPayload,
 } from '../../services/apiClient';
 import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
 
-export type DeveloperPortalSection = 'overview' | 'tenants' | 'developers';
+export type DeveloperPortalSection = 'overview' | 'tenants' | 'developers' | 'audit';
+type ManageTenantTab = 'identity' | 'security' | 'modules' | 'telemetry';
 
 interface DeveloperConsoleProps {
   developerEmail: string;
@@ -62,12 +82,6 @@ interface DeveloperConsoleProps {
   onLogout: () => void;
 }
 
-const PLAN_DEFAULTS: Record<TenantPlan, { storageQuotaMb: number; bandwidthQuotaGb: number }> = {
-  Starter: { storageQuotaMb: 512, bandwidthQuotaGb: 25 },
-  Professional: { storageQuotaMb: 2048, bandwidthQuotaGb: 100 },
-  Enterprise: { storageQuotaMb: 10240, bandwidthQuotaGb: 500 },
-};
-
 function formatBytes(bytes: number): string {
   const safe = Math.max(0, Number(bytes) || 0);
   if (safe < 1024) return `${safe} B`;
@@ -79,6 +93,81 @@ function formatBytes(bytes: number): string {
 function formatNumber(n: number): string {
   return (Number(n) || 0).toLocaleString();
 }
+
+function formatShortTimestamp(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function generateStrongPassword(length = 14): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%&*';
+  const all = upper + lower + digits + symbols;
+  const pick = (pool: string) => {
+    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+      const arr = new Uint32Array(1);
+      window.crypto.getRandomValues(arr);
+      return pool[arr[0] % pool.length];
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  };
+  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+  while (chars.length < length) {
+    chars.push(pick(all));
+  }
+  // Fisher-Yates shuffle
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
+function downloadJsonFile(filename: string, payload: unknown): void {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+}
+
+const DEFAULT_CREATE_TENANT_FORM: CreateTenantPayload = {
+  companyName: '',
+  subdomain: '',
+  adminEmail: '',
+  adminPassword: '',
+  panVatNumber: '',
+  city: 'Kathmandu',
+  address: '',
+  contactNumber: '',
+  fiscalYear: '2081/2082',
+  storageQuotaMb: 2048,
+  bandwidthQuotaGb: 100,
+  maxStaffUsers: 25,
+  enabledModules: [...DEFAULT_ENABLED_MODULES],
+  notes: '',
+};
+
+const DEFAULT_NEW_DEV_FORM: CreateDeveloperPayload = {
+  name: '',
+  email: '',
+  password: '',
+  role: 'Platform Engineer',
+  uid: '',
+};
 
 export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
   developerEmail,
@@ -95,45 +184,45 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
   // Tenant Fleet State
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'maintenance' | 'suspended'>('all');
   const [isRefreshingAll, setIsRefreshingAll] = useState(false);
   const [measuringTenantId, setMeasuringTenantId] = useState<string | null>(null);
   const [inspectedTenantId, setInspectedTenantId] = useState<string | null>(null);
+  const [resettingEmailId, setResettingEmailId] = useState<string | null>(null);
+  const [copiedUrlSubdomain, setCopiedUrlSubdomain] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Create Tenant Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [createForm, setCreateForm] = useState<CreateTenantPayload>({
-    companyName: '',
-    subdomain: '',
-    adminEmail: '',
-    panVatNumber: '',
-    city: 'Kathmandu',
-    address: '',
-    contactNumber: '',
-    fiscalYear: '2081/2082',
-    plan: 'Professional',
-    storageQuotaMb: 2048,
-    bandwidthQuotaGb: 100,
-  });
+  const [createForm, setCreateForm] = useState<CreateTenantPayload>({ ...DEFAULT_CREATE_TENANT_FORM });
+  const [createConfirmPassword, setCreateConfirmPassword] = useState('');
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
+  const [subdomainManuallyEdited, setSubdomainManuallyEdited] = useState(false);
 
-  // Edit / Delete Tenant State
+  // Full Tenant Control / Edit Modal State
   const [editingTenant, setEditingTenant] = useState<TenantRecord | null>(null);
+  const [manageTab, setManageTab] = useState<ManageTenantTab>('identity');
   const [editForm, setEditForm] = useState<UpdateTenantPayload>({});
   const [deletingTenant, setDeletingTenant] = useState<TenantRecord | null>(null);
+  const [isResettingTelemetry, setIsResettingTelemetry] = useState(false);
 
   // Developer Accounts Settings State
   const [developerAccounts, setDeveloperAccounts] = useState<DeveloperAccount[]>([]);
   const [isLoadingDevs, setIsLoadingDevs] = useState(false);
   const [isAddDevOpen, setIsAddDevOpen] = useState(false);
-  const [newDevForm, setNewDevForm] = useState<CreateDeveloperPayload>({
-    name: '',
-    email: '',
-    role: 'Platform Engineer',
-    uid: '',
-  });
+  const [newDevForm, setNewDevForm] = useState<CreateDeveloperPayload>({ ...DEFAULT_NEW_DEV_FORM });
+  const [devConfirmPassword, setDevConfirmPassword] = useState('');
+  const [showDevPassword, setShowDevPassword] = useState(false);
+  const [showAdvancedDevUid, setShowAdvancedDevUid] = useState(false);
   const [deletingDev, setDeletingDev] = useState<DeveloperAccount | null>(null);
+
+  // Audit Log State
+  const [auditLogs, setAuditLogs] = useState<DeveloperAuditLogRecord[]>([]);
+  const [isLoadingAudit, setIsLoadingAudit] = useState(false);
+  const [auditFilter, setAuditFilter] = useState<'all' | 'tenant' | 'developer'>('all');
+
+  const hasAutoMeasuredRef = useRef(false);
 
   useEscapeKey(isCreateOpen, () => setIsCreateOpen(false));
   useEscapeKey(Boolean(editingTenant), () => setEditingTenant(null));
@@ -146,7 +235,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     setBannerMessage({ type, text });
     window.setTimeout(() => {
       setBannerMessage((prev) => (prev?.text === text ? null : prev));
-    }, 5500);
+    }, 7000);
   }, []);
 
   const loadDeveloperAccounts = useCallback(async () => {
@@ -161,13 +250,28 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     }
   }, [notify]);
 
+  const loadAuditLogs = useCallback(async () => {
+    setIsLoadingAudit(true);
+    try {
+      const list = await apiClient.listDeveloperAuditLogs();
+      setAuditLogs(list);
+    } catch {
+      // Non-blocking audit fetch
+    } finally {
+      setIsLoadingAudit(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadDeveloperAccounts();
-  }, [loadDeveloperAccounts]);
+    void loadAuditLogs();
+  }, [loadDeveloperAccounts, loadAuditLogs]);
 
-  // Measure live telemetry automatically once on portal mount if unmeasured
+  // Measure live telemetry automatically once when unmeasured tenants first arrive
   useEffect(() => {
+    if (hasAutoMeasuredRef.current) return;
     if (tenants.length > 0 && tenants.every((t) => !t.collectionBreakdown)) {
+      hasAutoMeasuredRef.current = true;
       let active = true;
       void Promise.all(
         tenants.map((t) => apiClient.measureTenantTelemetry(t).catch(() => t))
@@ -178,7 +282,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
         active = false;
       };
     }
-  }, []);
+  }, [tenants, onTenantsChange]);
 
   const handleRefreshAllTelemetry = useCallback(async () => {
     setIsRefreshingAll(true);
@@ -188,6 +292,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
         freshList.map((tenant) => apiClient.measureTenantTelemetry(tenant).catch(() => tenant))
       );
       onTenantsChange(measured);
+      void loadAuditLogs();
       notify(
         'success',
         `Measured live storage, bandwidth, and network operations across ${measured.length} tenant(s).`
@@ -197,7 +302,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     } finally {
       setIsRefreshingAll(false);
     }
-  }, [notify, onTenantsChange]);
+  }, [loadAuditLogs, notify, onTenantsChange]);
 
   const handleMeasureSingle = async (tenant: TenantRecord) => {
     setMeasuringTenantId(tenant.id);
@@ -205,6 +310,9 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       const updated = await apiClient.measureTenantTelemetry(tenant);
       onTenantsChange(tenants.map((t) => (t.id === updated.id ? updated : t)));
       setInspectedTenantId(updated.id);
+      if (editingTenant?.id === updated.id) {
+        setEditingTenant(updated);
+      }
       notify('success', `Updated live telemetry for ${updated.companyName}.`);
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Failed to inspect tenant telemetry.');
@@ -213,33 +321,50 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     }
   };
 
+  const handleOpenCreateTenantModal = () => {
+    setCreateForm({ ...DEFAULT_CREATE_TENANT_FORM, enabledModules: [...DEFAULT_ENABLED_MODULES] });
+    setCreateConfirmPassword('');
+    setShowCreatePassword(false);
+    setSubdomainManuallyEdited(false);
+    setIsCreateOpen(true);
+  };
+
   const handleCreateTenantSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if ((createForm.adminPassword || '').length < 8) {
+      notify('error', 'Tenant Admin password must be at least 8 characters long.');
+      return;
+    }
+    if (createForm.adminPassword !== createConfirmPassword) {
+      notify('error', 'Tenant Admin password and Confirm Password do not match.');
+      return;
+    }
     setIsSaving(true);
     try {
       const created = await apiClient.createTenantAsDeveloper(createForm);
       const measured = await apiClient.measureTenantTelemetry(created).catch(() => created);
+      const finalRecord: TenantRecord = {
+        ...measured,
+        authProvisionStatus: created.authProvisionStatus,
+      };
       onTenantsChange(
-        [...tenants, measured].sort((a, b) => a.companyName.localeCompare(b.companyName))
+        [...tenants, finalRecord].sort((a, b) => a.companyName.localeCompare(b.companyName))
       );
       setIsCreateOpen(false);
-      setCreateForm({
-        companyName: '',
-        subdomain: '',
-        adminEmail: '',
-        panVatNumber: '',
-        city: 'Kathmandu',
-        address: '',
-        contactNumber: '',
-        fiscalYear: '2081/2082',
-        plan: 'Professional',
-        storageQuotaMb: 2048,
-        bandwidthQuotaGb: 100,
-      });
+      setCreateForm({ ...DEFAULT_CREATE_TENANT_FORM, enabledModules: [...DEFAULT_ENABLED_MODULES] });
+      setCreateConfirmPassword('');
+      setSubdomainManuallyEdited(false);
       setActiveSection('tenants');
+      void loadAuditLogs();
+
+      const verifyNote = created.authProvisionStatus?.verificationEmailSent
+        ? ` Verification email sent to ${finalRecord.adminEmail}.`
+        : created.authProvisionStatus?.notice
+          ? ` ${created.authProvisionStatus.notice}`
+          : '';
       notify(
         'success',
-        `Onboarded "${measured.companyName}" (${measured.subdomain}.${APP_ROOT_DOMAIN}). Tenant Admin: ${measured.adminEmail}.`
+        `Onboarded "${finalRecord.companyName}" (${finalRecord.subdomain}.${APP_ROOT_DOMAIN}).${verifyNote}`
       );
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Failed to onboard tenant.');
@@ -248,19 +373,28 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     }
   };
 
-  const openEditModal = (tenant: TenantRecord) => {
+  const openManageModal = (tenant: TenantRecord, initialTab: ManageTenantTab = 'identity') => {
     setEditingTenant(tenant);
+    setManageTab(initialTab);
     setEditForm({
       companyName: tenant.companyName,
       adminEmail: tenant.adminEmail || '',
+      adminEmailVerified: tenant.adminEmailVerified !== false,
       panVatNumber: tenant.panVatNumber || '',
       city: tenant.city || '',
       address: tenant.address || '',
       contactNumber: tenant.contactNumber || '',
       fiscalYear: tenant.fiscalYear || '2081/2082',
-      plan: tenant.plan,
       storageQuotaMb: tenant.storageQuotaMb,
       bandwidthQuotaGb: tenant.bandwidthQuotaGb,
+      maxStaffUsers: tenant.maxStaffUsers || 25,
+      maintenanceMode: Boolean(tenant.maintenanceMode),
+      maintenanceMessage: tenant.maintenanceMessage || '',
+      enabledModules:
+        tenant.enabledModules && tenant.enabledModules.length > 0
+          ? [...tenant.enabledModules]
+          : [...DEFAULT_ENABLED_MODULES],
+      notes: tenant.notes || '',
       isActive: tenant.isActive,
     });
   };
@@ -278,7 +412,8 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       };
       onTenantsChange(tenants.map((t) => (t.id === merged.id ? merged : t)));
       setEditingTenant(null);
-      notify('success', `Updated configuration & quotas for ${merged.companyName}.`);
+      void loadAuditLogs();
+      notify('success', `Saved full account configuration for ${merged.companyName}.`);
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Failed to update tenant.');
     } finally {
@@ -297,6 +432,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
         collectionBreakdown: tenant.collectionBreakdown,
       };
       onTenantsChange(tenants.map((t) => (t.id === merged.id ? merged : t)));
+      void loadAuditLogs();
       notify(
         'success',
         merged.isActive
@@ -305,6 +441,72 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       );
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Failed to change tenant status.');
+    }
+  };
+
+  const handleSendTenantPasswordReset = async (tenant: TenantRecord) => {
+    const email = tenant.adminEmail?.trim();
+    if (!email) {
+      notify('error', `No Tenant Admin email is configured for "${tenant.companyName}".`);
+      return;
+    }
+    setResettingEmailId(`tenant:${tenant.id}`);
+    try {
+      const res = await apiClient.sendPasswordReset(email, {
+        type: 'tenant',
+        targetId: tenant.subdomain,
+        companyName: tenant.companyName,
+      });
+      const updatedTenants = tenants.map((t) =>
+        t.id === tenant.id ? { ...t, lastPasswordResetSentAt: res.sentAt } : t
+      );
+      onTenantsChange(updatedTenants);
+      if (editingTenant?.id === tenant.id) {
+        setEditingTenant((prev) => (prev ? { ...prev, lastPasswordResetSentAt: res.sentAt } : prev));
+      }
+      void loadAuditLogs();
+      notify('success', res.message);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to send password reset email.');
+    } finally {
+      setResettingEmailId(null);
+    }
+  };
+
+  const handleResetTenantTelemetry = async (tenant: TenantRecord) => {
+    setIsResettingTelemetry(true);
+    try {
+      const updated = await apiClient.resetTenantTelemetry(tenant.subdomain);
+      const merged: TenantRecord = {
+        ...tenant,
+        ...updated,
+        collectionBreakdown: tenant.collectionBreakdown,
+      };
+      onTenantsChange(tenants.map((t) => (t.id === merged.id ? merged : t)));
+      if (editingTenant?.id === merged.id) {
+        setEditingTenant(merged);
+      }
+      void loadAuditLogs();
+      notify('success', `Reset bandwidth & network telemetry counters for "${tenant.companyName}".`);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to reset tenant telemetry.');
+    } finally {
+      setIsResettingTelemetry(false);
+    }
+  };
+
+  const handleCopyTenantUrl = async (subdomain: string) => {
+    const url = `https://${subdomain}.${APP_ROOT_DOMAIN}`;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      }
+      setCopiedUrlSubdomain(subdomain);
+      window.setTimeout(() => {
+        setCopiedUrlSubdomain((prev) => (prev === subdomain ? null : prev));
+      }, 2200);
+    } catch {
+      notify('success', `Tenant URL: ${url}`);
     }
   };
 
@@ -317,6 +519,10 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       if (inspectedTenantId === deletingTenant.id) {
         setInspectedTenantId(null);
       }
+      if (editingTenant?.id === deletingTenant.id) {
+        setEditingTenant(null);
+      }
+      void loadAuditLogs();
       notify('success', `Removed tenant "${deletingTenant.companyName}" from the platform registry.`);
       setDeletingTenant(null);
     } catch (err) {
@@ -327,22 +533,65 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
   };
 
   // Developer Account CRUD Handlers
+  const handleOpenAddDevModal = () => {
+    setNewDevForm({ ...DEFAULT_NEW_DEV_FORM });
+    setDevConfirmPassword('');
+    setShowDevPassword(false);
+    setShowAdvancedDevUid(false);
+    setIsAddDevOpen(true);
+  };
+
   const handleAddDeveloperSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if ((newDevForm.password || '').length < 8) {
+      notify('error', 'Developer account password must be at least 8 characters long.');
+      return;
+    }
+    if (newDevForm.password !== devConfirmPassword) {
+      notify('error', 'Developer password and Confirm Password do not match.');
+      return;
+    }
     setIsSaving(true);
     try {
       const created = await apiClient.addDeveloperAccount(newDevForm);
       setDeveloperAccounts((prev) => [...prev, created]);
       setIsAddDevOpen(false);
-      setNewDevForm({ name: '', email: '', role: 'Platform Engineer', uid: '' });
+      setNewDevForm({ ...DEFAULT_NEW_DEV_FORM });
+      setDevConfirmPassword('');
+      void loadAuditLogs();
+
+      const verifyNote = created.authProvisionStatus?.verificationEmailSent
+        ? ` Verification email sent to ${created.email}.`
+        : created.authProvisionStatus?.notice
+          ? ` ${created.authProvisionStatus.notice}`
+          : '';
       notify(
         'success',
-        `Added developer account "${created.name}" (${created.email}). They can now sign in to the Developer Portal and authenticate into tenant workspaces.`
+        `Added developer account "${created.name}" (${created.email}).${verifyNote}`
       );
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Failed to add developer account.');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleSendDeveloperPasswordReset = async (dev: DeveloperAccount) => {
+    setResettingEmailId(`dev:${dev.uid}`);
+    try {
+      const res = await apiClient.sendPasswordReset(dev.email, {
+        type: 'developer',
+        targetId: dev.uid,
+      });
+      setDeveloperAccounts((prev) =>
+        prev.map((d) => (d.uid === dev.uid ? { ...d, lastPasswordResetSentAt: res.sentAt } : d))
+      );
+      void loadAuditLogs();
+      notify('success', res.message);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to send password reset email.');
+    } finally {
+      setResettingEmailId(null);
     }
   };
 
@@ -363,6 +612,24 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     }
   };
 
+  const handleToggleDeveloperVerifiedSandbox = async (dev: DeveloperAccount) => {
+    try {
+      const nextVerified = !(dev.emailVerified !== false);
+      const updated = await apiClient.updateDeveloperAccount(dev.uid, {
+        emailVerified: nextVerified,
+      });
+      setDeveloperAccounts((prev) => prev.map((d) => (d.uid === dev.uid ? { ...d, ...updated } : d)));
+      notify(
+        'success',
+        nextVerified
+          ? `Marked ${dev.email} as email verified.`
+          : `Marked ${dev.email} as pending email verification.`
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to update verification status.');
+    }
+  };
+
   const handleUpdateDeveloperRole = async (dev: DeveloperAccount, nextRole: DeveloperRole) => {
     try {
       const updated = await apiClient.updateDeveloperAccount(dev.uid, { role: nextRole });
@@ -379,6 +646,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     try {
       await apiClient.deleteDeveloperAccount(deletingDev.uid);
       setDeveloperAccounts((prev) => prev.filter((d) => d.uid !== deletingDev.uid));
+      void loadAuditLogs();
       notify('success', `Removed developer account "${deletingDev.email}".`);
       setDeletingDev(null);
     } catch (err) {
@@ -388,10 +656,31 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     }
   };
 
+  const toggleCreateModule = (moduleKey: TenantModuleKey) => {
+    setCreateForm((prev) => {
+      const current = prev.enabledModules || [...DEFAULT_ENABLED_MODULES];
+      const next = current.includes(moduleKey)
+        ? current.filter((m) => m !== moduleKey)
+        : [...current, moduleKey];
+      return { ...prev, enabledModules: next };
+    });
+  };
+
+  const toggleEditModule = (moduleKey: TenantModuleKey) => {
+    setEditForm((prev) => {
+      const current = prev.enabledModules || [...DEFAULT_ENABLED_MODULES];
+      const next = current.includes(moduleKey)
+        ? current.filter((m) => m !== moduleKey)
+        : [...current, moduleKey];
+      return { ...prev, enabledModules: next };
+    });
+  };
+
   const filteredTenants = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tenants.filter((t) => {
-      if (statusFilter === 'active' && !t.isActive) return false;
+      if (statusFilter === 'active' && (!t.isActive || t.maintenanceMode)) return false;
+      if (statusFilter === 'maintenance' && !t.maintenanceMode) return false;
       if (statusFilter === 'suspended' && t.isActive) return false;
       if (!q) return true;
       return (
@@ -404,8 +693,14 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     });
   }, [tenants, searchQuery, statusFilter]);
 
+  const filteredAuditLogs = useMemo(() => {
+    if (auditFilter === 'all') return auditLogs;
+    return auditLogs.filter((l) => l.targetType === auditFilter);
+  }, [auditLogs, auditFilter]);
+
   const fleetTotals = useMemo(() => {
     let activeCount = 0;
+    let maintenanceCount = 0;
     let totalStorageBytes = 0;
     let totalStorageQuotaMb = 0;
     let totalBandwidthBytes = 0;
@@ -417,6 +712,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
     tenants.forEach((t) => {
       if (t.isActive) activeCount += 1;
+      if (t.maintenanceMode) maintenanceCount += 1;
       totalStorageBytes += t.storageUsedBytes || 0;
       totalStorageQuotaMb += t.storageQuotaMb || 0;
       totalBandwidthBytes += t.bandwidthUsedBytes || 0;
@@ -438,6 +734,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
     return {
       activeCount,
+      maintenanceCount,
       suspendedCount: tenants.length - activeCount,
       totalStorageBytes,
       totalStorageQuotaMb,
@@ -477,6 +774,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     { id: 'overview', label: 'Overview & Telemetry', icon: BarChart3 },
     { id: 'tenants', label: 'Client Tenants', icon: Building2, count: tenants.length },
     { id: 'developers', label: 'Developer Accounts', icon: Users, count: developerAccounts.length },
+    { id: 'audit', label: 'Governance Audit Log', icon: ClipboardList, count: auditLogs.length },
   ];
 
   const sectionTitles: Record<DeveloperPortalSection, { title: string; subtitle: string }> = {
@@ -485,12 +783,16 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       subtitle: `Storage, bandwidth, and network read/write activity across ${APP_ROOT_DOMAIN} tenants`,
     },
     tenants: {
-      title: 'Client Tenants & Onboarding',
-      subtitle: `Provision isolated <company>.${APP_ROOT_DOMAIN} workspaces, adjust quotas, and audit storage`,
+      title: 'Client Tenants & Full Account Control',
+      subtitle: `Onboard workshops, control modules, enforce maintenance mode, reset passwords & audit storage`,
     },
     developers: {
       title: 'Developer Accounts & Access Settings',
-      subtitle: 'Add or revoke developer credentials authorized for the Developer Portal and tenant login',
+      subtitle: 'Provision verified developer accounts with passwords, roles, and password recovery',
+    },
+    audit: {
+      title: 'Platform Governance Audit Log',
+      subtitle: 'Immutable record of tenant onboarding, quota changes, password resets, and access updates',
     },
   };
 
@@ -663,17 +965,17 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
           {/* Feedback Banner */}
           {bannerMessage && (
             <div
-              className={`px-4 py-3 rounded-xl border text-xs font-medium flex items-center justify-between ${
+              className={`px-4 py-3 rounded-xl border text-xs font-medium flex items-center justify-between gap-3 ${
                 bannerMessage.type === 'success'
                   ? 'bg-emerald-50 border-emerald-200 text-[#16A34A]'
                   : 'bg-red-50 border-red-200 text-[#DC2626]'
               }`}
             >
-              <span>{bannerMessage.text}</span>
+              <span className="leading-relaxed">{bannerMessage.text}</span>
               <button
                 type="button"
                 onClick={() => setBannerMessage(null)}
-                className="p-1 hover:opacity-75 cursor-pointer"
+                className="p-1 hover:opacity-75 cursor-pointer shrink-0"
                 aria-label="Dismiss notification"
               >
                 <X className="w-3.5 h-3.5" />
@@ -695,7 +997,25 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setIsCreateOpen(true)}
+                    onClick={() =>
+                      downloadJsonFile(
+                        `autocraft-fleet-report-${new Date().toISOString().slice(0, 10)}.json`,
+                        {
+                          exportedAt: new Date().toISOString(),
+                          exportedBy: developerEmail,
+                          totals: fleetTotals,
+                          tenants,
+                        }
+                      )
+                    }
+                    className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#0284C7]" />
+                    <span>Export Fleet JSON</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenCreateTenantModal}
                     className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-4 h-4 text-[#0EA5E9]" />
@@ -720,9 +1040,12 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     </span>
                   </div>
                   <p className="text-[11px] text-[#64748B]">
+                    {fleetTotals.maintenanceCount > 0
+                      ? `${fleetTotals.maintenanceCount} maintenance · `
+                      : ''}
                     {fleetTotals.suspendedCount > 0
-                      ? `${fleetTotals.suspendedCount} suspended · ${formatNumber(fleetTotals.totalDocs)} cloud docs`
-                      : `All tenants active · ${formatNumber(fleetTotals.totalDocs)} cloud docs`}
+                      ? `${fleetTotals.suspendedCount} suspended · ${formatNumber(fleetTotals.totalDocs)} docs`
+                      : `${formatNumber(fleetTotals.totalDocs)} cloud docs`}
                   </p>
                 </div>
 
@@ -849,12 +1172,12 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               </div>
 
               {/* Quick Jump Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 flex items-center justify-between gap-4">
                   <div>
                     <h3 className="text-sm font-bold text-[#0F172A]">Manage Client Tenants</h3>
                     <p className="text-xs text-[#64748B] mt-0.5">
-                      Onboard new workshops, edit storage/bandwidth quotas, or inspect per-collection bytes.
+                      Onboard workshops, toggle modules, set maintenance mode, or send password resets.
                     </p>
                   </div>
                   <button
@@ -868,9 +1191,9 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 flex items-center justify-between gap-4">
                   <div>
-                    <h3 className="text-sm font-bold text-[#0F172A]">Developer Accounts Settings</h3>
+                    <h3 className="text-sm font-bold text-[#0F172A]">Developer Accounts</h3>
                     <p className="text-xs text-[#64748B] mt-0.5">
-                      Add developer accounts for team members who manage the platform or support client workspaces.
+                      Add verified developer accounts with passwords and password recovery workflows.
                     </p>
                   </div>
                   <button
@@ -881,23 +1204,39 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     Manage Accounts
                   </button>
                 </div>
+
+                <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 flex items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#0F172A]">Governance Audit Log</h3>
+                    <p className="text-xs text-[#64748B] mt-0.5">
+                      Review every onboarding, quota edit, password reset, and suspension event.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('audit')}
+                    className="px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-semibold shrink-0 cursor-pointer"
+                  >
+                    View Log
+                  </button>
+                </div>
               </div>
             </div>
           )}
 
           {/* =================================================================
-              SECTION 2: CLIENT TENANTS & ONBOARDING (NO DIRECT BYPASS BUTTON)
+              SECTION 2: CLIENT TENANTS & FULL ACCOUNT CONTROL
               ================================================================= */}
           {activeSection === 'tenants' && (
             <div className="space-y-6">
               <div className="bg-white rounded-xl border border-[#E2E8F0] overflow-hidden">
-                <div className="px-5 py-4 border-b border-[#E2E8F0] flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div className="px-5 py-4 border-b border-[#E2E8F0] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-bold text-[#0F172A]">
                       Client Tenants Directory ({filteredTenants.length})
                     </h3>
                     <p className="text-xs text-[#64748B] mt-0.5">
-                      Provisioned tenants run on &lt;company&gt;.{APP_ROOT_DOMAIN}. Developers must sign in with their credentials on the tenant Workspace Login page.
+                      Provisioned tenants run on &lt;company&gt;.{APP_ROOT_DOMAIN}. Control identity, modules, quotas, maintenance mode, and password recovery below.
                     </p>
                   </div>
 
@@ -914,12 +1253,12 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     </div>
 
                     <div className="flex items-center p-1 bg-[#F1F5F9] rounded-lg">
-                      {(['all', 'active', 'suspended'] as const).map((tab) => (
+                      {(['all', 'active', 'maintenance', 'suspended'] as const).map((tab) => (
                         <button
                           key={tab}
                           type="button"
                           onClick={() => setStatusFilter(tab)}
-                          className={`px-3 py-1 rounded-md text-xs font-medium capitalize transition-colors cursor-pointer whitespace-nowrap ${
+                          className={`px-2.5 py-1 rounded-md text-xs font-medium capitalize transition-colors cursor-pointer whitespace-nowrap ${
                             statusFilter === tab
                               ? 'bg-white text-[#0F172A] shadow-xs'
                               : 'text-[#64748B] hover:text-[#0F172A]'
@@ -933,7 +1272,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     <button
                       id="btn-dev-onboard-tenant"
                       type="button"
-                      onClick={() => setIsCreateOpen(true)}
+                      onClick={handleOpenCreateTenantModal}
                       className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
                     >
                       <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
@@ -946,12 +1285,12 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] font-semibold text-[#64748B]">
-                        <th className="py-3 px-4">Tenant &amp; Admin</th>
-                        <th className="py-3 px-4">Plan &amp; Status</th>
+                        <th className="py-3 px-4">Tenant &amp; Admin Verification</th>
+                        <th className="py-3 px-4">Status &amp; Modules</th>
                         <th className="py-3 px-4 text-right">Storage Used / Quota</th>
                         <th className="py-3 px-4 text-right">Bandwidth &amp; Network</th>
-                        <th className="py-3 px-4 text-right">Docs / Staff</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="py-3 px-4 text-right">Docs / Staff Limit</th>
+                        <th className="py-3 px-4 text-right">Controls</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0] text-xs">
@@ -975,6 +1314,9 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                               Math.max(1, tenant.bandwidthQuotaGb * 1024 * 1024 * 1024)) *
                               100
                           );
+                          const moduleCount = (tenant.enabledModules || DEFAULT_ENABLED_MODULES).length;
+                          const isVerified = tenant.adminEmailVerified !== false;
+                          const isSendingReset = resettingEmailId === `tenant:${tenant.id}`;
 
                           return (
                             <tr
@@ -996,105 +1338,171 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                       <span>PAN {tenant.panVatNumber}</span>
                                     </>
                                   )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyTenantUrl(tenant.subdomain)}
+                                    className="text-[#64748B] hover:text-[#0284C7] p-0.5 cursor-pointer"
+                                    title="Copy workspace URL"
+                                  >
+                                    {copiedUrlSubdomain === tenant.subdomain ? (
+                                      <Check className="w-3 h-3 text-[#16A34A]" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                  </button>
                                 </div>
                                 {tenant.adminEmail && (
-                                  <div className="text-[11px] text-[#64748B] mt-0.5">
-                                    Admin: <span className="text-[#0F172A]">{tenant.adminEmail}</span>
+                                  <div className="text-[11px] text-[#64748B] mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    <span>
+                                      Admin: <span className="text-[#0F172A]">{tenant.adminEmail}</span>
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center gap-1 font-semibold ${
+                                        isVerified ? 'text-[#16A34A]' : 'text-[#D97706]'
+                                      }`}
+                                    >
+                                      {isVerified ? (
+                                        <>
+                                          <MailCheck className="w-3 h-3" />
+                                          <span>Verified</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <AlertTriangle className="w-3 h-3" />
+                                          <span>Pending Verification</span>
+                                        </>
+                                      )}
+                                    </span>
                                   </div>
                                 )}
                               </td>
 
                               <td className="py-3.5 px-4 whitespace-nowrap">
-                                <div className="font-semibold text-[#0F172A]">{tenant.plan}</div>
                                 <div
-                                  className={`text-[11px] font-semibold mt-0.5 inline-flex items-center gap-1 ${
-                                    tenant.isActive ? 'text-[#16A34A]' : 'text-[#DC2626]'
+                                  className={`text-[11px] font-semibold inline-flex items-center gap-1 ${
+                                    !tenant.isActive
+                                      ? 'text-[#DC2626]'
+                                      : tenant.maintenanceMode
+                                        ? 'text-[#D97706]'
+                                        : 'text-[#16A34A]'
                                   }`}
                                 >
-                                  {tenant.isActive ? (
-                                    <>
-                                      <CheckCircle2 className="w-3.5 h-3.5" />
-                                      <span>Active</span>
-                                    </>
-                                  ) : (
+                                  {!tenant.isActive ? (
                                     <>
                                       <PauseCircle className="w-3.5 h-3.5" />
                                       <span>Suspended</span>
                                     </>
+                                  ) : tenant.maintenanceMode ? (
+                                    <>
+                                      <Wrench className="w-3.5 h-3.5" />
+                                      <span>Maintenance Mode</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <span>Active</span>
+                                    </>
                                   )}
+                                </div>
+                                <div className="text-[11px] text-[#64748B] mt-1 flex items-center gap-1">
+                                  <Layers className="w-3 h-3 text-[#0284C7]" />
+                                  <span>
+                                    {moduleCount} / {ALL_TENANT_MODULES.length} ERP modules
+                                  </span>
                                 </div>
                               </td>
 
-                              <td className="py-3.5 px-4 text-right font-mono tabular-nums whitespace-nowrap">
-                                <div className="font-semibold text-[#0F172A]">
+                              <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                <div className="font-mono font-semibold text-[#0F172A] tabular-nums">
                                   {formatBytes(tenant.storageUsedBytes)}
                                   <span className="text-[#64748B] font-normal">
                                     {' '}
-                                    /{' '}
-                                    {tenant.storageQuotaMb >= 1024
-                                      ? `${(tenant.storageQuotaMb / 1024).toFixed(1)} GB`
-                                      : `${tenant.storageQuotaMb} MB`}
+                                    / {tenant.storageQuotaMb >= 1024 ? `${(tenant.storageQuotaMb / 1024).toFixed(1)} GB` : `${tenant.storageQuotaMb} MB`}
                                   </span>
                                 </div>
                                 <div className="w-28 ml-auto h-1.5 bg-[#E2E8F0] rounded-full overflow-hidden mt-1.5">
                                   <div
                                     className={`h-full rounded-full ${
-                                      storagePct > 85
-                                        ? 'bg-[#DC2626]'
-                                        : storagePct > 65
-                                          ? 'bg-[#F59E0B]'
-                                          : 'bg-[#0EA5E9]'
+                                      storagePct > 85 ? 'bg-[#DC2626]' : 'bg-[#0EA5E9]'
                                     }`}
-                                    style={{ width: `${Math.max(3, storagePct)}%` }}
+                                    style={{ width: `${Math.max(2, storagePct)}%` }}
                                   />
                                 </div>
                               </td>
 
-                              <td className="py-3.5 px-4 text-right font-mono tabular-nums whitespace-nowrap">
-                                <div className="font-semibold text-[#0F172A]">
+                              <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                <div className="font-mono font-semibold text-[#0F172A] tabular-nums">
                                   {formatBytes(tenant.bandwidthUsedBytes)}
                                   <span className="text-[#64748B] font-normal">
                                     {' '}
                                     / {tenant.bandwidthQuotaGb} GB
                                   </span>
                                 </div>
-                                <div className="text-[11px] text-[#64748B] mt-0.5">
-                                  {formatNumber(tenant.networkRequestsCount)} req ·{' '}
-                                  {bandwidthPct.toFixed(2)}%
+                                <div className="text-[11px] text-[#64748B] font-mono tabular-nums mt-0.5">
+                                  {formatNumber(tenant.networkRequestsCount)} req · {formatNumber(tenant.readOpsCount)}R / {formatNumber(tenant.writeOpsCount)}W
+                                </div>
+                                <div className="w-28 ml-auto h-1 bg-[#E2E8F0] rounded-full overflow-hidden mt-1">
+                                  <div
+                                    className="h-full bg-[#0F3D5E] rounded-full"
+                                    style={{ width: `${Math.max(2, bandwidthPct)}%` }}
+                                  />
                                 </div>
                               </td>
 
-                              <td className="py-3.5 px-4 text-right font-mono tabular-nums whitespace-nowrap">
+                              <td className="py-3.5 px-4 text-right whitespace-nowrap font-mono tabular-nums">
                                 <div className="font-semibold text-[#0F172A]">
                                   {formatNumber(tenant.docCount)} docs
                                 </div>
                                 <div className="text-[11px] text-[#64748B] mt-0.5">
-                                  {tenant.activeUsersCount} staff
+                                  {tenant.activeUsersCount || 1} / {tenant.maxStaffUsers || 25} staff
                                 </div>
                               </td>
 
                               <td className="py-3.5 px-4 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center justify-end gap-1.5">
-                                  {/* NO Direct Bypass — Routes to Workspace Sign-In where Developer must enter ID & Password */}
                                   <button
                                     type="button"
                                     onClick={() => onOpenTenantSignIn(tenant.subdomain)}
-                                    className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#0F3D5E] text-xs font-semibold transition-colors cursor-pointer"
-                                    title={`Open Workspace Sign-In for ${tenant.subdomain}.${APP_ROOT_DOMAIN} (requires Developer email & password)`}
+                                    title="Open Workspace Login for this tenant (requires Developer credentials)"
+                                    className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-[11px] font-semibold transition cursor-pointer"
                                   >
-                                    <ExternalLink className="w-3.5 h-3.5 text-[#0284C7]" />
                                     <span>Workspace Login</span>
+                                    <ExternalLink className="w-3 h-3 text-[#0EA5E9]" />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => openManageModal(tenant, 'identity')}
+                                    title="Full Tenant Controls (Identity, Security, Modules, Quotas, Telemetry)"
+                                    className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-[11px] font-semibold transition cursor-pointer"
+                                  >
+                                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#0284C7]" />
+                                    <span>Manage</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSendTenantPasswordReset(tenant)}
+                                    disabled={isSendingReset}
+                                    title={`Send Forgot Password Reset Email to ${tenant.adminEmail || 'admin'}`}
+                                    className="p-1.5 rounded-lg border border-[#E2E8F0] hover:bg-sky-50 text-[#0284C7] transition cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isSendingReset ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Mail className="w-3.5 h-3.5" />
+                                    )}
                                   </button>
 
                                   <button
                                     type="button"
                                     onClick={() => handleMeasureSingle(tenant)}
                                     disabled={measuringTenantId === tenant.id}
-                                    className="p-1.5 rounded-lg border border-[#E2E8F0] text-[#0F3D5E] hover:bg-[#F1F5F9] transition-colors cursor-pointer"
-                                    title="Inspect storage & network breakdown"
+                                    title="Inspect Live Per-Collection Storage"
+                                    className="p-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#F1F5F9] text-[#0F3D5E] transition cursor-pointer disabled:opacity-50"
                                   >
                                     {measuringTenantId === tenant.id ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0284C7]" />
                                     ) : (
                                       <Database className="w-3.5 h-3.5" />
                                     )}
@@ -1102,22 +1510,13 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
                                   <button
                                     type="button"
-                                    onClick={() => openEditModal(tenant)}
-                                    className="p-1.5 rounded-lg border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors cursor-pointer"
-                                    title="Edit tenant details & quotas"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-
-                                  <button
-                                    type="button"
                                     onClick={() => handleToggleTenantActive(tenant)}
-                                    className={`p-1.5 rounded-lg border border-[#E2E8F0] transition-colors cursor-pointer ${
+                                    title={tenant.isActive ? 'Suspend Tenant' : 'Activate Tenant'}
+                                    className={`p-1.5 rounded-lg border border-[#E2E8F0] transition cursor-pointer ${
                                       tenant.isActive
-                                        ? 'text-[#F59E0B] hover:bg-amber-50'
-                                        : 'text-[#16A34A] hover:bg-emerald-50'
+                                        ? 'hover:bg-amber-50 text-[#D97706]'
+                                        : 'hover:bg-emerald-50 text-[#16A34A]'
                                     }`}
-                                    title={tenant.isActive ? 'Suspend tenant' : 'Activate tenant'}
                                   >
                                     {tenant.isActive ? (
                                       <PauseCircle className="w-3.5 h-3.5" />
@@ -1126,16 +1525,14 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                     )}
                                   </button>
 
-                                  {tenants.length > 1 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setDeletingTenant(tenant)}
-                                      className="p-1.5 rounded-lg border border-[#E2E8F0] text-[#DC2626] hover:bg-red-50 transition-colors cursor-pointer"
-                                      title="Delete tenant"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeletingTenant(tenant)}
+                                    title="Remove Tenant from Registry"
+                                    className="p-1.5 rounded-lg border border-[#E2E8F0] hover:bg-red-50 text-[#DC2626] transition cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
                                 </div>
                               </td>
                             </tr>
@@ -1147,29 +1544,35 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 </div>
               </div>
 
-              {/* Selected Tenant Collection Storage & Network Breakdown */}
+              {/* Live Per-Collection Storage Inspector */}
               {inspectedTenant && (
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
-                        <Server className="w-4 h-4 text-[#0284C7]" />
-                        <span>
-                          Collection Storage &amp; Traffic Breakdown: {inspectedTenant.companyName}
+                      <h3 className="text-sm font-bold text-[#0F172A]">
+                        Storage Breakdown — {inspectedTenant.companyName}{' '}
+                        <span className="font-mono text-xs text-[#0284C7] font-normal">
+                          ({inspectedTenant.subdomain}.{APP_ROOT_DOMAIN})
                         </span>
                       </h3>
-                      <p className="text-xs text-[#64748B] mt-0.5 font-mono">
-                        {inspectedTenant.subdomain}.{APP_ROOT_DOMAIN} · Owner Key:{' '}
-                        {inspectedTenant.ownerUid}
+                      <p className="text-xs text-[#64748B] mt-0.5">
+                        Exact document counts and UTF-8 serialized byte usage across every Firestore collection
                       </p>
                     </div>
-
                     <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openManageModal(inspectedTenant, 'security')}
+                        className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F172A] transition cursor-pointer"
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-[#0284C7]" />
+                        <span>Security &amp; Reset</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleMeasureSingle(inspectedTenant)}
                         disabled={measuringTenantId === inspectedTenant.id}
-                        className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A] cursor-pointer"
+                        className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F172A] transition cursor-pointer disabled:opacity-50"
                       >
                         <RefreshCw
                           className={`w-3.5 h-3.5 text-[#0284C7] ${
@@ -1178,98 +1581,30 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         />
                         <span>Recalculate Bytes</span>
                       </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenTenantSignIn(inspectedTenant.subdomain)}
-                        className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer"
-                      >
-                        <KeyRound className="w-3.5 h-3.5 text-[#0EA5E9]" />
-                        <span>Sign In to Workspace</span>
-                      </button>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                    <div>
-                      <span className="text-[#64748B]">Measured Storage</span>
-                      <p className="font-mono font-bold text-sm text-[#0F172A] mt-0.5 tabular-nums">
-                        {formatBytes(inspectedTenant.storageUsedBytes)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[#64748B]">Cumulative Bandwidth</span>
-                      <p className="font-mono font-bold text-sm text-[#0F172A] mt-0.5 tabular-nums">
-                        {formatBytes(inspectedTenant.bandwidthUsedBytes)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[#64748B]">Read / Write Ops</span>
-                      <p className="font-mono font-bold text-sm text-[#0F172A] mt-0.5 tabular-nums">
-                        {formatNumber(inspectedTenant.readOpsCount)} /{' '}
-                        {formatNumber(inspectedTenant.writeOpsCount)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[#64748B]">Avg Payload / Req</span>
-                      <p className="font-mono font-bold text-sm text-[#0F172A] mt-0.5 tabular-nums">
-                        {inspectedTenant.networkRequestsCount > 0
-                          ? formatBytes(
-                              Math.round(
-                                inspectedTenant.bandwidthUsedBytes /
-                                  inspectedTenant.networkRequestsCount
-                              )
-                            )
-                          : '0 B'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {inspectedTenant.collectionBreakdown &&
-                  inspectedTenant.collectionBreakdown.length > 0 ? (
-                    <div className="overflow-x-auto border border-[#E2E8F0] rounded-lg">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] font-semibold text-[#64748B]">
-                            <th className="py-2.5 px-3.5">Firestore Collection</th>
-                            <th className="py-2.5 px-3.5 text-right">Documents</th>
-                            <th className="py-2.5 px-3.5 text-right">Storage Size</th>
-                            <th className="py-2.5 px-3.5 text-right">Share of Workspace</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#E2E8F0]">
-                          {inspectedTenant.collectionBreakdown.map((col) => {
-                            const share =
-                              inspectedTenant.storageUsedBytes > 0
-                                ? (col.bytes / inspectedTenant.storageUsedBytes) * 100
-                                : 0;
-                            return (
-                              <tr key={col.collection} className="hover:bg-[#F8FAFC]">
-                                <td className="py-2 px-3.5">
-                                  <span className="font-semibold text-[#0F172A]">{col.label}</span>
-                                  <span className="ml-2 text-[11px] font-mono text-[#64748B]">
-                                    /{col.collection}
-                                  </span>
-                                </td>
-                                <td className="py-2 px-3.5 text-right font-mono tabular-nums text-[#0F172A]">
-                                  {formatNumber(col.docs)}
-                                </td>
-                                <td className="py-2 px-3.5 text-right font-mono tabular-nums text-[#0F172A]">
-                                  {formatBytes(col.bytes)}
-                                </td>
-                                <td className="py-2 px-3.5 text-right font-mono tabular-nums text-[#64748B]">
-                                  {share.toFixed(1)}%
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                  {inspectedTenant.collectionBreakdown && inspectedTenant.collectionBreakdown.length > 0 ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                      {inspectedTenant.collectionBreakdown.map((item) => (
+                        <div
+                          key={item.collection}
+                          className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3"
+                        >
+                          <p className="text-xs font-semibold text-[#0F172A] truncate">{item.label}</p>
+                          <div className="flex items-baseline justify-between mt-1.5 font-mono tabular-nums">
+                            <span className="text-sm font-bold text-[#0F3D5E]">
+                              {formatBytes(item.bytes)}
+                            </span>
+                            <span className="text-[11px] text-[#64748B]">{item.docs} docs</span>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   ) : (
-                    <p className="text-xs text-[#64748B]">
-                      Click &ldquo;Recalculate Bytes&rdquo; to scan all 12 Firestore collections for this tenant.
-                    </p>
+                    <div className="text-xs text-[#64748B] py-4 text-center bg-[#F8FAFC] rounded-lg border border-dashed border-[#CBD5E1]">
+                      Click &ldquo;Recalculate Bytes&rdquo; to inspect collection-level storage for this tenant.
+                    </div>
                   )}
                 </div>
               )}
@@ -1277,7 +1612,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
           )}
 
           {/* =================================================================
-              SECTION 3: DEVELOPER ACCOUNTS (SETTINGS)
+              SECTION 3: DEVELOPER ACCOUNTS SETTINGS
               ================================================================= */}
           {activeSection === 'developers' && (
             <div className="space-y-6">
@@ -1288,15 +1623,15 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       Authorized Developer Accounts ({developerAccounts.length})
                     </h3>
                     <p className="text-xs text-[#64748B] mt-0.5">
-                      Accounts listed here can access the Developer Portal and log into any tenant workspace by entering the company name and their developer credentials.
+                      New developer accounts are provisioned with a password and automatic email verification before signing in.
                     </p>
                   </div>
 
                   <button
-                    id="btn-add-developer-account"
+                    id="btn-dev-add-account"
                     type="button"
-                    onClick={() => setIsAddDevOpen(true)}
-                    className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
+                    onClick={handleOpenAddDevModal}
+                    className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
                   >
                     <UserPlus className="w-3.5 h-3.5 text-[#0EA5E9]" />
                     <span>Add Developer Account</span>
@@ -1304,158 +1639,326 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 </div>
 
                 {isLoadingDevs ? (
-                  <div className="py-10 flex items-center justify-center text-xs text-[#64748B] gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-[#0EA5E9]" />
+                  <div className="py-12 flex items-center justify-center text-xs text-[#64748B] gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#0284C7]" />
                     <span>Loading developer accounts...</span>
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
+                    <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] font-semibold text-[#64748B]">
-                          <th className="py-3 px-4">Developer Name &amp; Email</th>
+                          <th className="py-3 px-4">Developer &amp; Email</th>
+                          <th className="py-3 px-4">Email Verification</th>
                           <th className="py-3 px-4">Role</th>
-                          <th className="py-3 px-4">Account ID / UID</th>
                           <th className="py-3 px-4">Status</th>
                           <th className="py-3 px-4 text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E2E8F0]">
-                        {developerAccounts.map((dev) => (
-                          <tr key={dev.uid} className="hover:bg-[#F8FAFC]">
-                            <td className="py-3.5 px-4">
-                              <div className="font-bold text-[#0F172A] flex items-center gap-2">
-                                <span>{dev.name}</span>
-                                {dev.isBootstrapped && (
-                                  <span className="text-[10px] font-semibold text-[#0284C7]">
-                                    (Primary Owner)
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[11px] text-[#64748B] font-mono mt-0.5">
-                                {dev.email}
-                              </div>
-                            </td>
-
-                            <td className="py-3.5 px-4 whitespace-nowrap">
-                              {dev.isBootstrapped ? (
-                                <span className="font-semibold text-[#0F3D5E]">{dev.role}</span>
-                              ) : (
-                                <select
-                                  value={dev.role}
-                                  onChange={(e) =>
-                                    void handleUpdateDeveloperRole(
-                                      dev,
-                                      e.target.value as DeveloperRole
-                                    )
-                                  }
-                                  className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                                >
-                                  <option value="Super Developer">Super Developer</option>
-                                  <option value="Platform Engineer">Platform Engineer</option>
-                                  <option value="Support Engineer">Support Engineer</option>
-                                </select>
-                              )}
-                            </td>
-
-                            <td className="py-3.5 px-4 font-mono text-[11px] text-[#64748B]">
-                              {dev.uid}
-                            </td>
-
-                            <td className="py-3.5 px-4 whitespace-nowrap">
-                              <span
-                                className={`inline-flex items-center gap-1 font-semibold ${
-                                  dev.isActive ? 'text-[#16A34A]' : 'text-[#DC2626]'
-                                }`}
-                              >
-                                {dev.isActive ? (
-                                  <>
-                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                    <span>Active</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <PauseCircle className="w-3.5 h-3.5" />
-                                    <span>Suspended</span>
-                                  </>
-                                )}
-                              </span>
-                            </td>
-
-                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                              {dev.isBootstrapped ? (
-                                <span className="text-[11px] text-[#64748B]">Protected</span>
-                              ) : (
-                                <div className="inline-flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleToggleDeveloperActive(dev)}
-                                    className={`p-1.5 rounded-lg border border-[#E2E8F0] transition cursor-pointer ${
-                                      dev.isActive
-                                        ? 'text-[#F59E0B] hover:bg-amber-50'
-                                        : 'text-[#16A34A] hover:bg-emerald-50'
-                                    }`}
-                                    title={dev.isActive ? 'Suspend developer' : 'Activate developer'}
-                                  >
-                                    {dev.isActive ? (
-                                      <PauseCircle className="w-3.5 h-3.5" />
-                                    ) : (
-                                      <PlayCircle className="w-3.5 h-3.5" />
-                                    )}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setDeletingDev(dev)}
-                                    className="p-1.5 rounded-lg border border-[#E2E8F0] text-[#DC2626] hover:bg-red-50 transition cursor-pointer"
-                                    title="Remove developer account"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                      <tbody className="divide-y divide-[#E2E8F0] text-xs">
+                        {developerAccounts.map((dev) => {
+                          const isVerified = dev.emailVerified !== false;
+                          const isSendingReset = resettingEmailId === `dev:${dev.uid}`;
+                          return (
+                            <tr key={dev.uid} className="hover:bg-[#F8FAFC] transition-colors">
+                              <td className="py-3.5 px-4">
+                                <div className="font-bold text-[#0F172A] flex items-center gap-2">
+                                  <span>{dev.name}</span>
+                                  {dev.isBootstrapped && (
+                                    <span className="text-[10px] font-mono text-[#0284C7] font-semibold">
+                                      Primary Owner
+                                    </span>
+                                  )}
                                 </div>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
+                                <div className="text-[11px] text-[#64748B] mt-0.5">{dev.email}</div>
+                                {dev.lastPasswordResetSentAt && (
+                                  <div className="text-[10px] text-[#64748B] font-mono mt-0.5">
+                                    Last password reset: {formatShortTimestamp(dev.lastPasswordResetSentAt)}
+                                  </div>
+                                )}
+                              </td>
+
+                              <td className="py-3.5 px-4 whitespace-nowrap">
+                                <div
+                                  className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
+                                    isVerified ? 'text-[#16A34A]' : 'text-[#D97706]'
+                                  }`}
+                                >
+                                  {isVerified ? (
+                                    <>
+                                      <MailCheck className="w-3.5 h-3.5" />
+                                      <span>Verified</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <AlertTriangle className="w-3.5 h-3.5" />
+                                      <span>Pending Verification</span>
+                                    </>
+                                  )}
+                                </div>
+                                {dev.verificationSentAt && !isVerified && (
+                                  <div className="text-[10px] text-[#64748B] mt-0.5">
+                                    Sent {formatShortTimestamp(dev.verificationSentAt)}
+                                  </div>
+                                )}
+                                {isDemoMode && !dev.isBootstrapped && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleDeveloperVerifiedSandbox(dev)}
+                                    className="block mt-1 text-[10px] font-semibold text-[#0284C7] hover:underline cursor-pointer"
+                                  >
+                                    {isVerified ? 'Mark Unverified (Sandbox)' : 'Verify Now (Sandbox)'}
+                                  </button>
+                                )}
+                              </td>
+
+                              <td className="py-3.5 px-4">
+                                {dev.isBootstrapped ? (
+                                  <span className="font-semibold text-[#0F3D5E]">{dev.role}</span>
+                                ) : (
+                                  <select
+                                    value={dev.role}
+                                    onChange={(e) =>
+                                      handleUpdateDeveloperRole(dev, e.target.value as DeveloperRole)
+                                    }
+                                    className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                                  >
+                                    <option value="Super Developer">Super Developer</option>
+                                    <option value="Platform Engineer">Platform Engineer</option>
+                                    <option value="Support Engineer">Support Engineer</option>
+                                  </select>
+                                )}
+                              </td>
+
+                              <td className="py-3.5 px-4">
+                                <span
+                                  className={`inline-flex items-center gap-1 font-semibold text-[11px] ${
+                                    dev.isActive ? 'text-[#16A34A]' : 'text-[#DC2626]'
+                                  }`}
+                                >
+                                  {dev.isActive ? (
+                                    <>
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <span>Active</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <PauseCircle className="w-3.5 h-3.5" />
+                                      <span>Suspended</span>
+                                    </>
+                                  )}
+                                </span>
+                              </td>
+
+                              <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSendDeveloperPasswordReset(dev)}
+                                    disabled={isSendingReset}
+                                    title={`Send Password Reset Email to ${dev.email}`}
+                                    className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:bg-sky-50 text-[#0284C7] text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isSendingReset ? (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <Mail className="w-3 h-3" />
+                                    )}
+                                    <span>Reset Password</span>
+                                  </button>
+
+                                  {!dev.isBootstrapped && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleDeveloperActive(dev)}
+                                        title={dev.isActive ? 'Suspend Developer' : 'Activate Developer'}
+                                        className={`p-1.5 rounded-lg border border-[#E2E8F0] transition cursor-pointer ${
+                                          dev.isActive
+                                            ? 'hover:bg-amber-50 text-[#D97706]'
+                                            : 'hover:bg-emerald-50 text-[#16A34A]'
+                                        }`}
+                                      >
+                                        {dev.isActive ? (
+                                          <PauseCircle className="w-3.5 h-3.5" />
+                                        ) : (
+                                          <PlayCircle className="w-3.5 h-3.5" />
+                                        )}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setDeletingDev(dev)}
+                                        title="Remove Developer Account"
+                                        className="p-1.5 rounded-lg border border-[#E2E8F0] hover:bg-red-50 text-[#DC2626] transition cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
                 )}
               </div>
+
+              {/* Security Boundary Explainer */}
+              <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 flex items-start space-x-3.5 text-xs">
+                <div className="w-9 h-9 rounded-lg bg-sky-50 border border-sky-200 text-[#0284C7] flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="font-bold text-[#0F172A]">
+                    Verified Credentials &amp; Workspace Separation
+                  </h4>
+                  <p className="text-[#475569] leading-relaxed">
+                    Every newly added developer receives an automatic email verification link and must verify their inbox before signing in. When troubleshooting a client tenant, developers sign in on that tenant&rsquo;s Workspace Login page using their own verified Developer Email &amp; Password — never via an unauthenticated bypass.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =================================================================
+              SECTION 4: PLATFORM GOVERNANCE AUDIT LOG
+              ================================================================= */}
+          {activeSection === 'audit' && (
+            <div className="bg-white rounded-xl border border-[#E2E8F0] overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A]">
+                    Governance Audit Trail ({filteredAuditLogs.length})
+                  </h3>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Every tenant onboarding, quota adjustment, module change, password reset, and developer access update is logged permanently.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center p-1 bg-[#F1F5F9] rounded-lg">
+                    {(['all', 'tenant', 'developer'] as const).map((tab) => (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => setAuditFilter(tab)}
+                        className={`px-3 py-1 rounded-md text-xs font-medium capitalize transition-colors cursor-pointer ${
+                          auditFilter === tab
+                            ? 'bg-white text-[#0F172A] shadow-xs'
+                            : 'text-[#64748B] hover:text-[#0F172A]'
+                        }`}
+                      >
+                        {tab}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadAuditLogs()}
+                    disabled={isLoadingAudit}
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A] cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 text-[#0284C7] ${isLoadingAudit ? 'animate-spin' : ''}`} />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+              </div>
+
+              {isLoadingAudit ? (
+                <div className="py-12 flex items-center justify-center text-xs text-[#64748B] gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#0284C7]" />
+                  <span>Loading audit history...</span>
+                </div>
+              ) : filteredAuditLogs.length === 0 ? (
+                <div className="py-12 text-center text-xs text-[#64748B]">
+                  No governance events recorded yet. Actions you perform in the Developer Portal appear here automatically.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] font-semibold text-[#64748B]">
+                        <th className="py-3 px-4">Timestamp</th>
+                        <th className="py-3 px-4">Action</th>
+                        <th className="py-3 px-4">Target</th>
+                        <th className="py-3 px-4">Summary</th>
+                        <th className="py-3 px-4">Actor</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0] text-xs">
+                      {filteredAuditLogs.map((log) => (
+                        <tr key={log.id} className="hover:bg-[#F8FAFC]">
+                          <td className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-[#64748B]">
+                            {formatShortTimestamp(log.createdAt)}
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <span className="font-mono text-[11px] font-semibold text-[#0F3D5E] bg-sky-50 border border-sky-200/70 px-2 py-0.5 rounded">
+                              {log.action}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-[#475569]">
+                            {log.targetType}:{log.targetId}
+                          </td>
+                          <td className="py-3 px-4 text-[#0F172A] max-w-md">{log.summary}</td>
+                          <td className="py-3 px-4 whitespace-nowrap text-[11px] text-[#64748B]">
+                            {log.actorEmail}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
         </main>
       </div>
 
-      {/* =====================================================================
-          MODAL 1: ONBOARD NEW CLIENT TENANT
-          ===================================================================== */}
+      {/* =================================================================
+          MODAL 1: ONBOARD NEW CLIENT TENANT (NO PLAN · PASSWORD + AUTO EMAIL VERIFICATION)
+          ================================================================= */}
       {isCreateOpen && (
         <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg overflow-hidden">
-            <div className="px-6 py-4 bg-[#0F3D5E] text-white flex items-center justify-between">
+          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="bg-[#0F3D5E] text-white px-5 py-4 flex items-center justify-between shrink-0">
               <div className="flex items-center space-x-2.5">
-                <ShieldCheck className="w-5 h-5 text-[#0EA5E9]" />
+                <Building2 className="w-4 h-4 text-[#0EA5E9]" />
                 <div>
                   <h3 className="text-sm font-bold">Onboard New Client Tenant</h3>
-                  <p className="text-[11px] text-sky-200">
-                    Provision an isolated &lt;company&gt;.{APP_ROOT_DOMAIN} workspace
+                  <p className="text-[11px] text-sky-200/90">
+                    Provisions isolated workspace, Tenant Admin credentials, and automatic email verification
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCreateOpen(false)}
-                className="p-1 text-sky-200 hover:text-white rounded cursor-pointer"
+                className="text-sky-200 hover:text-white p-1 cursor-pointer"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateTenantSubmit} className="p-6 space-y-4 text-xs">
+            <form
+              onSubmit={handleCreateTenantSubmit}
+              className="p-5 space-y-5 text-xs overflow-y-auto flex-1"
+            >
+              {/* Verification Notice */}
+              <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[#0F3D5E] flex items-start space-x-2.5">
+                <MailCheck className="w-4 h-4 text-[#0284C7] shrink-0 mt-0.5" />
+                <p className="text-[11px] leading-relaxed">
+                  Upon creation, AutoCraft Pro provisions the Tenant Admin ID with the password below and immediately sends an <strong>Email Verification</strong> link. The Tenant Admin can also use <strong>Forgot Password</strong> anytime.
+                </p>
+              </div>
+
+              {/* Identity & Subdomain */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="sm:col-span-2">
-                  <label className="block font-bold text-[#0F172A] mb-1">
+                  <label className="block font-semibold text-[#0F172A] mb-1">
                     Company / Workshop Name *
                   </label>
                   <input
@@ -1467,47 +1970,45 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       setCreateForm((prev) => ({
                         ...prev,
                         companyName: val,
-                        subdomain:
-                          prev.subdomain ||
-                          val
-                            .toLowerCase()
-                            .replace(/[^a-z0-9]+/g, '-')
-                            .replace(/^-+|-+$/g, '')
-                            .slice(0, 32),
+                        subdomain: subdomainManuallyEdited
+                          ? prev.subdomain
+                          : normalizeCompanySlug(val),
                       }));
                     }}
-                    placeholder="e.g. Valley Auto Engineering"
+                    placeholder="e.g. Pokhara EV Service Center"
                     className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block font-bold text-[#0F172A] mb-1">
-                    Tenant Subdomain *
+                  <label className="block font-semibold text-[#0F172A] mb-1">
+                    Workspace Subdomain *
                   </label>
                   <div className="flex items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] overflow-hidden focus-within:ring-2 focus-within:ring-[#0EA5E9] focus-within:bg-white">
                     <input
                       type="text"
                       required
                       value={createForm.subdomain}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setSubdomainManuallyEdited(true);
                         setCreateForm((prev) => ({
                           ...prev,
                           subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''),
-                        }))
-                      }
-                      placeholder="valley-auto"
-                      className="flex-1 px-3 py-2 font-mono text-[#0F172A] bg-transparent outline-none"
+                        }));
+                      }}
+                      placeholder="pokhara-ev"
+                      className="flex-1 px-3 py-2 bg-transparent font-mono outline-none"
                     />
-                    <span className="px-3 py-2 text-[11px] font-mono text-[#64748B] bg-[#F1F5F9] border-l border-[#E2E8F0]">
+                    <span className="px-3 py-2 bg-[#F1F5F9] border-l border-[#E2E8F0] font-mono text-[#64748B]">
                       .{APP_ROOT_DOMAIN}
                     </span>
                   </div>
                 </div>
 
+                {/* Tenant Admin Credentials */}
                 <div className="sm:col-span-2">
-                  <label className="block font-bold text-[#0F172A] mb-1">
-                    Assigned Tenant Admin Email *
+                  <label className="block font-semibold text-[#0F172A] mb-1">
+                    Tenant Admin Work Email *
                   </label>
                   <input
                     type="email"
@@ -1516,13 +2017,73 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     onChange={(e) =>
                       setCreateForm((prev) => ({ ...prev, adminEmail: e.target.value }))
                     }
-                    placeholder="admin@clientworkshop.com.np"
+                    placeholder="admin@pokharaev.com.np"
                     className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-[#0F172A] mb-1">PAN / VAT Number</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-semibold text-[#0F172A]">
+                      Tenant Admin Password *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const pwd = generateStrongPassword(14);
+                        setCreateForm((prev) => ({ ...prev, adminPassword: pwd }));
+                        setCreateConfirmPassword(pwd);
+                        setShowCreatePassword(true);
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:text-[#0F3D5E] cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Generate</span>
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showCreatePassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={createForm.adminPassword}
+                      onChange={(e) =>
+                        setCreateForm((prev) => ({ ...prev, adminPassword: e.target.value }))
+                      }
+                      placeholder="Minimum 8 characters"
+                      autoComplete="new-password"
+                      className="w-full px-3 pr-9 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCreatePassword(!showCreatePassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] p-0.5 cursor-pointer"
+                      aria-label={showCreatePassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showCreatePassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">
+                    Confirm Admin Password *
+                  </label>
+                  <input
+                    type={showCreatePassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={createConfirmPassword}
+                    onChange={(e) => setCreateConfirmPassword(e.target.value)}
+                    placeholder="Re-enter password"
+                    autoComplete="new-password"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                  />
+                </div>
+
+                {/* Business Profile */}
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">PAN / VAT Number</label>
                   <input
                     type="text"
                     value={createForm.panVatNumber}
@@ -1530,12 +2091,12 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       setCreateForm((prev) => ({ ...prev, panVatNumber: e.target.value }))
                     }
                     placeholder="609812453"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-[#0F172A] mb-1">City</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">City</label>
                   <input
                     type="text"
                     value={createForm.city}
@@ -1546,29 +2107,91 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-bold text-[#0F172A] mb-1">Subscription Plan</label>
-                  <select
-                    value={createForm.plan}
-                    onChange={(e) => {
-                      const nextPlan = e.target.value as TenantPlan;
-                      const defaults = PLAN_DEFAULTS[nextPlan];
-                      setCreateForm((prev) => ({
-                        ...prev,
-                        plan: nextPlan,
-                        storageQuotaMb: defaults.storageQuotaMb,
-                        bandwidthQuotaGb: defaults.bandwidthQuotaGb,
-                      }));
-                    }}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  >
-                    <option value="Starter">Starter (512 MB / 25 GB)</option>
-                    <option value="Professional">Professional (2 GB / 100 GB)</option>
-                    <option value="Enterprise">Enterprise (10 GB / 500 GB)</option>
-                  </select>
+                  <label className="block font-semibold text-[#0F172A] mb-1">Street Address</label>
+                  <input
+                    type="text"
+                    value={createForm.address}
+                    onChange={(e) => setCreateForm((prev) => ({ ...prev, address: e.target.value }))}
+                    placeholder="Ring Road, Sukedhara-04"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-[#0F172A] mb-1">Fiscal Year</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">Contact Phone</label>
+                  <input
+                    type="text"
+                    value={createForm.contactNumber}
+                    onChange={(e) =>
+                      setCreateForm((prev) => ({ ...prev, contactNumber: e.target.value }))
+                    }
+                    placeholder="+977-1-4378912"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  />
+                </div>
+
+                {/* Resource Limits (No Subscription Plan) */}
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">
+                    Storage Quota (MB)
+                  </label>
+                  <input
+                    type="number"
+                    min={64}
+                    max={102400}
+                    value={createForm.storageQuotaMb}
+                    onChange={(e) =>
+                      setCreateForm((prev) => ({
+                        ...prev,
+                        storageQuotaMb: Number(e.target.value) || 2048,
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">
+                    Bandwidth Quota (GB / mo)
+                  </label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={10240}
+                    value={createForm.bandwidthQuotaGb}
+                    onChange={(e) =>
+                      setCreateForm((prev) => ({
+                        ...prev,
+                        bandwidthQuotaGb: Number(e.target.value) || 100,
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">
+                    Max Staff Accounts
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={createForm.maxStaffUsers}
+                    onChange={(e) =>
+                      setCreateForm((prev) => ({
+                        ...prev,
+                        maxStaffUsers: Number(e.target.value) || 25,
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">
+                    Nepal Fiscal Year
+                  </label>
                   <input
                     type="text"
                     value={createForm.fiscalYear}
@@ -1576,62 +2199,87 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       setCreateForm((prev) => ({ ...prev, fiscalYear: e.target.value }))
                     }
                     placeholder="2081/2082"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-[#0F172A] mb-1">Storage Quota (MB)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={102400}
-                    value={createForm.storageQuotaMb}
-                    onChange={(e) =>
-                      setCreateForm((prev) => ({
-                        ...prev,
-                        storageQuotaMb: Number(e.target.value) || 512,
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-[#0F172A] mb-1">
-                    Bandwidth Quota (GB)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10240}
-                    value={createForm.bandwidthQuotaGb}
-                    onChange={(e) =>
-                      setCreateForm((prev) => ({
-                        ...prev,
-                        bandwidthQuotaGb: Number(e.target.value) || 25,
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              {/* Enabled Modules Selector */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block font-semibold text-[#0F172A]">
+                    Enabled Workshop Modules ({(createForm.enabledModules || []).length} / {ALL_TENANT_MODULES.length})
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCreateForm((prev) => ({
+                        ...prev,
+                        enabledModules: [...DEFAULT_ENABLED_MODULES],
+                      }))
+                    }
+                    className="text-[11px] font-semibold text-[#0284C7] hover:underline cursor-pointer"
+                  >
+                    Enable All
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {ALL_TENANT_MODULES.map((mod) => {
+                    const checked = (createForm.enabledModules || DEFAULT_ENABLED_MODULES).includes(mod.key);
+                    return (
+                      <label
+                        key={mod.key}
+                        className={`flex items-start space-x-2.5 p-2.5 rounded-lg border cursor-pointer transition ${
+                          checked
+                            ? 'border-[#0EA5E9] bg-sky-50/50'
+                            : 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-white'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleCreateModule(mod.key)}
+                          className="mt-0.5 rounded border-[#CBD5E1] text-[#0F3D5E] focus:ring-[#0EA5E9]"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#0F172A] leading-tight">{mod.label}</p>
+                          <p className="text-[10px] text-[#64748B] mt-0.5">{mod.description}</p>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Internal Notes */}
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">
+                  Developer Internal Notes (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={createForm.notes}
+                  onChange={(e) => setCreateForm((prev) => ({ ...prev, notes: e.target.value }))}
+                  placeholder="Deployment notes, SLA contact, bay count, or special onboarding instructions..."
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
                 <button
                   type="button"
                   onClick={() => setIsCreateOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] font-semibold text-[#475569] cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="inline-flex items-center space-x-2 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white font-semibold cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
                 >
-                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Provision Tenant</span>
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0EA5E9]" />}
+                  <span>Provision Tenant &amp; Send Verification</span>
                 </button>
               </div>
             </form>
@@ -1639,141 +2287,545 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
         </div>
       )}
 
-      {/* =====================================================================
-          MODAL 2: EDIT TENANT DETAILS & QUOTAS
-          ===================================================================== */}
+      {/* =================================================================
+          MODAL 2: FULL TENANT ACCOUNT CONTROL (4 TABS: IDENTITY, SECURITY, MODULES, TELEMETRY)
+          ================================================================= */}
       {editingTenant && (
         <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg overflow-hidden">
-            <div className="px-6 py-4 bg-[#0F3D5E] text-white flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold">Edit Tenant: {editingTenant.companyName}</h3>
-                <p className="text-[11px] font-mono text-sky-200">
-                  {editingTenant.subdomain}.{APP_ROOT_DOMAIN}
-                </p>
+          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="bg-[#0F3D5E] text-white px-5 py-4 flex items-center justify-between shrink-0">
+              <div className="flex items-center space-x-2.5 min-w-0">
+                <SlidersHorizontal className="w-4 h-4 text-[#0EA5E9] shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold truncate">
+                    Tenant Control — {editingTenant.companyName}
+                  </h3>
+                  <p className="text-[11px] font-mono text-sky-200/90 truncate">
+                    {editingTenant.subdomain}.{APP_ROOT_DOMAIN} · UID: {editingTenant.ownerUid}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingTenant(null)}
-                className="p-1 text-sky-200 hover:text-white rounded cursor-pointer"
+                className="text-sky-200 hover:text-white p-1 cursor-pointer"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveEditTenant} className="p-6 space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="sm:col-span-2">
-                  <label className="block font-bold text-[#0F172A] mb-1">Company Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={editForm.companyName || ''}
-                    onChange={(e) =>
-                      setEditForm((prev) => ({ ...prev, companyName: e.target.value }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block font-bold text-[#0F172A] mb-1">Tenant Admin Email</label>
-                  <input
-                    type="email"
-                    value={editForm.adminEmail || ''}
-                    onChange={(e) =>
-                      setEditForm((prev) => ({ ...prev, adminEmail: e.target.value }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-[#0F172A] mb-1">PAN / VAT</label>
-                  <input
-                    type="text"
-                    value={editForm.panVatNumber || ''}
-                    onChange={(e) =>
-                      setEditForm((prev) => ({ ...prev, panVatNumber: e.target.value }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-[#0F172A] mb-1">Plan</label>
-                  <select
-                    value={editForm.plan || 'Professional'}
-                    onChange={(e) => {
-                      const nextPlan = e.target.value as TenantPlan;
-                      const defaults = PLAN_DEFAULTS[nextPlan];
-                      setEditForm((prev) => ({
-                        ...prev,
-                        plan: nextPlan,
-                        storageQuotaMb: defaults.storageQuotaMb,
-                        bandwidthQuotaGb: defaults.bandwidthQuotaGb,
-                      }));
-                    }}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+            {/* Control Tabs */}
+            <div className="px-5 pt-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center space-x-1 overflow-x-auto shrink-0">
+              {(
+                [
+                  { id: 'identity', label: 'Identity & Contact', icon: Building2 },
+                  { id: 'security', label: 'Security & Recovery', icon: KeyRound },
+                  { id: 'modules', label: 'Modules & Quotas', icon: Layers },
+                  { id: 'telemetry', label: 'Telemetry & Danger Zone', icon: Activity },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const isActive = manageTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setManageTab(tab.id)}
+                    className={`inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition whitespace-nowrap cursor-pointer ${
+                      isActive
+                        ? 'border-[#0EA5E9] text-[#0F3D5E]'
+                        : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+                    }`}
                   >
-                    <option value="Starter">Starter</option>
-                    <option value="Professional">Professional</option>
-                    <option value="Enterprise">Enterprise</option>
-                  </select>
-                </div>
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-                <div>
-                  <label className="block font-bold text-[#0F172A] mb-1">Storage Quota (MB)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={102400}
-                    value={editForm.storageQuotaMb ?? 2048}
-                    onChange={(e) =>
-                      setEditForm((prev) => ({
-                        ...prev,
-                        storageQuotaMb: Number(e.target.value) || 512,
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
+            <form
+              onSubmit={handleSaveEditTenant}
+              className="p-5 space-y-4 text-xs overflow-y-auto flex-1"
+            >
+              {/* TAB 1: IDENTITY & CONTACT */}
+              {manageTab === 'identity' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-[#0F172A] mb-1">Company Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={editForm.companyName || ''}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, companyName: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block font-bold text-[#0F172A] mb-1">
-                    Bandwidth Quota (GB)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={10240}
-                    value={editForm.bandwidthQuotaGb ?? 100}
-                    onChange={(e) =>
-                      setEditForm((prev) => ({
-                        ...prev,
-                        bandwidthQuotaGb: Number(e.target.value) || 25,
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
-              </div>
+                  <div>
+                    <label className="block font-semibold text-[#0F172A] mb-1">
+                      Tenant Admin Email
+                    </label>
+                    <input
+                      type="email"
+                      value={editForm.adminEmail || ''}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, adminEmail: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    />
+                  </div>
 
-              <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+                  <div>
+                    <label className="block font-semibold text-[#0F172A] mb-1">
+                      PAN / VAT Number
+                    </label>
+                    <input
+                      type="text"
+                      value={editForm.panVatNumber || ''}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, panVatNumber: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#0F172A] mb-1">City</label>
+                    <input
+                      type="text"
+                      value={editForm.city || ''}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, city: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#0F172A] mb-1">Contact Phone</label>
+                    <input
+                      type="text"
+                      value={editForm.contactNumber || ''}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, contactNumber: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#0F172A] mb-1">Street Address</label>
+                    <input
+                      type="text"
+                      value={editForm.address || ''}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, address: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#0F172A] mb-1">Fiscal Year</label>
+                    <input
+                      type="text"
+                      value={editForm.fiscalYear || ''}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, fiscalYear: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-[#0F172A] mb-1">
+                      Internal Developer Notes
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={editForm.notes || ''}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, notes: e.target.value }))}
+                      placeholder="Account notes visible only to platform developers..."
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: SECURITY, FORGOT PASSWORD & MAINTENANCE MODE */}
+              {manageTab === 'security' && (
+                <div className="space-y-4">
+                  {/* Password Recovery Provisioning */}
+                  <div className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h4 className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                          <KeyRound className="w-4 h-4 text-[#0284C7]" />
+                          <span>Forgot Password Provisioning</span>
+                        </h4>
+                        <p className="text-[11px] text-[#64748B] mt-0.5 leading-relaxed">
+                          Dispatch an official Firebase password reset email to{' '}
+                          <strong className="text-[#0F172A]">{editingTenant.adminEmail || 'not set'}</strong>.
+                          Completing the reset link also verifies their email address automatically.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSendTenantPasswordReset(editingTenant)}
+                        disabled={resettingEmailId === `tenant:${editingTenant.id}`}
+                        className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-60"
+                      >
+                        {resettingEmailId === `tenant:${editingTenant.id}` ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0EA5E9]" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5 text-[#0EA5E9]" />
+                        )}
+                        <span>Send Reset Email</span>
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-[#64748B] pt-2 border-t border-[#E2E8F0]">
+                      <span>
+                        Email Verification:{' '}
+                        <strong
+                          className={
+                            editForm.adminEmailVerified !== false
+                              ? 'text-[#16A34A]'
+                              : 'text-[#D97706]'
+                          }
+                        >
+                          {editForm.adminEmailVerified !== false ? 'Verified' : 'Pending Verification'}
+                        </strong>
+                      </span>
+                      {editingTenant.verificationSentAt && (
+                        <span>
+                          Verification sent:{' '}
+                          <span className="font-mono">
+                            {formatShortTimestamp(editingTenant.verificationSentAt)}
+                          </span>
+                        </span>
+                      )}
+                      {editingTenant.lastPasswordResetSentAt && (
+                        <span>
+                          Last reset sent:{' '}
+                          <span className="font-mono">
+                            {formatShortTimestamp(editingTenant.lastPasswordResetSentAt)}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                    {isDemoMode && (
+                      <label className="inline-flex items-center space-x-2 text-[11px] text-[#0F3D5E] font-medium pt-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editForm.adminEmailVerified !== false}
+                          onChange={(e) =>
+                            setEditForm((prev) => ({
+                              ...prev,
+                              adminEmailVerified: e.target.checked,
+                            }))
+                          }
+                          className="rounded border-[#CBD5E1]"
+                        />
+                        <span>Mark Tenant Admin Email as Verified (Sandbox Toggle)</span>
+                      </label>
+                    )}
+                  </div>
+
+                  {/* Account Active / Suspension Control */}
+                  <div className="p-4 rounded-xl border border-[#E2E8F0] bg-white space-y-2">
+                    <label className="flex items-center justify-between gap-3 cursor-pointer">
+                      <div>
+                        <span className="font-bold text-[#0F172A] block">Workspace Active</span>
+                        <span className="text-[11px] text-[#64748B]">
+                          When unchecked, the entire tenant workspace is suspended and sign-in is blocked for client staff.
+                        </span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={editForm.isActive !== false}
+                        onChange={(e) =>
+                          setEditForm((prev) => ({ ...prev, isActive: e.target.checked }))
+                        }
+                        className="w-4 h-4 rounded border-[#CBD5E1] text-[#0F3D5E] focus:ring-[#0EA5E9]"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Maintenance Mode Control */}
+                  <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-3">
+                    <label className="flex items-center justify-between gap-3 cursor-pointer">
+                      <div>
+                        <span className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                          <Wrench className="w-3.5 h-3.5 text-[#D97706]" />
+                          <span>Maintenance Mode</span>
+                        </span>
+                        <span className="text-[11px] text-[#64748B]">
+                          Temporarily pauses client staff logins with a custom maintenance message while allowing Platform Developers to sign in for troubleshooting.
+                        </span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editForm.maintenanceMode)}
+                        onChange={(e) =>
+                          setEditForm((prev) => ({ ...prev, maintenanceMode: e.target.checked }))
+                        }
+                        className="w-4 h-4 rounded border-[#CBD5E1] text-[#D97706] focus:ring-[#D97706]"
+                      />
+                    </label>
+
+                    {editForm.maintenanceMode && (
+                      <div>
+                        <label className="block font-semibold text-[#0F172A] mb-1">
+                          Custom Maintenance Notice
+                        </label>
+                        <input
+                          type="text"
+                          value={editForm.maintenanceMessage || ''}
+                          onChange={(e) =>
+                            setEditForm((prev) => ({
+                              ...prev,
+                              maintenanceMessage: e.target.value,
+                            }))
+                          }
+                          placeholder="Scheduled database optimization in progress. Please retry in 15 minutes."
+                          className="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D97706]"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 3: MODULES & RESOURCE QUOTAS */}
+              {manageTab === 'modules' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                      <label className="block font-semibold text-[#0F172A] mb-1">
+                        Storage Quota (MB)
+                      </label>
+                      <input
+                        type="number"
+                        min={64}
+                        max={102400}
+                        value={editForm.storageQuotaMb ?? 2048}
+                        onChange={(e) =>
+                          setEditForm((prev) => ({
+                            ...prev,
+                            storageQuotaMb: Number(e.target.value) || 2048,
+                          }))
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-[#0F172A] mb-1">
+                        Bandwidth Quota (GB / mo)
+                      </label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={10240}
+                        value={editForm.bandwidthQuotaGb ?? 100}
+                        onChange={(e) =>
+                          setEditForm((prev) => ({
+                            ...prev,
+                            bandwidthQuotaGb: Number(e.target.value) || 100,
+                          }))
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-[#0F172A] mb-1">
+                        Max Staff Seats
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={500}
+                        value={editForm.maxStaffUsers ?? 25}
+                        onChange={(e) =>
+                          setEditForm((prev) => ({
+                            ...prev,
+                            maxStaffUsers: Number(e.target.value) || 25,
+                          }))
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-bold text-[#0F172A]">Per-Tenant ERP Feature Flags</p>
+                        <p className="text-[11px] text-[#64748B]">
+                          Disabled modules are hidden immediately from this tenant&rsquo;s navigation sidebar. Workshop Pulse &amp; Master Settings always remain accessible.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditForm((prev) => ({
+                            ...prev,
+                            enabledModules: [...DEFAULT_ENABLED_MODULES],
+                          }))
+                        }
+                        className="text-[11px] font-semibold text-[#0284C7] hover:underline shrink-0 cursor-pointer"
+                      >
+                        Enable All
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                      {ALL_TENANT_MODULES.map((mod) => {
+                        const checked = (editForm.enabledModules || DEFAULT_ENABLED_MODULES).includes(
+                          mod.key
+                        );
+                        return (
+                          <label
+                            key={mod.key}
+                            className={`flex items-start space-x-2.5 p-2.5 rounded-lg border cursor-pointer transition ${
+                              checked
+                                ? 'border-[#0EA5E9] bg-sky-50/50'
+                                : 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-white'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleEditModule(mod.key)}
+                              className="mt-0.5 rounded border-[#CBD5E1] text-[#0F3D5E] focus:ring-[#0EA5E9]"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-semibold text-[#0F172A] leading-tight">
+                                {mod.label}
+                              </p>
+                              <p className="text-[10px] text-[#64748B] mt-0.5">{mod.description}</p>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 4: TELEMETRY & DANGER ZONE */}
+              {manageTab === 'telemetry' && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
+                      <p className="text-[11px] text-[#64748B]">Storage Used</p>
+                      <p className="text-sm font-bold font-mono text-[#0F172A] mt-0.5">
+                        {formatBytes(editingTenant.storageUsedBytes)}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
+                      <p className="text-[11px] text-[#64748B]">Bandwidth Used</p>
+                      <p className="text-sm font-bold font-mono text-[#0F172A] mt-0.5">
+                        {formatBytes(editingTenant.bandwidthUsedBytes)}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
+                      <p className="text-[11px] text-[#64748B]">Network Requests</p>
+                      <p className="text-sm font-bold font-mono text-[#0F172A] mt-0.5">
+                        {formatNumber(editingTenant.networkRequestsCount)}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
+                      <p className="text-[11px] text-[#64748B]">Cloud Docs</p>
+                      <p className="text-sm font-bold font-mono text-[#0F172A] mt-0.5">
+                        {formatNumber(editingTenant.docCount)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleMeasureSingle(editingTenant)}
+                      disabled={measuringTenantId === editingTenant.id}
+                      className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A] cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 text-[#0284C7] ${
+                          measuringTenantId === editingTenant.id ? 'animate-spin' : ''
+                        }`}
+                      />
+                      <span>Recalculate Storage</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleResetTenantTelemetry(editingTenant)}
+                      disabled={isResettingTelemetry}
+                      className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A] cursor-pointer disabled:opacity-50"
+                    >
+                      {isResettingTelemetry ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0284C7]" />
+                      ) : (
+                        <RotateCcw className="w-3.5 h-3.5 text-[#0284C7]" />
+                      )}
+                      <span>Reset Monthly Bandwidth &amp; Ops</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadJsonFile(
+                          `tenant-${editingTenant.subdomain}-${new Date().toISOString().slice(0, 10)}.json`,
+                          editingTenant
+                        )
+                      }
+                      className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A] cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#0284C7]" />
+                      <span>Export Tenant JSON</span>
+                    </button>
+                  </div>
+
+                  <div className="p-4 rounded-xl border border-red-200 bg-red-50/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                      <h4 className="font-bold text-[#DC2626] flex items-center gap-1.5">
+                        <ShieldAlert className="w-4 h-4" />
+                        <span>Remove Tenant from Registry</span>
+                      </h4>
+                      <p className="text-[11px] text-[#7F1D1D] mt-0.5">
+                        Removes &ldquo;{editingTenant.companyName}&rdquo; and disconnects its subdomain immediately.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingTenant(editingTenant)}
+                      className="px-3.5 py-2 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                    >
+                      Remove Tenant
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
                 <button
                   type="button"
                   onClick={() => setEditingTenant(null)}
-                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] font-semibold text-[#475569] cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="inline-flex items-center space-x-2 px-4 py-2 rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] text-white font-semibold cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
                 >
-                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Save Changes</span>
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0EA5E9]" />}
+                  <span>Save Tenant Configuration</span>
                 </button>
               </div>
             </form>
@@ -1781,82 +2833,45 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
         </div>
       )}
 
-      {/* =====================================================================
-          MODAL 3: DELETE TENANT CONFIRMATION
-          ===================================================================== */}
-      {deletingTenant && (
-        <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-6 py-4 bg-[#DC2626] text-white flex items-center justify-between">
-              <h3 className="text-sm font-bold">Remove Tenant from Registry</h3>
-              <button
-                type="button"
-                onClick={() => setDeletingTenant(null)}
-                className="p-1 text-red-100 hover:text-white rounded cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-6 space-y-4 text-xs text-[#475569]">
-              <p className="leading-relaxed">
-                Are you sure you want to remove{' '}
-                <strong className="text-[#0F172A]">{deletingTenant.companyName}</strong> (
-                <span className="font-mono">
-                  {deletingTenant.subdomain}.{APP_ROOT_DOMAIN}
-                </span>
-                )? Users will no longer be able to sign into this workspace.
-              </p>
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setDeletingTenant(null)}
-                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] font-semibold text-[#475569] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmDeleteTenant}
-                  disabled={isSaving}
-                  className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white font-semibold cursor-pointer disabled:opacity-60"
-                >
-                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Remove Tenant</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          MODAL 4: ADD DEVELOPER ACCOUNT (SETTINGS)
-          ===================================================================== */}
+      {/* =================================================================
+          MODAL 3: ADD DEVELOPER ACCOUNT (WITH PASSWORD + EMAIL VERIFICATION)
+          ================================================================= */}
       {isAddDevOpen && (
         <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-6 py-4 bg-[#0F3D5E] text-white flex items-center justify-between">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="bg-[#0F3D5E] text-white px-5 py-4 flex items-center justify-between shrink-0">
               <div className="flex items-center space-x-2.5">
-                <UserPlus className="w-5 h-5 text-[#0EA5E9]" />
+                <UserPlus className="w-4 h-4 text-[#0EA5E9]" />
                 <div>
                   <h3 className="text-sm font-bold">Add Developer Account</h3>
-                  <p className="text-[11px] text-sky-200">
-                    Authorize a developer for the Developer Portal &amp; tenant login
+                  <p className="text-[11px] text-sky-200/90">
+                    Creates password credentials and sends automatic email verification
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsAddDevOpen(false)}
-                className="p-1 text-sky-200 hover:text-white rounded cursor-pointer"
+                className="text-sky-200 hover:text-white p-1 cursor-pointer"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleAddDeveloperSubmit} className="p-6 space-y-4 text-xs">
+            <form
+              onSubmit={handleAddDeveloperSubmit}
+              className="p-5 space-y-3.5 text-xs overflow-y-auto"
+            >
+              <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[#0F3D5E] flex items-start space-x-2">
+                <MailCheck className="w-4 h-4 text-[#0284C7] shrink-0 mt-0.5" />
+                <p className="text-[11px] leading-relaxed">
+                  An <strong>Email Verification</strong> link will be sent automatically. The developer must verify their email before signing into the Developer Portal.
+                </p>
+              </div>
+
               <div>
-                <label className="block font-bold text-[#0F172A] mb-1">Full Name *</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">Full Name *</label>
                 <input
                   type="text"
                   required
@@ -1868,27 +2883,84 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               </div>
 
               <div>
-                <label className="block font-bold text-[#0F172A] mb-1">
-                  Developer Email Address *
+                <label className="block font-semibold text-[#0F172A] mb-1">
+                  Developer Email *
                 </label>
                 <input
                   type="email"
                   required
                   value={newDevForm.email}
                   onChange={(e) => setNewDevForm((prev) => ({ ...prev, email: e.target.value }))}
-                  placeholder="engineer@autocraftpro.com.np"
+                  placeholder="aarav@autocraftpro.com.np"
                   className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#0F172A] mb-1">Platform Role *</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-semibold text-[#0F172A]">Password *</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pwd = generateStrongPassword(14);
+                      setNewDevForm((prev) => ({ ...prev, password: pwd }));
+                      setDevConfirmPassword(pwd);
+                      setShowDevPassword(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:text-[#0F3D5E] cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>Generate Strong Password</span>
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showDevPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={newDevForm.password}
+                    onChange={(e) =>
+                      setNewDevForm((prev) => ({ ...prev, password: e.target.value }))
+                    }
+                    placeholder="Minimum 8 characters"
+                    autoComplete="new-password"
+                    className="w-full px-3 pr-9 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowDevPassword(!showDevPassword)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] p-0.5 cursor-pointer"
+                    aria-label={showDevPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showDevPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">
+                  Confirm Password *
+                </label>
+                <input
+                  type={showDevPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  value={devConfirmPassword}
+                  onChange={(e) => setDevConfirmPassword(e.target.value)}
+                  placeholder="Re-enter password"
+                  autoComplete="new-password"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">Developer Role</label>
                 <select
                   value={newDevForm.role}
                   onChange={(e) =>
                     setNewDevForm((prev) => ({ ...prev, role: e.target.value as DeveloperRole }))
                   }
-                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
                 >
                   <option value="Super Developer">Super Developer</option>
                   <option value="Platform Engineer">Platform Engineer</option>
@@ -1897,36 +2969,43 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               </div>
 
               <div>
-                <label className="block font-bold text-[#0F172A] mb-1">
-                  Firebase Auth UID (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={newDevForm.uid || ''}
-                  onChange={(e) => setNewDevForm((prev) => ({ ...prev, uid: e.target.value }))}
-                  placeholder="Paste Firebase UID if already registered"
-                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white font-mono focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                />
-                <p className="text-[11px] text-[#64748B] mt-1">
-                  Make sure this email also has a verified Google or Email/Password login in Firebase Authentication.
-                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedDevUid((v) => !v)}
+                  className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F3D5E] cursor-pointer"
+                >
+                  {showAdvancedDevUid
+                    ? 'Hide Advanced Firebase UID Override'
+                    : '+ Advanced: Link Existing Firebase UID (Optional)'}
+                </button>
+                {showAdvancedDevUid && (
+                  <div className="mt-2">
+                    <input
+                      type="text"
+                      value={newDevForm.uid || ''}
+                      onChange={(e) => setNewDevForm((prev) => ({ ...prev, uid: e.target.value }))}
+                      placeholder="Auto-bound from newly created Auth user if left blank"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                    />
+                  </div>
+                )}
               </div>
 
-              <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
                 <button
                   type="button"
                   onClick={() => setIsAddDevOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] font-semibold text-[#475569] cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="inline-flex items-center space-x-2 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white font-semibold cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
                 >
-                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Add Developer</span>
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0EA5E9]" />}
+                  <span>Create Account &amp; Send Verification</span>
                 </button>
               </div>
             </form>
@@ -1934,46 +3013,85 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
         </div>
       )}
 
-      {/* =====================================================================
-          MODAL 5: DELETE DEVELOPER ACCOUNT CONFIRMATION
-          ===================================================================== */}
+      {/* =================================================================
+          MODAL 4: CONFIRM DELETE TENANT
+          ================================================================= */}
+      {deletingTenant && (
+        <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden p-5 space-y-4">
+            <div className="flex items-start space-x-3">
+              <div className="w-10 h-10 rounded-xl bg-red-50 border border-red-200 text-[#DC2626] flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[#0F172A]">Remove Client Tenant?</h3>
+                <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
+                  Are you sure you want to remove{' '}
+                  <strong className="text-[#0F172A]">{deletingTenant.companyName}</strong> (
+                  <span className="font-mono">
+                    {deletingTenant.subdomain}.{APP_ROOT_DOMAIN}
+                  </span>
+                  ) from the active platform registry?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+              <button
+                type="button"
+                onClick={() => setDeletingTenant(null)}
+                className="px-4 py-2 rounded-lg border border-[#E2E8F0] text-xs font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteTenant}
+                disabled={isSaving}
+                className="px-4 py-2 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
+              >
+                {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Remove Tenant</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================
+          MODAL 5: CONFIRM DELETE DEVELOPER ACCOUNT
+          ================================================================= */}
       {deletingDev && (
         <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="px-6 py-4 bg-[#DC2626] text-white flex items-center justify-between">
-              <h3 className="text-sm font-bold">Revoke Developer Account</h3>
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden p-5 space-y-4">
+            <div className="flex items-start space-x-3">
+              <div className="w-10 h-10 rounded-xl bg-red-50 border border-red-200 text-[#DC2626] flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[#0F172A]">Remove Developer Account?</h3>
+                <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
+                  Are you sure you want to revoke Developer Portal access for{' '}
+                  <strong className="text-[#0F172A]">{deletingDev.name}</strong> ({deletingDev.email})?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
               <button
                 type="button"
                 onClick={() => setDeletingDev(null)}
-                className="p-1 text-red-100 hover:text-white rounded cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-[#E2E8F0] text-xs font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                Cancel
               </button>
-            </div>
-            <div className="p-6 space-y-4 text-xs text-[#475569]">
-              <p className="leading-relaxed">
-                Revoke Developer Portal access for{' '}
-                <strong className="text-[#0F172A]">{deletingDev.name}</strong> (
-                <span className="font-mono">{deletingDev.email}</span>)? They will no longer be able to access the Developer Portal or authenticate into client tenants as a developer.
-              </p>
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setDeletingDev(null)}
-                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] font-semibold text-[#475569] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmDeleteDeveloper}
-                  disabled={isSaving}
-                  className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white font-semibold cursor-pointer disabled:opacity-60"
-                >
-                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Revoke Access</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteDeveloper}
+                disabled={isSaving}
+                className="px-4 py-2 rounded-lg bg-[#DC2626] hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
+              >
+                {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Remove Account</span>
+              </button>
             </div>
           </div>
         </div>

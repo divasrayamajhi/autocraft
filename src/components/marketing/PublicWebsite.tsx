@@ -9,7 +9,6 @@ import {
   Lock,
   Package,
   Receipt,
-  Server,
   ShieldCheck,
   Wrench,
 } from 'lucide-react';
@@ -33,6 +32,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
     city: 'Kathmandu',
     bayCount: '6–15 Service Bays',
   });
+  const [desiredSubdomainManuallyEdited, setDesiredSubdomainManuallyEdited] = useState(false);
   const [inquiryError, setInquiryError] = useState<string | null>(null);
   const [inquirySubmitted, setInquirySubmitted] = useState<{
     companyName: string;
@@ -107,18 +107,8 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
             </a>
           </nav>
 
-          {/* Distinct Login Controls: Developer Login + Workspace Account Login */}
+          {/* Workspace Account Login */}
           <div className="flex items-center space-x-2.5 shrink-0">
-            <button
-              id="nav-btn-developer-login"
-              type="button"
-              onClick={onOpenDeveloperLogin}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F3D5E] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Server className="w-3.5 h-3.5 text-[#0284C7]" />
-              <span>Developer Login</span>
-            </button>
-
             <button
               id="nav-btn-workspace-login"
               type="button"
@@ -424,7 +414,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                       Monitored Cloud Storage &amp; Bandwidth Quotas
                     </h3>
                     <p className="text-xs text-[#64748B] mt-0.5 leading-relaxed">
-                      Real-time Cloud Firestore synchronization with dedicated storage and network throughput plans for Starter, Professional, and Enterprise service groups.
+                      Real-time Cloud Firestore synchronization with dedicated storage quotas, staff limits, and network throughput monitoring tailored to each service center.
                     </p>
                   </div>
                 </div>
@@ -528,6 +518,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                       type="button"
                       onClick={() => {
                         setInquirySubmitted(null);
+                        setDesiredSubdomainManuallyEdited(false);
                         setInquiryForm({
                           companyName: '',
                           desiredSubdomain: '',
@@ -558,7 +549,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                           setInquiryForm((prev) => ({
                             ...prev,
                             companyName: val,
-                            desiredSubdomain: prev.desiredSubdomain || normalizeCompanySlug(val),
+                            desiredSubdomain: desiredSubdomainManuallyEdited
+                              ? prev.desiredSubdomain
+                              : normalizeCompanySlug(val),
                           }));
                         }}
                         placeholder="e.g. Lavish Mobility Pvt. Ltd."
@@ -575,12 +568,13 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                           type="text"
                           required
                           value={inquiryForm.desiredSubdomain}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            setDesiredSubdomainManuallyEdited(true);
                             setInquiryForm((prev) => ({
                               ...prev,
                               desiredSubdomain: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''),
-                            }))
-                          }
+                            }));
+                          }}
                           placeholder="lavish"
                           className="flex-1 px-3.5 py-2.5 font-mono text-[#0F172A] outline-none bg-transparent"
                         />
@@ -617,9 +611,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                         }
                         className="w-full px-3.5 py-2.5 rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
                       >
-                        <option value="1–5 Service Bays">1–5 Service Bays (Starter)</option>
-                        <option value="6–15 Service Bays">6–15 Service Bays (Professional)</option>
-                        <option value="16+ Bays / Multi-Branch">16+ Bays / Multi-Branch (Enterprise)</option>
+                        <option value="1–5 Service Bays">1–5 Service Bays</option>
+                        <option value="6–15 Service Bays">6–15 Service Bays</option>
+                        <option value="16+ Bays / Multi-Branch">16+ Bays / Multi-Branch</option>
                       </select>
                     </div>
                   </div>

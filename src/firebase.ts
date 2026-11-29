@@ -1,5 +1,11 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getApps, initializeApp } from 'firebase/app';
+import {
+  Auth,
+  getAuth,
+  GoogleAuthProvider,
+  inMemoryPersistence,
+  setPersistence,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
 
@@ -29,6 +35,27 @@ export const db = resolvedDatabaseId ? getFirestore(app, resolvedDatabaseId) : g
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+let provisioningAuthInstance: Auth | null = null;
+
+/**
+ * Isolated secondary Firebase Auth instance (in-memory persistence only).
+ * Allows a signed-in Platform Developer to create Tenant Admin or Developer Auth
+ * accounts and dispatch email verification without signing out their active session.
+ */
+export async function getProvisioningAuth(): Promise<Auth> {
+  if (!provisioningAuthInstance) {
+    const existing = getApps().find((a) => a.name === 'autocraft-provisioner');
+    const secondaryApp = existing || initializeApp(resolvedFirebaseConfig, 'autocraft-provisioner');
+    provisioningAuthInstance = getAuth(secondaryApp);
+    try {
+      await setPersistence(provisioningAuthInstance, inMemoryPersistence);
+    } catch {
+      // Fallback gracefully if persistence override is restricted
+    }
+  }
+  return provisioningAuthInstance;
+}
 
 export enum OperationType {
   CREATE = 'create',

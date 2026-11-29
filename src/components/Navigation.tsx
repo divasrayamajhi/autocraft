@@ -150,7 +150,19 @@ export const Navigation: React.FC<NavigationProps> = ({
     }
   ];
 
-  const visibleItems = navItems.filter(item => item.allowedRoles.includes(userRole));
+  const enabledModuleSet =
+    activeTenant?.enabledModules && activeTenant.enabledModules.length > 0
+      ? new Set<string>(activeTenant.enabledModules)
+      : null;
+
+  const visibleItems = navItems.filter((item) => {
+    if (!item.allowedRoles.includes(userRole)) return false;
+    if (!enabledModuleSet) return true;
+    if (item.id === 'dashboard' || item.id === 'admin_settings' || item.id === 'admin') {
+      return true;
+    }
+    return enabledModuleSet.has(item.id);
+  });
 
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full bg-gradient-to-b from-[#0F3D5E] via-[#0D3552] to-[#0A2B43] text-white">
