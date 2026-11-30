@@ -1,27 +1,13 @@
-import fs from 'fs';
-import path from 'path';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
-
-function readConfigProjectId(): string | undefined {
-  try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
-      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8')) as { projectId?: string };
-      return parsed.projectId;
-    }
-  } catch {
-    // Fallback to environment variables
-  }
-  return undefined;
-}
+import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
 
 const projectId =
   process.env.FIREBASE_PROJECT_ID ||
   process.env.VITE_FIREBASE_PROJECT_ID ||
-  readConfigProjectId();
+  firebaseConfig.projectId;
 
-// Initialize once using Application Default Credentials (no JSON key file needed on Cloud Run)
+// Initialize once using static projectId config (no fs/require calls, ESM-safe)
 const adminApp = getApps().length
   ? getApp()
   : initializeApp(projectId ? { projectId } : undefined);

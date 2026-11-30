@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "1.0",
+  "platform": "AutoCraft Pro Multi-Tenant ERP",
+  "description": "Cloudflare WAF, Rate Limiting, Host-Header Lockdown, and Payment Webhook IP Allowlist Ruleset",
+  "managedRulesets": [
+    {
+      "name": "Cloudflare OWASP Core Ruleset",
+      "rulesetId": "4814384a9e5d4991b9815dcfc25d2f1f",
+      "paranoiaLevel": "PL2",
+      "action": "block",
+      "protections": ["SQLi", "XSS", "RCE", "LFI", "Protocol Attack"]
+    },
+    {
+      "name": "Cloudflare Managed Ruleset",
+      "rulesetId": "efb7b8c949ac4650a09736fc376e9aee",
+      "action": "block"
+    }
+  ],
+  "customFirewallRules": [
+    {
+      "id": "rule_strict_subdomain_host_header",
+      "priority": 1,
+      "action": "block",
+      "description": "Drop requests with spoofed Host headers or invalid tenant subdomains outside *.autocraftpro.com.np and *.autocraft.com",
+      "expression": "not (http.host matches \"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\\\.)?(autocraftpro\\\\.com\\\\.np|autocraft\\\\.com)$\")"
+    },
+    {
+      "id": "rule_payment_webhook_ip_allowlist_esewa",
+      "priority": 2,
+      "action": "block",
+      "description": "Allow POST /api/webhooks/esewa strictly from official eSewa static IP list (replace with eSewa production CIDRs in Cloudflare Dashboard IP Lists)",
+      "expression": "(http.request.uri.path eq \"/api/webhooks/esewa\") and (not ip.src in $esewa_official_ips or http.request.method ne \"POST\")"
+    },
+    {
+      "id": "rule_payment_webhook_ip_allowlist_khalti",
+      "priority": 3,
+      "action": "block",
+      "description": "Allow POST /api/webhooks/khalti strictly from official Khalti static IP list",
+      "expression": "(http.request.uri.path eq \"/api/webhooks/khalti\") and (not ip.src in $khalti_official_ips or http.request.method ne \"POST\")"
+    },
+    {
+      "id": "rule_payment_webhook_ip_allowlist_fonepay",
+      "priority": 4,
+      "action": "block",
+      "description": "Allow POST /api/webhooks/fonepay strictly from official Fonepay static IP list",
+      "expression": "(http.request.uri.path eq \"/api/webhooks/fonepay\") and (not ip.src in $fonepay_official_ips or http.request.method ne \"POST\")"
+    },
+    {
+      "id": "rule_payment_webhook_ip_allowlist_nchl",
+      "priority": 5,
+      "action": "block",
+      "description": "Allow POST /api/webhooks/nchl strictly from official NCHL / connectIPS static IP list",
+      "expression": "(http.request.uri.path eq \"/api/webhooks/nchl\") and (not ip.src in $nchl_official_ips or http.request.method ne \"POST\")"
+    }
+  ],
+  "rateLimitingRules": [
+    {
+      "id": "rl_auth_endpoints_strict",
+      "description": "Block brute-force on onboarding & authentication endpoints (max 5 requests/min per IP)",
+      "expression": "(starts_with(http.request.uri.path, \"/api/auth/\") or starts_with(http.request.uri.path, \"/api/onboarding/\"))",
+      "characteristics": ["ip.src"],
+      "requestsPerPeriod": 5,
+      "periodSeconds": 60,
+      "mitigationTimeoutSeconds": 300,
+      "action": "block"
+    },
+    {
+      "id": "rl_api_per_ip_and_tenant",
+      "description": "Enforce max 100 requests/min per IP + tenant Host on /api/*",
+      "expression": "starts_with(http.request.uri.path, \"/api/\")",
+      "characteristics": ["ip.src", "http.host"],
+      "requestsPerPeriod": 100,
+      "periodSeconds": 60,
+      "mitigationTimeoutSeconds": 60,
+      "action": "block"
+    }
+  ]
+}

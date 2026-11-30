@@ -338,7 +338,9 @@ const buildAllPreparedDocs = (
     if (inv.discountValue !== undefined && Number.isFinite(Number(inv.discountValue))) {
       fields.discountValue = Number(inv.discountValue);
     }
-    pushDoc(COLLECTIONS.invoices, safeId, fields, String(status) === 'Voided');
+    const isImmutableIrdInvoice =
+      Boolean(inv.isLocked) || String(status) === 'Paid' || String(status) === 'Voided';
+    pushDoc(COLLECTIONS.invoices, safeId, fields, isImmutableIrdInvoice);
   });
 
   // 9. Gate Passes

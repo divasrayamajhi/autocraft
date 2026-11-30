@@ -788,7 +788,7 @@ service cloud.firestore {
         && (isOwner(existing().ownerUid) || isAdmin());
     }
 
-    // 4.11 IRD Tax Invoices, OTC Invoices & Credit Notes (Action-Based Updates)
+    // 4.11 IRD Tax Invoices, OTC Invoices & Credit Notes (Immutable IRD Audit Lock on Finalized/Paid Invoices)
     match /invoices/{invoiceId} {
       allow get: if isValidId(invoiceId) && isVerifiedUser() && canGetOwnedDoc();
       allow list: if isVerifiedUser()
@@ -802,23 +802,31 @@ service cloud.firestore {
         && isVerifiedUser()
         && isValidInvoice(incoming())
         && hasImmutableBaseFields()
+        && incoming().invoiceNumber == existing().invoiceNumber
+        // Statutory Nepal IRD Audit Lock: finalized, locked, paid, or voided invoices are strictly immutable (even for admins)
+        && existing().isLocked == false
+        && existing().status != 'Paid'
+        && existing().status != 'Voided'
         && (
           isAdmin() ||
           (
             isOwner(existing().ownerUid)
-            && existing().status != 'Voided'
             && (
               // Action: Record Payment Settlement
               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'balanceDue', 'data', 'updatedAt']) ||
-              // Action: Apply Invoice Discount (% or NPR)
+              // Action: Apply Pre-Payment Invoice Discount (% or NPR)
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'status', 'grandTotal', 'balanceDue', 'discountType', 'discountValue', 'discountAmount', 'data', 'updatedAt'
               ])
             )
           )
         );
-      allow delete: if isValidId(invoiceId) && isVerifiedUser()
-        && (isAdmin() || (isOwner(existing().ownerUid) && existing().isLocked == false));
+      allow delete: if isValidId(invoiceId)
+        && isVerifiedUser()
+        // Statutory Nepal IRD Audit Lock: finalized/paid VAT invoices can NEVER be deleted (even by admins)
+        && existing().isLocked == false
+        && existing().status != 'Paid'
+        && (isOwner(existing().ownerUid) || isAdmin());
     }
 
     // 4.12 Vehicle Gate Passes (Terminal State Lock on Exited)

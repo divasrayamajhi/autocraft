@@ -1,0 +1,67 @@
+# ============================================================================
+# AutoCraft Pro — Google Cloud Armor Edge Security Policy
+# Apply with:
+#   gcloud compute security-policies import autocraft-pro-edge-policy \
+#     --source=infra/security/cloud-armor-policy.yaml --global
+# ============================================================================
+name: autocraft-pro-edge-policy
+description: "Defense-in-Depth OWASP Top 10, Host validation, and rate limiting for AutoCraft Pro"
+type: CLOUD_ARMOR
+rules:
+  - priority: 1000
+    action: deny(403)
+    description: "OWASP SQL Injection protection"
+    match:
+      expr:
+        expression: "evaluatePreconfiguredWaf('sqli-v33-stable', {'sensitivity': 2})"
+
+  - priority: 1100
+    action: deny(403)
+    description: "OWASP Cross-Site Scripting (XSS) protection"
+    match:
+      expr:
+        expression: "evaluatePreconfiguredWaf('xss-v33-stable', {'sensitivity': 2})"
+
+  - priority: 1200
+    action: deny(403)
+    description: "OWASP Remote Code Execution & Local File Inclusion protection"
+    match:
+      expr:
+        expression: "evaluatePreconfiguredWaf('rce-v33-stable', {'sensitivity': 2}) || evaluatePreconfiguredWaf('lfi-v33-stable', {'sensitivity': 2})"
+
+  - priority: 1500
+    action: throttle
+    description: "Strict auth & onboarding brute-force limit (5 requests/min per IP)"
+    match:
+      expr:
+        expression: "request.path.startsWith('/api/onboarding/') || request.path.startsWith('/api/auth/')"
+    rateLimitOptions:
+      conformAction: allow
+      exceedAction: deny(429)
+      enforceOnKey: IP
+      rateLimitThreshold:
+        count: 5
+        intervalSec: 60
+
+  - priority: 1600
+    action: throttle
+    description: "API rate limit (100 requests/min per IP on /api/*)"
+    match:
+      expr:
+        expression: "request.path.startsWith('/api/')"
+    rateLimitOptions:
+      conformAction: allow
+      exceedAction: deny(429)
+      enforceOnKey: IP
+      rateLimitThreshold:
+        count: 100
+        intervalSec: 60
+
+  - priority: 2147483647
+    action: allow
+    description: "Default allow after passing all WAF and rate-limit rules"
+    match:
+      versionedExpr: SRC_IPS_V1
+      config:
+        srcIpRanges:
+          - "*"
