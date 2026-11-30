@@ -40,6 +40,7 @@ import {
 } from '../../utils/accountingEngine';
 import { 
   SparePart, 
+  PartSupplier,
   PartsQuotation, 
   PartsSalesOrder, 
   PartsSalesReturn, 
@@ -54,6 +55,11 @@ import { SalesReturnModal } from './SalesReturnModal';
 import { InventoryDocSlipModal } from './InventoryDocSlipModal';
 import { PurchaseOrderModal } from './PurchaseOrderModal';
 import { PrintPurchaseOrderModal } from './PrintPurchaseOrderModal';
+import {
+  loadPartSuppliers,
+  savePartSuppliers,
+  SupplierDirectoryTable,
+} from './SupplierDirectoryTable';
 
 interface InventoryManagementProps {
   parts: SparePart[];
@@ -79,7 +85,7 @@ interface InventoryManagementProps {
   onGenerateOtcInvoice?: (order: PartsSalesOrder) => void;
 }
 
-type InventorySubTab = 'master' | 'purchase_orders' | 'replenishment' | 'fms_abc' | 'otc_sales' | 'quotations' | 'substitutes' | 'returns';
+type InventorySubTab = 'master' | 'suppliers' | 'purchase_orders' | 'replenishment' | 'fms_abc' | 'otc_sales' | 'quotations' | 'substitutes' | 'returns';
 
 export const InventoryManagement: React.FC<InventoryManagementProps> = ({
   parts = [],
@@ -128,9 +134,26 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
   const [barcodeModalPart, setBarcodeModalPart] = useState<SparePart | null>(null);
   const barcodePrintRef = useRef<HTMLDivElement>(null);
 
-  // Edit / Add part modal
+  // Edit / Add part modal & Supplier Information Directory
   const [isAddPartModalOpen, setIsAddPartModalOpen] = useState(false);
   const [editingPart, setEditingPart] = useState<SparePart | null>(null);
+  const [suppliers, setSuppliers] = useState<PartSupplier[]>(() => loadPartSuppliers(parts));
+  const [modalPreferredVendor, setModalPreferredVendor] = useState('Laxmi Intercontinental Spares');
+  const [modalLeadTimeDays, setModalLeadTimeDays] = useState(3);
+
+  const handleChangeSuppliers = (next: PartSupplier[]) => {
+    setSuppliers(next);
+    savePartSuppliers(next);
+  };
+
+  const openPartModal = (part: SparePart | null) => {
+    setEditingPart(part);
+    setModalPreferredVendor(
+      part?.preferredVendor || suppliers[0]?.name || 'Authorized Importers Nepal'
+    );
+    setModalLeadTimeDays(part?.leadTimeDays || suppliers[0]?.leadTimeDays || 3);
+    setIsAddPartModalOpen(true);
+  };
 
   // Over the Counter Sale & Return Modals
   const [isNewOrderModal, setIsNewOrderModal] = useState(false);
@@ -261,10 +284,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
             <span>Over the Counter Sale</span>
           </button>
           <button
-            onClick={() => {
-              setEditingPart(null);
-              setIsAddPartModalOpen(true);
-            }}
+            onClick={() => openPartModal(null)}
             className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold transition"
           >
             <Plus className="w-4 h-4" />
@@ -329,6 +349,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
       <DraggableTabBar className="mb-2">
         {[
           { id: 'master', label: 'Parts Master & Barcodes', icon: Package },
+          { id: 'suppliers', label: 'Supplier Information', icon: Truck, badge: suppliers.length },
           { id: 'purchase_orders', label: 'Purchase Orders (PO)', icon: ShoppingBag, badge: pendingPOsCount },
           { id: 'replenishment', label: 'Replenishment & Alerts', icon: AlertTriangle, badge: lowStockParts.length },
           { id: 'fms_abc', label: 'FMS & ABC Classification', icon: Layers },
@@ -546,10 +567,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                           <span>Barcode</span>
                         </button>
                         <button
-                          onClick={() => {
-                            setEditingPart(part);
-                            setIsAddPartModalOpen(true);
-                          }}
+                          onClick={() => openPartModal(part)}
                           className="px-3 py-2 bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] border border-[#E2E8F0] rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -670,10 +688,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
 
                           <td className="p-3.5 text-center">
                             <button
-                              onClick={() => {
-                                setEditingPart(part);
-                                setIsAddPartModalOpen(true);
-                              }}
+                              onClick={() => openPartModal(part)}
                               className="p-1.5 text-[#0284C7] hover:bg-sky-50 rounded-lg transition"
                               title="Edit Part Master"
                             >
@@ -688,6 +703,17 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* SUBTAB: SUPPLIER INFORMATION DIRECTORY */}
+      {activeSubTab === 'suppliers' && (
+        <div className="space-y-4">
+          <SupplierDirectoryTable
+            suppliers={suppliers}
+            onChangeSuppliers={handleChangeSuppliers}
+            onNotify={notify}
+          />
         </div>
       )}
 
@@ -1660,15 +1686,25 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
         </div>
       )}
 
-      {/* MODAL: ADD / EDIT PART MASTER */}
+      {/* MODAL: ADD / EDIT PART MASTER WITH SUPPLIER INFORMATION TABLE */}
       {isAddPartModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-200 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h4 className="text-sm font-bold text-slate-900">
-                {editingPart ? `Edit SKU: ${editingPart.sku}` : 'Add Master Spare Part SKU'}
-              </h4>
-              <button onClick={() => setIsAddPartModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-2.5 sm:p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-3xl w-full border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-100 shrink-0">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900">
+                  {editingPart ? `Edit SKU: ${editingPart.sku}` : 'Add Master Spare Part SKU'}
+                </h4>
+                <p className="text-[11px] text-[#64748B]">
+                  Configure SKU pricing, stock thresholds, and manage preferred suppliers below
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddPartModalOpen(false)}
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                aria-label="Close modal"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1712,9 +1748,9 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                   fmsClass: (getVal('fms', 'Fast') as any),
                   abcClass: (getVal('abc', 'B') as any),
                   substitutePartIds: [],
-                  leadTimeDays: 3,
+                  leadTimeDays: Math.max(0, modalLeadTimeDays || 3),
                   lastRestockedDate: new Date().toISOString().slice(0, 10),
-                  preferredVendor: getVal('vendor', 'Authorized Nepal Distributor')
+                  preferredVendor: modalPreferredVendor.trim() || getVal('vendor', 'Authorized Nepal Distributor')
                 };
 
                 if (editingPart) {
@@ -1726,9 +1762,9 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 }
                 setIsAddPartModalOpen(false);
               }}
-              className="mt-4 space-y-3 text-xs"
+              className="p-4 sm:p-6 space-y-3.5 text-xs overflow-y-auto flex-1"
             >
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">SKU Code</label>
                   <input name="sku" defaultValue={editingPart?.sku || `SKU-PART-${Math.floor(100 + Math.random()*900)}`} className="w-full font-mono font-bold border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
@@ -1739,7 +1775,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">OEM Number</label>
                   <input name="oemNumber" defaultValue={editingPart?.oemNumber || ''} className="w-full font-mono border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
@@ -1747,13 +1783,13 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Category</label>
                   <select name="category" defaultValue={editingPart?.category || 'Filters & Fluids'} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium">
-                    <option value="Filters & Fluids">Filters & Fluids</option>
+                    <option value="Filters & Fluids">Filters &amp; Fluids</option>
                     <option value="Brakes">Brakes</option>
                     <option value="Transmission">Transmission</option>
                     <option value="Engine">Engine</option>
-                    <option value="Suspension & Steering">Suspension & Steering</option>
+                    <option value="Suspension & Steering">Suspension &amp; Steering</option>
                     <option value="Electrical">Electrical</option>
-                    <option value="Body & Glass">Body & Glass</option>
+                    <option value="Body & Glass">Body &amp; Glass</option>
                   </select>
                 </div>
               </div>
@@ -1768,7 +1804,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 <input name="models" defaultValue={editingPart?.compatibleModels.join(', ') || 'Creta, Seltos, Venue'} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block font-semibold text-[#0F172A] mb-1">Bin / Rack Location</label>
                   <input name="rack" defaultValue={editingPart?.rackLocation || 'Bin-A1-01'} className="w-full font-mono border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none" required />
@@ -1791,7 +1827,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block font-semibold text-[#0F172A] mb-1">Purchase Cost (NPR, excl. VAT)</label>
                   <input name="cost" type="number" defaultValue={editingPart?.costPrice || 1000} className="w-full font-mono font-bold border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none" required />
@@ -1802,7 +1838,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div>
                   <label className="block font-semibold text-[#0F172A] mb-1">Initial Stock</label>
                   <input name="stock" type="number" defaultValue={editingPart?.currentStock || 10} className="w-full font-mono border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none" required />
@@ -1826,7 +1862,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
                 <div>
                   <label className="block font-semibold text-[#0F172A] mb-1">Nepal HSN / HS Code</label>
                   <input name="hsn" defaultValue={editingPart?.hsnSacCode || '87083000'} className="w-full font-mono border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none" required />
@@ -1836,14 +1872,57 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                   <input name="barcode" defaultValue={editingPart?.barcode || ''} placeholder="890..." className="w-full font-mono border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Preferred Distributor</label>
-                  <input name="vendor" defaultValue={editingPart?.preferredVendor || 'Authorized Importers Nepal'} className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none" required />
+                  <label className="block font-semibold text-[#0F172A] mb-1">Preferred Supplier</label>
+                  <input
+                    name="vendor"
+                    value={modalPreferredVendor}
+                    onChange={(e) => setModalPreferredVendor(e.target.value)}
+                    placeholder="Select from table below"
+                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none font-semibold text-[#0F3D5E]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">Lead Time (Days)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={modalLeadTimeDays}
+                    onChange={(e) => setModalLeadTimeDays(parseInt(e.target.value, 10) || 0)}
+                    className="w-full font-mono border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none"
+                  />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-[#E2E8F0] flex justify-end space-x-2">
-                <button type="button" onClick={() => setIsAddPartModalOpen(false)} className="px-4 py-2 border border-[#E2E8F0] rounded-lg font-semibold text-[#0F172A] hover:bg-[#F1F5F9]">Cancel</button>
-                <button type="submit" className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg font-semibold">Save Master SKU</button>
+              {/* Embedded Supplier Information Table (Add New & Edit Existing Supplier Details) */}
+              <div className="pt-1">
+                <SupplierDirectoryTable
+                  compact
+                  suppliers={suppliers}
+                  onChangeSuppliers={handleChangeSuppliers}
+                  selectedSupplierName={modalPreferredVendor}
+                  onSelectSupplier={(sup) => {
+                    setModalPreferredVendor(sup.name);
+                    setModalLeadTimeDays(sup.leadTimeDays);
+                  }}
+                  onNotify={notify}
+                />
+              </div>
+
+              <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddPartModalOpen(false)}
+                  className="min-h-[40px] px-4 py-2 border border-[#E2E8F0] rounded-lg font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[40px] px-5 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg font-semibold"
+                >
+                  Save Master SKU
+                </button>
               </div>
             </form>
           </div>

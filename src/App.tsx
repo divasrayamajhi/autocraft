@@ -48,8 +48,13 @@ import { AccountingReports } from './components/accounting/AccountingReports';
 import { WarrantyManagement } from './components/warranty/WarrantyManagement';
 import { AdminMasterSettings } from './components/admin/AdminMasterSettings';
 import { AnalyticsDashboard } from './components/analytics/AnalyticsDashboard';
+import { WorkshopSupportHub } from './components/support/WorkshopSupportHub';
 import { DeveloperConsole } from './components/developer/DeveloperConsole';
 import { PublicWebsite } from './components/marketing/PublicWebsite';
+import {
+  loadDeveloperPortalOps,
+  subscribeDeveloperPortalOps,
+} from './services/developerPortalStore';
 import { CloudSyncModal } from './components/common/CloudSyncModal';
 import { PrintInvoiceModal } from './components/common/PrintInvoiceModal';
 import { PrintGatePassModal } from './components/common/PrintGatePassModal';
@@ -747,6 +752,7 @@ export default function App() {
   useEffect(() => {
     if (
       activeTab === 'dashboard' ||
+      activeTab === 'support' ||
       activeTab === 'admin_settings' ||
       activeTab === 'admin'
     ) {
@@ -757,6 +763,12 @@ export default function App() {
       setActiveTab('dashboard');
     }
   }, [activeTab, activeTenant]);
+
+  // Real-time badge counter for Support & Help Desk (waiting for workshop, unread escalations, pending admin consent)
+  const [supportOpsTick, setSupportOpsTick] = useState(0);
+  useEffect(() => {
+    return subscribeDeveloperPortalOps(() => setSupportOpsTick((n) => n + 1));
+  }, []);
 
   // Sync state changes with local cache & Cloud Firestore persistence (scoped to active tenant ownerUid)
   const updateDb = (partial: Partial<AppDatabase>) => {
@@ -1216,6 +1228,18 @@ export default function App() {
   const activeJobCardsCount = jobCardsList.filter(jc => jc && jc.status !== 'Delivered').length;
   const unpaidInvoicesCount = invoicesList.filter(i => i && i.status !== 'Paid').length;
   const pendingWarrantyCount = warrantyClaimsList.filter(w => w && (w.status === 'Submitted to OEM' || w.status === 'OEM Inspection / Under Review')).length;
+  const supportAlertsCount = (() => {
+    void supportOpsTick;
+    const slug = (activeTenant?.subdomain || 'lavish').toLowerCase();
+    const ops = loadDeveloperPortalOps();
+    return ops.supportTickets.filter(
+      (t) =>
+        t.tenantSubdomain.toLowerCase() === slug &&
+        (t.status === 'Waiting for Workshop' ||
+          t.remoteSession?.status === 'Pending Admin Consent' ||
+          (t.escalationNotifications || []).some((n) => !n.readByTenant))
+    ).length;
+  })();
 
   // --- USER SWITCHER ---
   const handleSwitchUser = (userId: string) => {
@@ -3013,7 +3037,8 @@ export default function App() {
           lowStockCount,
           activeJobCardsCount,
           unpaidInvoicesCount,
-          pendingWarrantyCount
+          pendingWarrantyCount,
+          supportAlertsCount
         }}
         profile={db.profile}
         currentUser={currentUser}
@@ -3025,7 +3050,7 @@ export default function App() {
       />
 
       {/* Main Content Area (Offset on desktop screens by fixed left sidebar) */}
-      <div id="app-main-shell" className="lg:pl-64 xl:pl-72 flex flex-col min-h-screen transition-[padding] duration-200">
+      <div id="app-main-shell" className="lg:pl-64 xl:pl-72 flex flex-col min-h-screen min-w-0 w-full transition-[padding] duration-200">
         {/* Top Universal Navbar (Shows Company Name, <company>.autocraftpro.com.np, FY & PAN/VAT strictly post-login) */}
         <Navbar
           profile={db.profile}
@@ -3046,7 +3071,7 @@ export default function App() {
         />
 
         {/* View Routing */}
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-5 pb-20 md:pb-12">
+        <main className="flex-1 min-w-0 w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-5 pb-20 md:pb-12 overflow-x-clip">
           {/* TAB 1: Workshop Dashboard */}
           {activeTab === 'dashboard' && (
             <WorkshopOverview
@@ -3218,6 +3243,17 @@ export default function App() {
               profile={db.profile}
               userRole={currentUser.role}
               onNavigateTab={(tab) => setActiveTab(tab)}
+            />
+          )}
+
+          {/* TAB 9: Support & Help Desk (Real-Time Synced with Developer Portal) */}
+          {activeTab === 'support' && (
+            <WorkshopSupportHub
+              activeTenant={activeTenant}
+              db={db}
+              currentUser={currentUser}
+              userRole={currentUser.role}
+              isCloudSynced={db.isCloudSynced}
             />
           )}
 

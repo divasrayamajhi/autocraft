@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
+  BookOpen,
   Building2,
   Check,
   CheckCircle2,
@@ -13,10 +14,14 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
+  FileSpreadsheet,
   Globe,
   HardDrive,
+  Headphones,
+  HeartPulse,
   KeyRound,
   Layers,
+  ListChecks,
   Loader2,
   LogOut,
   Mail,
@@ -25,8 +30,10 @@ import {
   Network,
   PauseCircle,
   PlayCircle,
+  Plug,
   Plus,
   RefreshCw,
+  Rocket,
   RotateCcw,
   Search,
   Send,
@@ -35,6 +42,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  ToggleRight,
   Trash2,
   UserPlus,
   Users,
@@ -61,15 +69,44 @@ import {
   DeveloperAccount,
   DeveloperAuditLogRecord,
   DeveloperRole,
-  normalizeCompanySlug,
   TenantModuleKey,
   TenantRecord,
   UpdateTenantPayload,
 } from '../../services/apiClient';
+import {
+  DeveloperPortalOpsState,
+  loadDeveloperPortalOps,
+  MigrationHistoryRecord,
+  saveDeveloperPortalOps,
+  subscribeDeveloperPortalOps,
+  TenantOnboardingProfile,
+} from '../../services/developerPortalStore';
+import { DataMigrationCentre } from './DataMigrationCentre';
+import { TenantOnboardingWizard } from './TenantOnboardingWizard';
+import { LiveSupportDesk } from './LiveSupportDesk';
+import { ApiIntegrationHub } from './ApiIntegrationHub';
+import { SystemHealthDiagnostics } from './SystemHealthDiagnostics';
+import {
+  FeatureFlagManagerView,
+  KnowledgeBaseView,
+  ReleaseManagementView,
+} from './ReleaseAndKnowledgeHub';
 import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
 
-export type DeveloperPortalSection = 'overview' | 'tenants' | 'developers' | 'audit';
-type ManageTenantTab = 'identity' | 'security' | 'modules' | 'telemetry';
+export type DeveloperPortalSection =
+  | 'overview'
+  | 'tenants'
+  | 'feature_flags'
+  | 'migration'
+  | 'support'
+  | 'api_hub'
+  | 'health'
+  | 'releases'
+  | 'knowledge'
+  | 'developers'
+  | 'audit';
+
+type ManageTenantTab = 'identity' | 'onboarding' | 'security' | 'modules' | 'telemetry';
 
 interface DeveloperConsoleProps {
   developerEmail: string;
@@ -144,23 +181,6 @@ function downloadJsonFile(filename: string, payload: unknown): void {
   URL.revokeObjectURL(url);
 }
 
-const DEFAULT_CREATE_TENANT_FORM: CreateTenantPayload = {
-  companyName: '',
-  subdomain: '',
-  adminEmail: '',
-  adminPassword: '',
-  panVatNumber: '',
-  city: 'Kathmandu',
-  address: '',
-  contactNumber: '',
-  fiscalYear: '2081/2082',
-  storageQuotaMb: 2048,
-  bandwidthQuotaGb: 100,
-  maxStaffUsers: 25,
-  enabledModules: [...DEFAULT_ENABLED_MODULES],
-  notes: '',
-};
-
 const DEFAULT_NEW_DEV_FORM: CreateDeveloperPayload = {
   name: '',
   email: '',
@@ -182,6 +202,26 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
   const [activeSection, setActiveSection] = useState<DeveloperPortalSection>('overview');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
+  // Extended Developer Operations State (Migration, Support, API Hub, Health, Releases, KB, Onboarding Profiles)
+  const [opsState, setOpsState] = useState<DeveloperPortalOpsState>(() => loadDeveloperPortalOps());
+
+  useEffect(() => {
+    return subscribeDeveloperPortalOps((fresh) => {
+      setOpsState(fresh);
+    });
+  }, []);
+
+  const updateOpsState = useCallback(
+    (updater: (prev: DeveloperPortalOpsState) => DeveloperPortalOpsState) => {
+      setOpsState((prev) => {
+        const next = updater(prev);
+        saveDeveloperPortalOps(next);
+        return next;
+      });
+    },
+    []
+  );
+
   // Tenant Fleet State
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'maintenance' | 'suspended'>('all');
@@ -192,13 +232,9 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
   const [copiedUrlSubdomain, setCopiedUrlSubdomain] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Create Tenant Modal State
+  // Create Tenant Onboarding Wizard State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [createForm, setCreateForm] = useState<CreateTenantPayload>({ ...DEFAULT_CREATE_TENANT_FORM });
-  const [createConfirmPassword, setCreateConfirmPassword] = useState('');
-  const [showCreatePassword, setShowCreatePassword] = useState(false);
-  const [subdomainManuallyEdited, setSubdomainManuallyEdited] = useState(false);
 
   // Full Tenant Control / Edit Modal State
   const [editingTenant, setEditingTenant] = useState<TenantRecord | null>(null);
@@ -321,27 +357,34 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     }
   };
 
+  const recordOpsAudit = useCallback(
+    (action: string, targetId: string, summary: string, targetType: 'tenant' | 'platform' = 'platform') => {
+      void apiClient
+        .recordDeveloperAuditLog({
+          action: action.slice(0, 80),
+          targetType,
+          targetId: targetId.slice(0, 120),
+          summary: summary.slice(0, 480),
+        })
+        .then(() => loadAuditLogs())
+        .catch(() => {
+          // Non-blocking audit log
+        });
+    },
+    [loadAuditLogs]
+  );
+
   const handleOpenCreateTenantModal = () => {
-    setCreateForm({ ...DEFAULT_CREATE_TENANT_FORM, enabledModules: [...DEFAULT_ENABLED_MODULES] });
-    setCreateConfirmPassword('');
-    setShowCreatePassword(false);
-    setSubdomainManuallyEdited(false);
     setIsCreateOpen(true);
   };
 
-  const handleCreateTenantSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if ((createForm.adminPassword || '').length < 8) {
-      notify('error', 'Tenant Admin password must be at least 8 characters long.');
-      return;
-    }
-    if (createForm.adminPassword !== createConfirmPassword) {
-      notify('error', 'Tenant Admin password and Confirm Password do not match.');
-      return;
-    }
+  const handleProvisionTenantWizard = async (
+    payload: CreateTenantPayload,
+    onboardingProfile: TenantOnboardingProfile
+  ) => {
     setIsSaving(true);
     try {
-      const created = await apiClient.createTenantAsDeveloper(createForm);
+      const created = await apiClient.createTenantAsDeveloper(payload);
       const measured = await apiClient.measureTenantTelemetry(created).catch(() => created);
       const finalRecord: TenantRecord = {
         ...measured,
@@ -350,10 +393,29 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       onTenantsChange(
         [...tenants, finalRecord].sort((a, b) => a.companyName.localeCompare(b.companyName))
       );
+
+      updateOpsState((prev) => ({
+        ...prev,
+        onboardingProfiles: {
+          ...prev.onboardingProfiles,
+          [finalRecord.subdomain]: {
+            ...onboardingProfile,
+            subdomain: finalRecord.subdomain,
+          },
+        },
+        tenantRollouts: {
+          ...prev.tenantRollouts,
+          [finalRecord.subdomain]: {
+            subdomain: finalRecord.subdomain,
+            currentVersion: 'v3.8.2',
+            channel: 'Stable',
+            rolloutStatus: 'Up to Date',
+            lastUpdatedAt: new Date().toISOString(),
+          },
+        },
+      }));
+
       setIsCreateOpen(false);
-      setCreateForm({ ...DEFAULT_CREATE_TENANT_FORM, enabledModules: [...DEFAULT_ENABLED_MODULES] });
-      setCreateConfirmPassword('');
-      setSubdomainManuallyEdited(false);
       setActiveSection('tenants');
       void loadAuditLogs();
 
@@ -364,13 +426,121 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
           : '';
       notify(
         'success',
-        `Onboarded "${finalRecord.companyName}" (${finalRecord.subdomain}.${APP_ROOT_DOMAIN}).${verifyNote}`
+        `Onboarded "${finalRecord.companyName}" (${finalRecord.subdomain}.${APP_ROOT_DOMAIN}) with ${onboardingProfile.branches.length} branch(es) & ${onboardingProfile.assignedBrands.length} brand(s).${verifyNote}`
       );
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Failed to onboard tenant.');
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleSaveFeatureFlags = async (tenant: TenantRecord, nextModules: TenantModuleKey[]) => {
+    try {
+      const updated = await apiClient.updateTenantAsDeveloper(tenant.subdomain, {
+        enabledModules: nextModules,
+      });
+      const merged: TenantRecord = {
+        ...tenant,
+        ...updated,
+        collectionBreakdown: tenant.collectionBreakdown,
+      };
+      onTenantsChange(tenants.map((t) => (t.id === merged.id ? merged : t)));
+      void loadAuditLogs();
+      notify(
+        'success',
+        `Updated feature flags for "${tenant.companyName}" (${nextModules.length} active modules).`
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to update tenant feature flags.');
+    }
+  };
+
+  const handleToggleOnboardingChecklistItem = (subdomain: string, itemId: string) => {
+    const nowIso = new Date().toISOString();
+    updateOpsState((prev) => {
+      const existing = prev.onboardingProfiles[subdomain];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        onboardingProfiles: {
+          ...prev.onboardingProfiles,
+          [subdomain]: {
+            ...existing,
+            updatedAt: nowIso,
+            checklist: existing.checklist.map((item) =>
+              item.id === itemId
+                ? {
+                    ...item,
+                    completed: !item.completed,
+                    completedAt: !item.completed ? nowIso : undefined,
+                  }
+                : item
+            ),
+          },
+        },
+      };
+    });
+  };
+
+  const handleAddMigrationRecord = (record: MigrationHistoryRecord) => {
+    updateOpsState((prev) => {
+      const existingProfile = prev.onboardingProfiles[record.tenantSubdomain];
+      const nextProfiles = existingProfile
+        ? {
+            ...prev.onboardingProfiles,
+            [record.tenantSubdomain]: {
+              ...existingProfile,
+              updatedAt: new Date().toISOString(),
+              checklist: existingProfile.checklist.map((c) =>
+                c.id === 'chk_8' ? { ...c, completed: true, completedAt: new Date().toISOString() } : c
+              ),
+            },
+          }
+        : prev.onboardingProfiles;
+      return {
+        ...prev,
+        migrationHistory: [record, ...prev.migrationHistory],
+        onboardingProfiles: nextProfiles,
+      };
+    });
+    recordOpsAudit(
+      'DATA_MIGRATION_EXECUTED',
+      record.id,
+      `Imported ${record.succeededCount}/${record.totalRows} ${record.domain} records into ${record.tenantSubdomain} (checkpoint ${record.checkpointId}).`,
+      'tenant'
+    );
+  };
+
+  const handleRollbackMigrationRecord = (migrationId: string, rolledBackBy: string) => {
+    const nowIso = new Date().toISOString();
+    updateOpsState((prev) => ({
+      ...prev,
+      migrationHistory: prev.migrationHistory.map((item) =>
+        item.id === migrationId
+          ? {
+              ...item,
+              status: 'Rolled Back',
+              rolledBackAt: nowIso,
+              rolledBackBy,
+              logs: [
+                ...item.logs,
+                {
+                  time: nowIso,
+                  level: 'warn',
+                  message: `Rolled back to pre-migration checkpoint ${item.checkpointId} by ${rolledBackBy}.`,
+                },
+              ],
+            }
+          : item
+      ),
+    }));
+    recordOpsAudit(
+      'DATA_MIGRATION_ROLLBACK',
+      migrationId,
+      `Rolled back migration ${migrationId} to pre-import checkpoint.`,
+      'tenant'
+    );
   };
 
   const openManageModal = (tenant: TenantRecord, initialTab: ManageTenantTab = 'identity') => {
@@ -656,16 +826,6 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     }
   };
 
-  const toggleCreateModule = (moduleKey: TenantModuleKey) => {
-    setCreateForm((prev) => {
-      const current = prev.enabledModules || [...DEFAULT_ENABLED_MODULES];
-      const next = current.includes(moduleKey)
-        ? current.filter((m) => m !== moduleKey)
-        : [...current, moduleKey];
-      return { ...prev, enabledModules: next };
-    });
-  };
-
   const toggleEditModule = (moduleKey: TenantModuleKey) => {
     setEditForm((prev) => {
       const current = prev.enabledModules || [...DEFAULT_ENABLED_MODULES];
@@ -765,16 +925,45 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     [tenants, inspectedTenantId]
   );
 
-  const navItems: Array<{
-    id: DeveloperPortalSection;
-    label: string;
-    icon: React.FC<{ className?: string }>;
-    count?: number;
+  const openSupportCount = opsState.supportTickets.filter(
+    (t) => t.status !== 'Resolved' && t.status !== 'Closed'
+  ).length;
+
+  const navGroups: Array<{
+    groupLabel: string;
+    items: Array<{
+      id: DeveloperPortalSection;
+      label: string;
+      icon: React.FC<{ className?: string }>;
+      count?: number;
+    }>;
   }> = [
-    { id: 'overview', label: 'Overview & Telemetry', icon: BarChart3 },
-    { id: 'tenants', label: 'Client Tenants', icon: Building2, count: tenants.length },
-    { id: 'developers', label: 'Developer Accounts', icon: Users, count: developerAccounts.length },
-    { id: 'audit', label: 'Governance Audit Log', icon: ClipboardList, count: auditLogs.length },
+    {
+      groupLabel: 'Platform & Tenants',
+      items: [
+        { id: 'overview', label: 'Overview & Telemetry', icon: BarChart3 },
+        { id: 'tenants', label: 'Tenants & Onboarding', icon: Building2, count: tenants.length },
+        { id: 'feature_flags', label: 'Feature Flags', icon: ToggleRight },
+        { id: 'migration', label: 'Data Migration Centre', icon: FileSpreadsheet, count: opsState.migrationHistory.length },
+      ],
+    },
+    {
+      groupLabel: 'Operations & Engineering',
+      items: [
+        { id: 'support', label: 'Live Technical Support', icon: Headphones, count: openSupportCount },
+        { id: 'api_hub', label: 'API & Integration Hub', icon: Plug },
+        { id: 'health', label: 'System Health', icon: HeartPulse },
+      ],
+    },
+    {
+      groupLabel: 'Releases, Docs & Access',
+      items: [
+        { id: 'releases', label: 'Releases & Updates', icon: Rocket },
+        { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen },
+        { id: 'developers', label: 'Developer Accounts', icon: Users, count: developerAccounts.length },
+        { id: 'audit', label: 'Governance Audit Log', icon: ClipboardList, count: auditLogs.length },
+      ],
+    },
   ];
 
   const sectionTitles: Record<DeveloperPortalSection, { title: string; subtitle: string }> = {
@@ -783,8 +972,36 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       subtitle: `Storage, bandwidth, and network read/write activity across ${APP_ROOT_DOMAIN} tenants`,
     },
     tenants: {
-      title: 'Client Tenants & Full Account Control',
-      subtitle: `Onboard workshops, control modules, enforce maintenance mode, reset passwords & audit storage`,
+      title: 'Client Tenants & Workshop Onboarding',
+      subtitle: 'Provision workshops, brands, branches, financial settings, onboarding checklists & recovery',
+    },
+    feature_flags: {
+      title: 'Feature Flag & Module Management',
+      subtitle: 'Enable or disable ERP modules per workshop tenant with one-click bundle presets',
+    },
+    migration: {
+      title: 'Data Migration Centre',
+      subtitle: '7-step guided legacy DMS, Excel, CSV & SQL import with validation, checkpoints & rollback',
+    },
+    support: {
+      title: 'Live Technical Support Desk',
+      subtitle: 'Live chat, priority SLA tickets, file attachments, remote sessions & dev escalation',
+    },
+    api_hub: {
+      title: 'API & Integration Hub',
+      subtitle: 'Scoped API keys, HMAC webhooks, IRD/Fonepay/SMS integrations, request logs & sandbox',
+    },
+    health: {
+      title: 'System Health & Diagnostics',
+      subtitle: 'App, database, integration & workshop config fault isolation, backups & performance',
+    },
+    releases: {
+      title: 'Release & Update Management',
+      subtitle: 'System versions, release notes, maintenance windows & workshop-specific rollout control',
+    },
+    knowledge: {
+      title: 'Knowledge Base & Documentation',
+      subtitle: 'Searchable developer guides, API docs, database schema, error playbooks & video tutorials',
     },
     developers: {
       title: 'Developer Accounts & Access Settings',
@@ -792,7 +1009,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     },
     audit: {
       title: 'Platform Governance Audit Log',
-      subtitle: 'Immutable record of tenant onboarding, quota changes, password resets, and access updates',
+      subtitle: 'Immutable record of tenant onboarding, migrations, feature flags, resets & access updates',
     },
   };
 
@@ -813,7 +1030,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
           isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="px-4 py-4 border-b border-white/10 flex items-center justify-between">
+        <div className="px-4 py-4 border-b border-white/10 flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-3 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-[#0EA5E9] text-white flex items-center justify-center shrink-0">
               <Server className="w-4 h-4" />
@@ -838,37 +1055,44 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
           </button>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                id={`dev-nav-${item.id}`}
-                type="button"
-                onClick={() => {
-                  setActiveSection(item.id);
-                  setIsMobileSidebarOpen(false);
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[13px] transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#0EA5E9] text-white font-semibold'
-                    : 'text-slate-200/90 hover:text-white hover:bg-white/10 font-medium'
-                }`}
-              >
-                <div className="flex items-center space-x-3 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </div>
-                {typeof item.count === 'number' && (
-                  <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-white/15">
-                    {item.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        <nav className="flex-1 px-3 py-3 space-y-4 overflow-y-auto">
+          {navGroups.map((group) => (
+            <div key={group.groupLabel} className="space-y-1">
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-sky-200/60">
+                {group.groupLabel}
+              </p>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    id={`dev-nav-${item.id}`}
+                    type="button"
+                    onClick={() => {
+                      setActiveSection(item.id);
+                      setIsMobileSidebarOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13px] transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#0EA5E9] text-white font-semibold'
+                        : 'text-slate-200/90 hover:text-white hover:bg-white/10 font-medium'
+                    }`}
+                  >
+                    <div className="flex items-center space-x-2.5 min-w-0">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </div>
+                    {typeof item.count === 'number' && (
+                      <span className="text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-white/15">
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Strict Isolation Notice */}
@@ -900,20 +1124,20 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       </aside>
 
       {/* Main Standalone Developer Shell */}
-      <div className="lg:pl-64 flex flex-col min-h-screen">
+      <div className="lg:pl-64 flex flex-col min-h-screen min-w-0 w-full">
         {/* Top Portal Header */}
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] h-16 px-4 sm:px-6 flex items-center justify-between gap-3">
-          <div className="flex items-center space-x-3 min-w-0">
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(true)}
-              className="lg:hidden p-2 -ml-2 rounded-lg border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F1F5F9]"
+              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F1F5F9] shrink-0"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <h2 className="text-base font-bold text-[#0F172A] tracking-tight truncate">
+              <h2 className="text-sm sm:text-base font-bold text-[#0F172A] tracking-tight truncate">
                 {sectionTitles[activeSection].title}
               </h2>
               <p className="text-xs text-[#64748B] truncate hidden sm:block">
@@ -922,9 +1146,9 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 shrink-0">
+          <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
             {isDemoMode && (
-              <span className="hidden md:inline-block text-[11px] font-mono text-[#0284C7] font-semibold px-2.5 py-1 rounded-md bg-sky-50 border border-sky-200">
+              <span className="hidden xl:inline-block text-[11px] font-mono text-[#0284C7] font-semibold px-2.5 py-1 rounded-md bg-sky-50 border border-sky-200">
                 Sandbox
               </span>
             )}
@@ -933,26 +1157,28 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               type="button"
               onClick={handleRefreshAllTelemetry}
               disabled={isRefreshingAll}
-              className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A] transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+              className="min-h-[38px] inline-flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A] transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+              title="Refresh Live Telemetry"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-[#0284C7] ${isRefreshingAll ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{isRefreshingAll ? 'Measuring...' : 'Refresh Telemetry'}</span>
+              <span className="hidden md:inline">{isRefreshingAll ? 'Measuring...' : 'Refresh Telemetry'}</span>
             </button>
 
             <button
               type="button"
               onClick={onGoToPublicWebsite}
-              className="hidden sm:inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#475569] hover:text-[#0F172A] transition cursor-pointer whitespace-nowrap"
+              className="hidden sm:inline-flex min-h-[38px] items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#475569] hover:text-[#0F172A] transition cursor-pointer whitespace-nowrap"
             >
               <Globe className="w-3.5 h-3.5 text-[#0284C7]" />
-              <span>Website</span>
+              <span className="hidden md:inline">Website</span>
             </button>
 
             <button
               id="dev-btn-logout"
               type="button"
               onClick={onLogout}
-              className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-[#E2E8F0] bg-white hover:bg-red-50 text-xs font-semibold text-[#DC2626] transition cursor-pointer whitespace-nowrap"
+              className="min-h-[38px] inline-flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-red-50 text-xs font-semibold text-[#DC2626] transition cursor-pointer whitespace-nowrap"
+              title="Logout"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Logout</span>
@@ -961,7 +1187,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <main className="flex-1 min-w-0 w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6 overflow-x-clip">
           {/* Feedback Banner */}
           {bannerMessage && (
             <div
@@ -1175,49 +1401,49 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 flex items-center justify-between gap-4">
                   <div>
-                    <h3 className="text-sm font-bold text-[#0F172A]">Manage Client Tenants</h3>
+                    <h3 className="text-sm font-bold text-[#0F172A]">Data Migration Centre</h3>
                     <p className="text-xs text-[#64748B] mt-0.5">
-                      Onboard workshops, toggle modules, set maintenance mode, or send password resets.
+                      Run 7-step legacy DMS, CSV, or SQL imports with validation &amp; rollback checkpoints.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setActiveSection('tenants')}
-                    className="px-3.5 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold shrink-0 cursor-pointer"
+                    onClick={() => setActiveSection('migration')}
+                    className="px-3.5 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap"
                   >
-                    Open Tenants
+                    Open Migration
                   </button>
                 </div>
 
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 flex items-center justify-between gap-4">
                   <div>
-                    <h3 className="text-sm font-bold text-[#0F172A]">Developer Accounts</h3>
+                    <h3 className="text-sm font-bold text-[#0F172A]">Live Technical Support</h3>
                     <p className="text-xs text-[#64748B] mt-0.5">
-                      Add verified developer accounts with passwords and password recovery workflows.
+                      {openSupportCount} open ticket(s) with SLA response timers, live chat &amp; remote sessions.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setActiveSection('developers')}
-                    className="px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-semibold shrink-0 cursor-pointer"
+                    onClick={() => setActiveSection('support')}
+                    className="px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap"
                   >
-                    Manage Accounts
+                    Open Support
                   </button>
                 </div>
 
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 flex items-center justify-between gap-4">
                   <div>
-                    <h3 className="text-sm font-bold text-[#0F172A]">Governance Audit Log</h3>
+                    <h3 className="text-sm font-bold text-[#0F172A]">Feature Flags &amp; API Hub</h3>
                     <p className="text-xs text-[#64748B] mt-0.5">
-                      Review every onboarding, quota edit, password reset, and suspension event.
+                      Toggle per-tenant ERP modules or manage IRD, Fonepay &amp; SMS integrations.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setActiveSection('audit')}
-                    className="px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-semibold shrink-0 cursor-pointer"
+                    onClick={() => setActiveSection('feature_flags')}
+                    className="px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap"
                   >
-                    View Log
+                    Feature Flags
                   </button>
                 </div>
               </div>
@@ -1410,6 +1636,24 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                     {moduleCount} / {ALL_TENANT_MODULES.length} ERP modules
                                   </span>
                                 </div>
+                                {(() => {
+                                  const profile = opsState.onboardingProfiles[tenant.subdomain];
+                                  if (!profile) return null;
+                                  const done = profile.checklist.filter((c) => c.completed).length;
+                                  const total = profile.checklist.length;
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => openManageModal(tenant, 'onboarding')}
+                                      className="mt-1 inline-flex items-center gap-1 text-[11px] font-mono text-[#0284C7] hover:underline cursor-pointer"
+                                    >
+                                      <ListChecks className="w-3 h-3" />
+                                      <span>
+                                        Onboarding {done}/{total}
+                                      </span>
+                                    </button>
+                                  );
+                                })()}
                               </td>
 
                               <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -1914,378 +2158,163 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               )}
             </div>
           )}
+
+          {/* =================================================================
+              SECTION 5: DATA MIGRATION CENTRE (7-STEP WORKFLOW + ROLLBACK)
+              ================================================================= */}
+          {activeSection === 'migration' && (
+            <DataMigrationCentre
+              tenants={tenants}
+              onboardingProfiles={opsState.onboardingProfiles}
+              migrationHistory={opsState.migrationHistory}
+              developerEmail={developerEmail}
+              onAddMigrationRecord={handleAddMigrationRecord}
+              onRollbackMigrationRecord={handleRollbackMigrationRecord}
+              onNotify={notify}
+            />
+          )}
+
+          {/* =================================================================
+              SECTION 6: LIVE TECHNICAL SUPPORT DESK
+              ================================================================= */}
+          {activeSection === 'support' && (
+            <LiveSupportDesk
+              tenants={tenants}
+              tickets={opsState.supportTickets}
+              remoteSessionLogs={opsState.remoteSessionLogs}
+              supportAppointments={opsState.supportAppointments}
+              developerName={developerName}
+              developerEmail={developerEmail}
+              onUpdateTickets={(nextTickets) =>
+                updateOpsState((prev) => ({ ...prev, supportTickets: nextTickets }))
+              }
+              onAppendRemoteLog={(entry) =>
+                updateOpsState((prev) => ({
+                  ...prev,
+                  remoteSessionLogs: [entry, ...prev.remoteSessionLogs],
+                }))
+              }
+              onUpdateAppointments={(nextAppointments) =>
+                updateOpsState((prev) => ({ ...prev, supportAppointments: nextAppointments }))
+              }
+              onAuditEvent={(action, targetId, summary) =>
+                recordOpsAudit(action, targetId, summary, 'tenant')
+              }
+              onNotify={notify}
+            />
+          )}
+
+          {/* =================================================================
+              SECTION 7: API & INTEGRATION HUB
+              ================================================================= */}
+          {activeSection === 'api_hub' && (
+            <ApiIntegrationHub
+              tenants={tenants}
+              apiKeys={opsState.apiKeys}
+              webhooks={opsState.webhooks}
+              integrations={opsState.integrations}
+              apiRequestLogs={opsState.apiRequestLogs}
+              onUpdateApiKeys={(next) => updateOpsState((prev) => ({ ...prev, apiKeys: next }))}
+              onUpdateWebhooks={(next) => updateOpsState((prev) => ({ ...prev, webhooks: next }))}
+              onUpdateIntegrations={(next) =>
+                updateOpsState((prev) => ({ ...prev, integrations: next }))
+              }
+              onAppendRequestLog={(log) =>
+                updateOpsState((prev) => ({
+                  ...prev,
+                  apiRequestLogs: [log, ...prev.apiRequestLogs].slice(0, 100),
+                }))
+              }
+              onAuditEvent={(action, targetId, summary) =>
+                recordOpsAudit(action, targetId, summary, 'platform')
+              }
+              onNotify={notify}
+            />
+          )}
+
+          {/* =================================================================
+              SECTION 8: SYSTEM HEALTH & DIAGNOSTICS
+              ================================================================= */}
+          {activeSection === 'health' && (
+            <SystemHealthDiagnostics
+              tenants={tenants}
+              backgroundJobs={opsState.backgroundJobs}
+              failedTransactions={opsState.failedTransactions}
+              errorLogs={opsState.errorLogs}
+              backups={opsState.backups}
+              onUpdateJobs={(next) => updateOpsState((prev) => ({ ...prev, backgroundJobs: next }))}
+              onUpdateFailedTransactions={(next) =>
+                updateOpsState((prev) => ({ ...prev, failedTransactions: next }))
+              }
+              onUpdateErrorLogs={(next) =>
+                updateOpsState((prev) => ({ ...prev, errorLogs: next.slice(0, 120) }))
+              }
+              onUpdateBackups={(next) => updateOpsState((prev) => ({ ...prev, backups: next }))}
+              onTenantsMeasured={onTenantsChange}
+              onAuditEvent={(action, targetId, summary) =>
+                recordOpsAudit(action, targetId, summary, 'platform')
+              }
+              onNotify={notify}
+            />
+          )}
+
+          {/* =================================================================
+              SECTION 9: RELEASE & UPDATE MANAGEMENT
+              ================================================================= */}
+          {activeSection === 'releases' && (
+            <ReleaseManagementView
+              tenants={tenants}
+              releases={opsState.releases}
+              maintenanceSchedules={opsState.maintenanceSchedules}
+              tenantRollouts={opsState.tenantRollouts}
+              onUpdateMaintenance={(next) =>
+                updateOpsState((prev) => ({ ...prev, maintenanceSchedules: next }))
+              }
+              onUpdateRollouts={(next) =>
+                updateOpsState((prev) => ({ ...prev, tenantRollouts: next }))
+              }
+              onAuditEvent={(action, targetId, summary) =>
+                recordOpsAudit(action, targetId, summary, 'tenant')
+              }
+              onNotify={notify}
+            />
+          )}
+
+          {/* =================================================================
+              SECTION 10: KNOWLEDGE BASE & DOCUMENTATION
+              ================================================================= */}
+          {activeSection === 'knowledge' && (
+            <KnowledgeBaseView
+              articles={opsState.kbArticles}
+              onUpdateArticles={(next) =>
+                updateOpsState((prev) => ({ ...prev, kbArticles: next }))
+              }
+              onNotify={notify}
+            />
+          )}
+
+          {/* =================================================================
+              SECTION 11: FEATURE FLAG MANAGEMENT
+              ================================================================= */}
+          {activeSection === 'feature_flags' && (
+            <FeatureFlagManagerView
+              tenants={tenants}
+              onSaveTenantModules={handleSaveFeatureFlags}
+            />
+          )}
         </main>
       </div>
 
       {/* =================================================================
-          MODAL 1: ONBOARD NEW CLIENT TENANT (NO PLAN · PASSWORD + AUTO EMAIL VERIFICATION)
+          MODAL 1: UPGRADED 5-STEP WORKSHOP ONBOARDING & TENANT PROVISIONING WIZARD
           ================================================================= */}
-      {isCreateOpen && (
-        <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="bg-[#0F3D5E] text-white px-5 py-4 flex items-center justify-between shrink-0">
-              <div className="flex items-center space-x-2.5">
-                <Building2 className="w-4 h-4 text-[#0EA5E9]" />
-                <div>
-                  <h3 className="text-sm font-bold">Onboard New Client Tenant</h3>
-                  <p className="text-[11px] text-sky-200/90">
-                    Provisions isolated workspace, Tenant Admin credentials, and automatic email verification
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCreateOpen(false)}
-                className="text-sky-200 hover:text-white p-1 cursor-pointer"
-                aria-label="Close modal"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleCreateTenantSubmit}
-              className="p-5 space-y-5 text-xs overflow-y-auto flex-1"
-            >
-              {/* Verification Notice */}
-              <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[#0F3D5E] flex items-start space-x-2.5">
-                <MailCheck className="w-4 h-4 text-[#0284C7] shrink-0 mt-0.5" />
-                <p className="text-[11px] leading-relaxed">
-                  Upon creation, AutoCraft Pro provisions the Tenant Admin ID with the password below and immediately sends an <strong>Email Verification</strong> link. The Tenant Admin can also use <strong>Forgot Password</strong> anytime.
-                </p>
-              </div>
-
-              {/* Identity & Subdomain */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Company / Workshop Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={createForm.companyName}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setCreateForm((prev) => ({
-                        ...prev,
-                        companyName: val,
-                        subdomain: subdomainManuallyEdited
-                          ? prev.subdomain
-                          : normalizeCompanySlug(val),
-                      }));
-                    }}
-                    placeholder="e.g. Pokhara EV Service Center"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Workspace Subdomain *
-                  </label>
-                  <div className="flex items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] overflow-hidden focus-within:ring-2 focus-within:ring-[#0EA5E9] focus-within:bg-white">
-                    <input
-                      type="text"
-                      required
-                      value={createForm.subdomain}
-                      onChange={(e) => {
-                        setSubdomainManuallyEdited(true);
-                        setCreateForm((prev) => ({
-                          ...prev,
-                          subdomain: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''),
-                        }));
-                      }}
-                      placeholder="pokhara-ev"
-                      className="flex-1 px-3 py-2 bg-transparent font-mono outline-none"
-                    />
-                    <span className="px-3 py-2 bg-[#F1F5F9] border-l border-[#E2E8F0] font-mono text-[#64748B]">
-                      .{APP_ROOT_DOMAIN}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Tenant Admin Credentials */}
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Tenant Admin Work Email *
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={createForm.adminEmail}
-                    onChange={(e) =>
-                      setCreateForm((prev) => ({ ...prev, adminEmail: e.target.value }))
-                    }
-                    placeholder="admin@pokharaev.com.np"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block font-semibold text-[#0F172A]">
-                      Tenant Admin Password *
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const pwd = generateStrongPassword(14);
-                        setCreateForm((prev) => ({ ...prev, adminPassword: pwd }));
-                        setCreateConfirmPassword(pwd);
-                        setShowCreatePassword(true);
-                      }}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:text-[#0F3D5E] cursor-pointer"
-                    >
-                      <Sparkles className="w-3 h-3" />
-                      <span>Generate</span>
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <input
-                      type={showCreatePassword ? 'text' : 'password'}
-                      required
-                      minLength={8}
-                      value={createForm.adminPassword}
-                      onChange={(e) =>
-                        setCreateForm((prev) => ({ ...prev, adminPassword: e.target.value }))
-                      }
-                      placeholder="Minimum 8 characters"
-                      autoComplete="new-password"
-                      className="w-full px-3 pr-9 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowCreatePassword(!showCreatePassword)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] p-0.5 cursor-pointer"
-                      aria-label={showCreatePassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showCreatePassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Confirm Admin Password *
-                  </label>
-                  <input
-                    type={showCreatePassword ? 'text' : 'password'}
-                    required
-                    minLength={8}
-                    value={createConfirmPassword}
-                    onChange={(e) => setCreateConfirmPassword(e.target.value)}
-                    placeholder="Re-enter password"
-                    autoComplete="new-password"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
-                  />
-                </div>
-
-                {/* Business Profile */}
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">PAN / VAT Number</label>
-                  <input
-                    type="text"
-                    value={createForm.panVatNumber}
-                    onChange={(e) =>
-                      setCreateForm((prev) => ({ ...prev, panVatNumber: e.target.value }))
-                    }
-                    placeholder="609812453"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">City</label>
-                  <input
-                    type="text"
-                    value={createForm.city}
-                    onChange={(e) => setCreateForm((prev) => ({ ...prev, city: e.target.value }))}
-                    placeholder="Kathmandu"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Street Address</label>
-                  <input
-                    type="text"
-                    value={createForm.address}
-                    onChange={(e) => setCreateForm((prev) => ({ ...prev, address: e.target.value }))}
-                    placeholder="Ring Road, Sukedhara-04"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Contact Phone</label>
-                  <input
-                    type="text"
-                    value={createForm.contactNumber}
-                    onChange={(e) =>
-                      setCreateForm((prev) => ({ ...prev, contactNumber: e.target.value }))
-                    }
-                    placeholder="+977-1-4378912"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                  />
-                </div>
-
-                {/* Resource Limits (No Subscription Plan) */}
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Storage Quota (MB)
-                  </label>
-                  <input
-                    type="number"
-                    min={64}
-                    max={102400}
-                    value={createForm.storageQuotaMb}
-                    onChange={(e) =>
-                      setCreateForm((prev) => ({
-                        ...prev,
-                        storageQuotaMb: Number(e.target.value) || 2048,
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Bandwidth Quota (GB / mo)
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={10240}
-                    value={createForm.bandwidthQuotaGb}
-                    onChange={(e) =>
-                      setCreateForm((prev) => ({
-                        ...prev,
-                        bandwidthQuotaGb: Number(e.target.value) || 100,
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Max Staff Accounts
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={500}
-                    value={createForm.maxStaffUsers}
-                    onChange={(e) =>
-                      setCreateForm((prev) => ({
-                        ...prev,
-                        maxStaffUsers: Number(e.target.value) || 25,
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Nepal Fiscal Year
-                  </label>
-                  <input
-                    type="text"
-                    value={createForm.fiscalYear}
-                    onChange={(e) =>
-                      setCreateForm((prev) => ({ ...prev, fiscalYear: e.target.value }))
-                    }
-                    placeholder="2081/2082"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
-                  />
-                </div>
-              </div>
-
-              {/* Enabled Modules Selector */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block font-semibold text-[#0F172A]">
-                    Enabled Workshop Modules ({(createForm.enabledModules || []).length} / {ALL_TENANT_MODULES.length})
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCreateForm((prev) => ({
-                        ...prev,
-                        enabledModules: [...DEFAULT_ENABLED_MODULES],
-                      }))
-                    }
-                    className="text-[11px] font-semibold text-[#0284C7] hover:underline cursor-pointer"
-                  >
-                    Enable All
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {ALL_TENANT_MODULES.map((mod) => {
-                    const checked = (createForm.enabledModules || DEFAULT_ENABLED_MODULES).includes(mod.key);
-                    return (
-                      <label
-                        key={mod.key}
-                        className={`flex items-start space-x-2.5 p-2.5 rounded-lg border cursor-pointer transition ${
-                          checked
-                            ? 'border-[#0EA5E9] bg-sky-50/50'
-                            : 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-white'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleCreateModule(mod.key)}
-                          className="mt-0.5 rounded border-[#CBD5E1] text-[#0F3D5E] focus:ring-[#0EA5E9]"
-                        />
-                        <div className="min-w-0">
-                          <p className="font-semibold text-[#0F172A] leading-tight">{mod.label}</p>
-                          <p className="text-[10px] text-[#64748B] mt-0.5">{mod.description}</p>
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Internal Notes */}
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">
-                  Developer Internal Notes (Optional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={createForm.notes}
-                  onChange={(e) => setCreateForm((prev) => ({ ...prev, notes: e.target.value }))}
-                  placeholder="Deployment notes, SLA contact, bay count, or special onboarding instructions..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] font-semibold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
-                >
-                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0EA5E9]" />}
-                  <span>Provision Tenant &amp; Send Verification</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <TenantOnboardingWizard
+        isOpen={isCreateOpen}
+        isSaving={isSaving}
+        onClose={() => setIsCreateOpen(false)}
+        onProvisionTenant={handleProvisionTenantWizard}
+        onValidationError={(msg) => notify('error', msg)}
+      />
 
       {/* =================================================================
           MODAL 2: FULL TENANT ACCOUNT CONTROL (4 TABS: IDENTITY, SECURITY, MODULES, TELEMETRY)
@@ -2320,6 +2349,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               {(
                 [
                   { id: 'identity', label: 'Identity & Contact', icon: Building2 },
+                  { id: 'onboarding', label: 'Onboarding & Checklist', icon: ListChecks },
                   { id: 'security', label: 'Security & Recovery', icon: KeyRound },
                   { id: 'modules', label: 'Modules & Quotas', icon: Layers },
                   { id: 'telemetry', label: 'Telemetry & Danger Zone', icon: Activity },
@@ -2453,6 +2483,102 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* TAB 1B: ONBOARDING PROFILE, BRANDS, BRANCHES & COMPLETION CHECKLIST */}
+              {manageTab === 'onboarding' && (() => {
+                const profile = opsState.onboardingProfiles[editingTenant.subdomain];
+                if (!profile) {
+                  return (
+                    <div className="p-6 text-center text-xs text-[#64748B] bg-[#F8FAFC] rounded-xl border border-dashed border-[#CBD5E1]">
+                      No extended onboarding profile recorded for this legacy tenant yet.
+                    </div>
+                  );
+                }
+                const completedCount = profile.checklist.filter((c) => c.completed).length;
+                const pct = Math.round((completedCount / Math.max(1, profile.checklist.length)) * 100);
+                return (
+                  <div className="space-y-4">
+                    <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[#0F172A]">Onboarding Completion Status</span>
+                        <span className="font-mono font-bold text-[#0284C7]">
+                          {completedCount}/{profile.checklist.length} ({pct}%)
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-[#E2E8F0] rounded-full overflow-hidden">
+                        <div className="h-full bg-[#0EA5E9] rounded-full" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="p-3.5 rounded-xl border border-[#E2E8F0] bg-white space-y-1.5">
+                        <p className="font-bold text-[#0F172A]">Assigned Automotive Brands</p>
+                        <p className="text-[11px] text-[#475569] leading-relaxed">
+                          {profile.assignedBrands.join(' · ') || 'Multi-Brand Universal'}
+                        </p>
+                      </div>
+                      <div className="p-3.5 rounded-xl border border-[#E2E8F0] bg-white space-y-1.5">
+                        <p className="font-bold text-[#0F172A]">Financial &amp; Tax Settings</p>
+                        <p className="text-[11px] text-[#475569] font-mono">
+                          {profile.financialConfig.currency} · {profile.financialConfig.defaultVatRate}% VAT · Prefix {profile.financialConfig.invoicePrefix}
+                        </p>
+                        <p className="text-[11px] text-[#64748B]">CoA: {profile.financialConfig.coaPreset}</p>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl border border-[#E2E8F0] bg-white space-y-2">
+                      <p className="font-bold text-[#0F172A]">
+                        Configured Branches ({profile.branches.length})
+                      </p>
+                      <div className="divide-y divide-[#E2E8F0]">
+                        {profile.branches.map((br) => (
+                          <div key={br.id} className="py-1.5 flex items-center justify-between text-[11px]">
+                            <span className="font-semibold text-[#0F172A]">
+                              {br.name} ({br.city})
+                            </span>
+                            <span className="font-mono text-[#64748B]">
+                              {br.bayCount} bays · Mgr: {br.managerName || '—'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <p className="font-bold text-[#0F172A]">Go-Live Onboarding Checklist</p>
+                      <div className="space-y-1.5">
+                        {profile.checklist.map((item) => (
+                          <label
+                            key={item.id}
+                            className={`flex items-center justify-between gap-3 p-2.5 rounded-lg border cursor-pointer ${
+                              item.completed
+                                ? 'bg-emerald-50/50 border-emerald-200'
+                                : 'bg-white border-[#E2E8F0]'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 text-xs text-[#0F172A]">
+                              <input
+                                type="checkbox"
+                                checked={item.completed}
+                                onChange={() =>
+                                  handleToggleOnboardingChecklistItem(editingTenant.subdomain, item.id)
+                                }
+                                className="rounded border-[#CBD5E1]"
+                              />
+                              <span className={item.completed ? 'line-through text-[#64748B]' : 'font-medium'}>
+                                {item.label}
+                              </span>
+                            </span>
+                            <span className="text-[10px] font-mono text-[#64748B] shrink-0">
+                              {item.completed ? 'Done' : 'Pending'}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* TAB 2: SECURITY, FORGOT PASSWORD & MAINTENANCE MODE */}
               {manageTab === 'security' && (

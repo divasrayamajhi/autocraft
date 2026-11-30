@@ -77,13 +77,13 @@ export const DraggableTabBar: React.FC<DraggableTabBarProps> = ({
   };
 
   return (
-    <div className={`relative flex items-center group ${className}`}>
+    <div className={`relative flex items-center min-w-0 w-full group ${className}`}>
       {/* Scroll Left Button */}
       {canScrollLeft && (
         <button
           type="button"
           onClick={() => scrollByAmount(-200)}
-          className="absolute -left-2 z-10 p-1.5 rounded-full bg-white shadow-md border border-slate-200 text-slate-700 hover:text-indigo-600 hover:bg-slate-50 transition"
+          className="absolute left-0 z-10 p-1.5 rounded-full bg-white shadow-md border border-slate-200 text-slate-700 hover:text-indigo-600 hover:bg-slate-50 transition"
           title="Scroll Left"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -111,7 +111,7 @@ export const DraggableTabBar: React.FC<DraggableTabBarProps> = ({
         <button
           type="button"
           onClick={() => scrollByAmount(200)}
-          className="absolute -right-2 z-10 p-1.5 rounded-full bg-white shadow-md border border-slate-200 text-slate-700 hover:text-indigo-600 hover:bg-slate-50 transition"
+          className="absolute right-0 z-10 p-1.5 rounded-full bg-white shadow-md border border-slate-200 text-slate-700 hover:text-indigo-600 hover:bg-slate-50 transition"
           title="Scroll Right"
         >
           <ChevronRight className="w-4 h-4" />

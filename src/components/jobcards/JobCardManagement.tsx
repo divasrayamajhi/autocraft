@@ -2238,7 +2238,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Vehicle Reg # *</label>
                   <input

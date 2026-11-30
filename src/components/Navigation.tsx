@@ -13,7 +13,8 @@ import {
   Cloud,
   LogOut,
   ChevronRight,
-  Globe
+  Globe,
+  Headphones
 } from 'lucide-react';
 import { UserRole, WorkshopProfile, UserAccount } from '../types';
 import { APP_ROOT_DOMAIN, TenantInfo } from '../services/apiClient';
@@ -27,6 +28,7 @@ export type TabType =
   | 'customers'
   | 'accounting'
   | 'analytics'
+  | 'support'
   | 'admin_settings'
   | 'admin';
 
@@ -35,6 +37,7 @@ export interface NavigationBadges {
   activeJobCardsCount?: number;
   pendingWarrantyCount?: number;
   unpaidInvoicesCount?: number;
+  supportAlertsCount?: number;
 }
 
 export interface NavigationProps {
@@ -81,7 +84,8 @@ export const Navigation: React.FC<NavigationProps> = ({
     lowStockCount,
     activeJobCardsCount,
     pendingWarrantyCount,
-    unpaidInvoicesCount
+    unpaidInvoicesCount,
+    supportAlertsCount
   } = badges || {};
 
   // Flat list of independent navigation buttons (no grouped categories)
@@ -143,6 +147,14 @@ export const Navigation: React.FC<NavigationProps> = ({
       allowedRoles: ['Admin', 'Service Advisor', 'Technician', 'Inventory Manager', 'Cashier']
     },
     {
+      id: 'support',
+      label: 'Support & Help Desk',
+      icon: Headphones,
+      allowedRoles: ['Admin', 'Service Advisor', 'Technician', 'Inventory Manager', 'Cashier'],
+      badge: supportAlertsCount,
+      badgeClass: 'bg-[#0EA5E9] text-white'
+    },
+    {
       id: 'admin_settings',
       label: 'Master Settings',
       icon: Settings,
@@ -158,7 +170,12 @@ export const Navigation: React.FC<NavigationProps> = ({
   const visibleItems = navItems.filter((item) => {
     if (!item.allowedRoles.includes(userRole)) return false;
     if (!enabledModuleSet) return true;
-    if (item.id === 'dashboard' || item.id === 'admin_settings' || item.id === 'admin') {
+    if (
+      item.id === 'dashboard' ||
+      item.id === 'support' ||
+      item.id === 'admin_settings' ||
+      item.id === 'admin'
+    ) {
       return true;
     }
     return enabledModuleSet.has(item.id);

@@ -242,6 +242,21 @@ export interface SparePart {
   }[];
 }
 
+export interface PartSupplier {
+  id: string;
+  name: string;
+  contactPerson: string;
+  phone: string;
+  email: string;
+  panVatNumber: string;
+  address: string;
+  city: string;
+  leadTimeDays: number;
+  paymentTerms: string;
+  notes?: string;
+  updatedAt: string;
+}
+
 export interface PartsQuotationItem {
   partId: string;
   partName: string;
