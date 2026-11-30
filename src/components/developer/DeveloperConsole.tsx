@@ -77,10 +77,19 @@ import {
   DeveloperPortalOpsState,
   loadDeveloperPortalOps,
   MigrationHistoryRecord,
-  saveDeveloperPortalOps,
+  mutateDeveloperPortalOps,
+  RemoteSessionAuditEntry,
+  SupportAppointment,
+  SupportTicket,
   subscribeDeveloperPortalOps,
   TenantOnboardingProfile,
 } from '../../services/developerPortalStore';
+import {
+  subscribeSupportCloudForDeveloper,
+  syncRemoteSessionLogToCloud,
+  syncSupportAppointmentToCloud,
+  syncSupportTicketToCloud,
+} from '../../services/supportRealtimeService';
 import { DataMigrationCentre } from './DataMigrationCentre';
 import { TenantOnboardingWizard } from './TenantOnboardingWizard';
 import { LiveSupportDesk } from './LiveSupportDesk';
@@ -211,15 +220,119 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     });
   }, []);
 
+  // Real-time Cloud Firestore subscription across all workshop tenants for Live Technical Support
+  useEffect(() => {
+    if (isDemoMode) return;
+    return subscribeSupportCloudForDeveloper();
+  }, [isDemoMode]);
+
   const updateOpsState = useCallback(
     (updater: (prev: DeveloperPortalOpsState) => DeveloperPortalOpsState) => {
-      setOpsState((prev) => {
-        const next = updater(prev);
-        saveDeveloperPortalOps(next);
-        return next;
-      });
+      const next = mutateDeveloperPortalOps(updater);
+      setOpsState(next);
     },
     []
+  );
+
+  const resolveTenantCloudMeta = useCallback(
+    (subdomain: string) => {
+      const target = tenants.find(
+        (t) => t.subdomain.toLowerCase() === String(subdomain || '').toLowerCase()
+      );
+      return {
+        ownerUid: target?.ownerUid,
+        tenantAdminEmail: target?.adminEmail,
+        actorIsDeveloper: true,
+      };
+    },
+    [tenants]
+  );
+
+  const handleCreateSupportTicket = useCallback(
+    (ticket: SupportTicket) => {
+      const next = mutateDeveloperPortalOps((prev) => ({
+        ...prev,
+        supportTickets: [ticket, ...prev.supportTickets],
+      }));
+      setOpsState(next);
+      void syncSupportTicketToCloud(ticket, resolveTenantCloudMeta(ticket.tenantSubdomain));
+    },
+    [resolveTenantCloudMeta]
+  );
+
+  const handleMutateSupportTicket = useCallback(
+    (ticketId: string, updater: (t: SupportTicket) => SupportTicket) => {
+      let updatedTicket: SupportTicket | null = null;
+      const next = mutateDeveloperPortalOps((prev) => ({
+        ...prev,
+        supportTickets: prev.supportTickets.map((t) => {
+          if (t.id !== ticketId) return t;
+          updatedTicket = updater(t);
+          return updatedTicket;
+        }),
+      }));
+      setOpsState(next);
+      if (updatedTicket) {
+        const snapshot = updatedTicket as SupportTicket;
+        void syncSupportTicketToCloud(snapshot, resolveTenantCloudMeta(snapshot.tenantSubdomain));
+      }
+    },
+    [resolveTenantCloudMeta]
+  );
+
+  const handleMutateTicketAndRemoteLog = useCallback(
+    (
+      ticketId: string,
+      updater: (t: SupportTicket) => SupportTicket,
+      auditEntry: RemoteSessionAuditEntry
+    ) => {
+      let updatedTicket: SupportTicket | null = null;
+      const next = mutateDeveloperPortalOps((prev) => ({
+        ...prev,
+        remoteSessionLogs: [auditEntry, ...prev.remoteSessionLogs],
+        supportTickets: prev.supportTickets.map((t) => {
+          if (t.id !== ticketId) return t;
+          updatedTicket = updater(t);
+          return updatedTicket;
+        }),
+      }));
+      setOpsState(next);
+      if (updatedTicket) {
+        const snapshot = updatedTicket as SupportTicket;
+        const meta = resolveTenantCloudMeta(snapshot.tenantSubdomain);
+        void syncSupportTicketToCloud(snapshot, meta);
+        void syncRemoteSessionLogToCloud(auditEntry, meta);
+      } else {
+        void syncRemoteSessionLogToCloud(
+          auditEntry,
+          resolveTenantCloudMeta(auditEntry.tenantSubdomain)
+        );
+      }
+    },
+    [resolveTenantCloudMeta]
+  );
+
+  const handleUpdateSupportAppointment = useCallback(
+    (aptId: string, updater: (a: SupportAppointment) => SupportAppointment) => {
+      let updatedApt: SupportAppointment | null = null;
+      const next = mutateDeveloperPortalOps((prev) => ({
+        ...prev,
+        supportAppointments: prev.supportAppointments.map((a) => {
+          if (a.id !== aptId) return a;
+          updatedApt = updater(a);
+          return updatedApt;
+        }),
+      }));
+      setOpsState(next);
+      if (updatedApt) {
+        const snapshot = updatedApt as SupportAppointment;
+        void syncSupportAppointmentToCloud(
+          snapshot,
+          resolveTenantCloudMeta(snapshot.tenantSubdomain)
+        );
+      }
+    },
+    [resolveTenantCloudMeta]
   );
 
   // Tenant Fleet State
@@ -2185,18 +2298,10 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               supportAppointments={opsState.supportAppointments}
               developerName={developerName}
               developerEmail={developerEmail}
-              onUpdateTickets={(nextTickets) =>
-                updateOpsState((prev) => ({ ...prev, supportTickets: nextTickets }))
-              }
-              onAppendRemoteLog={(entry) =>
-                updateOpsState((prev) => ({
-                  ...prev,
-                  remoteSessionLogs: [entry, ...prev.remoteSessionLogs],
-                }))
-              }
-              onUpdateAppointments={(nextAppointments) =>
-                updateOpsState((prev) => ({ ...prev, supportAppointments: nextAppointments }))
-              }
+              onCreateTicket={handleCreateSupportTicket}
+              onMutateTicket={handleMutateSupportTicket}
+              onMutateTicketAndLog={handleMutateTicketAndRemoteLog}
+              onUpdateAppointment={handleUpdateSupportAppointment}
               onAuditEvent={(action, targetId, summary) =>
                 recordOpsAudit(action, targetId, summary, 'tenant')
               }

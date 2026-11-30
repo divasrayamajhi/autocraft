@@ -55,6 +55,7 @@ import {
   loadDeveloperPortalOps,
   subscribeDeveloperPortalOps,
 } from './services/developerPortalStore';
+import { subscribeSupportCloudForWorkshop } from './services/supportRealtimeService';
 import { CloudSyncModal } from './components/common/CloudSyncModal';
 import { PrintInvoiceModal } from './components/common/PrintInvoiceModal';
 import { PrintGatePassModal } from './components/common/PrintGatePassModal';
@@ -769,6 +770,15 @@ export default function App() {
   useEffect(() => {
     return subscribeDeveloperPortalOps(() => setSupportOpsTick((n) => n + 1));
   }, []);
+
+  // Real-time Cloud Firestore support subscription for authenticated workshop sessions
+  useEffect(() => {
+    if (isDemoMode || !firebaseUser?.uid || !firebaseUser.emailVerified) return;
+    return subscribeSupportCloudForWorkshop({
+      ownerUid: activeWorkspaceOwnerUid || firebaseUser.uid,
+      tenantAdminEmail: activeTenant?.adminEmail || firebaseUser.email || undefined,
+    });
+  }, [isDemoMode, firebaseUser?.uid, firebaseUser?.emailVerified, firebaseUser?.email, activeWorkspaceOwnerUid, activeTenant?.adminEmail]);
 
   // Sync state changes with local cache & Cloud Firestore persistence (scoped to active tenant ownerUid)
   const updateDb = (partial: Partial<AppDatabase>) => {
@@ -3254,6 +3264,7 @@ export default function App() {
               currentUser={currentUser}
               userRole={currentUser.role}
               isCloudSynced={db.isCloudSynced}
+              ownerUid={activeWorkspaceOwnerUid || firebaseUser?.uid || undefined}
             />
           )}
 

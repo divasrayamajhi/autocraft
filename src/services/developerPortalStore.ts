@@ -1317,16 +1317,60 @@ export function loadDeveloperPortalOps(): DeveloperPortalOpsState {
 
 export function saveDeveloperPortalOps(state: DeveloperPortalOpsState): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(DEV_PORTAL_STORE_KEY, JSON.stringify(state));
+  const persistAndNotify = (payload: DeveloperPortalOpsState): boolean => {
+    window.localStorage.setItem(DEV_PORTAL_STORE_KEY, JSON.stringify(payload));
     window.dispatchEvent(new CustomEvent(OPS_CUSTOM_EVENT));
     if (typeof BroadcastChannel !== 'undefined') {
-      const ch = new BroadcastChannel(OPS_BROADCAST_CHANNEL);
-      ch.postMessage({ type: 'ops_updated', updatedAt: Date.now() });
-      ch.close();
+      try {
+        const ch = new BroadcastChannel(OPS_BROADCAST_CHANNEL);
+        ch.postMessage({ type: 'ops_updated', updatedAt: Date.now() });
+        ch.close();
+      } catch {
+        // Ignore BroadcastChannel errors
+      }
     }
+    return true;
+  };
+
+  try {
+    persistAndNotify(state);
   } catch {
-    // Ignore storage quota issues
+    // Recovery path when localStorage quota is hit (typically from large migration snapshots or image previews)
+    try {
+      const trimmed: DeveloperPortalOpsState = {
+        ...state,
+        migrationHistory: state.migrationHistory.map((m, idx) =>
+          idx === 0 ? m : { ...m, preMigrationSnapshotJson: undefined }
+        ),
+        supportTickets: state.supportTickets.map((t) => ({
+          ...t,
+          attachments: (t.attachments || []).map((a) => ({ ...a, previewDataUrl: undefined })),
+        })),
+      };
+      persistAndNotify(trimmed);
+    } catch {
+      try {
+        const minimal: DeveloperPortalOpsState = {
+          ...state,
+          migrationHistory: state.migrationHistory.map((m) => ({
+            ...m,
+            preMigrationSnapshotJson: undefined,
+          })),
+          supportTickets: state.supportTickets.map((t) => ({
+            ...t,
+            attachments: (t.attachments || []).map((a) => ({ ...a, previewDataUrl: undefined })),
+            messages: (t.messages || []).map((msg) => ({
+              ...msg,
+              attachments: msg.attachments?.map((a) => ({ ...a, previewDataUrl: undefined })),
+            })),
+          })),
+        };
+        persistAndNotify(minimal);
+      } catch {
+        // Final fallback: still notify same-tab listeners
+        window.dispatchEvent(new CustomEvent(OPS_CUSTOM_EVENT));
+      }
+    }
   }
 }
 
@@ -1365,6 +1409,170 @@ export function subscribeDeveloperPortalOps(
       channel.close();
     }
   };
+}
+
+/**
+ * Generates a collision-free support ticket reference number (SUP-2083-XXXX).
+ */
+export function generateSupportTicketRef(existingTickets: SupportTicket[]): string {
+  let maxSeq = 1041;
+  for (const t of existingTickets) {
+    const match = /SUP-\d{4}-(\d+)/i.exec(t.referenceNumber || '');
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  const nextSeq = maxSeq + 1;
+  return `SUP-2083-${String(nextSeq).padStart(4, '0')}`;
+}
+
+/**
+ * Generates a collision-free support appointment reference number (APT-2083-XXX).
+ */
+export function generateSupportAppointmentRef(existingAppointments: SupportAppointment[]): string {
+  let maxSeq = 18;
+  for (const a of existingAppointments) {
+    const match = /APT-\d{4}-(\d+)/i.exec(a.referenceNumber || '');
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return `APT-2083-${String(maxSeq + 1).padStart(3, '0')}`;
+}
+
+/**
+ * Compresses image attachments to <= ~45KB JPEG thumbnails so screenshots never cause
+ * localStorage QuotaExceededError or exceed Cloud Firestore's 1 MB document limit.
+ */
+async function compressImageToThumbnail(file: File): Promise<string | undefined> {
+  if (typeof window === 'undefined' || !file.type.startsWith('image/')) return undefined;
+  return new Promise<string | undefined>((resolve) => {
+    const reader = new FileReader();
+    reader.onerror = () => resolve(undefined);
+    reader.onload = () => {
+      const src = typeof reader.result === 'string' ? reader.result : '';
+      if (!src) {
+        resolve(undefined);
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => resolve(src.length <= 60_000 ? src : undefined);
+      img.onload = () => {
+        try {
+          const maxDim = 640;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round((img.width || 1) * scale));
+          const h = Math.max(1, Math.round((img.height || 1) * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(src.length <= 60_000 ? src : undefined);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          let out = canvas.toDataURL('image/jpeg', 0.72);
+          if (out.length > 65_000) {
+            out = canvas.toDataURL('image/jpeg', 0.5);
+          }
+          resolve(out.length <= 90_000 ? out : undefined);
+        } catch {
+          resolve(src.length <= 60_000 ? src : undefined);
+        }
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function readSupportFilesToAttachments(
+  files: FileList | null
+): Promise<SupportAttachment[]> {
+  if (!files || files.length === 0) return [];
+  const results: SupportAttachment[] = [];
+  for (const file of Array.from(files).slice(0, 4)) {
+    let previewDataUrl: string | undefined;
+    if (file.type.startsWith('image/') && file.size < 10_000_000) {
+      previewDataUrl = await compressImageToThumbnail(file);
+    }
+    results.push({
+      id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: file.name,
+      sizeBytes: file.size,
+      mimeType: file.type || 'application/octet-stream',
+      previewDataUrl,
+      uploadedAt: new Date().toISOString(),
+    });
+  }
+  return results;
+}
+
+/**
+ * Merges real-time Cloud Firestore support snapshots into local ops state.
+ * Cloud records override matching IDs if newer (or always when fresher updatedAt),
+ * while preserving unrelated ops sections and local seed/demo records.
+ */
+export function mergeSupportCloudSnapshot(partial: {
+  supportTickets?: SupportTicket[];
+  remoteSessionLogs?: RemoteSessionAuditEntry[];
+  supportAppointments?: SupportAppointment[];
+}): DeveloperPortalOpsState {
+  return mutateDeveloperPortalOps((prev) => {
+    let nextTickets = prev.supportTickets;
+    if (partial.supportTickets && partial.supportTickets.length > 0) {
+      const normalizedCloud = normalizeTickets(partial.supportTickets);
+      const map = new Map<string, SupportTicket>();
+      prev.supportTickets.forEach((t) => map.set(t.id, t));
+      normalizedCloud.forEach((cloudTicket) => {
+        const existing = map.get(cloudTicket.id);
+        if (!existing) {
+          map.set(cloudTicket.id, cloudTicket);
+        } else {
+          const cloudTime = Date.parse(cloudTicket.updatedAt || '') || 0;
+          const localTime = Date.parse(existing.updatedAt || '') || 0;
+          const cloudMsgCount = (cloudTicket.messages || []).length;
+          const localMsgCount = (existing.messages || []).length;
+          if (cloudTime >= localTime || cloudMsgCount > localMsgCount) {
+            map.set(cloudTicket.id, cloudTicket);
+          }
+        }
+      });
+      nextTickets = Array.from(map.values()).sort(
+        (a, b) => (Date.parse(b.updatedAt || '') || 0) - (Date.parse(a.updatedAt || '') || 0)
+      );
+    }
+
+    let nextLogs = prev.remoteSessionLogs;
+    if (partial.remoteSessionLogs && partial.remoteSessionLogs.length > 0) {
+      const map = new Map<string, RemoteSessionAuditEntry>();
+      prev.remoteSessionLogs.forEach((l) => map.set(l.id, l));
+      partial.remoteSessionLogs.forEach((l) => map.set(l.id, l));
+      nextLogs = Array.from(map.values()).sort(
+        (a, b) => (Date.parse(b.timestamp || '') || 0) - (Date.parse(a.timestamp || '') || 0)
+      );
+    }
+
+    let nextAppointments = prev.supportAppointments;
+    if (partial.supportAppointments && partial.supportAppointments.length > 0) {
+      const map = new Map<string, SupportAppointment>();
+      prev.supportAppointments.forEach((a) => map.set(a.id, a));
+      partial.supportAppointments.forEach((a) => map.set(a.id, a));
+      nextAppointments = Array.from(map.values()).sort(
+        (a, b) => (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0)
+      );
+    }
+
+    return {
+      ...prev,
+      supportTickets: nextTickets,
+      remoteSessionLogs: nextLogs,
+      supportAppointments: nextAppointments,
+    };
+  });
 }
 
 // ============================================================================

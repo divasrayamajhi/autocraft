@@ -449,8 +449,86 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSupportTicket(data, ticketId) {
+      return data.keys().hasAll([
+          'id', 'referenceNumber', 'tenantSubdomain', 'tenantName', 'subject',
+          'category', 'priority', 'status', 'assignedTo', 'data',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'referenceNumber', 'tenantSubdomain', 'tenantName', 'tenantAdminEmail',
+          'subject', 'category', 'priority', 'status', 'assignedTo', 'data',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == ticketId
+        && isValidString(data.referenceNumber, 3, 40)
+        && isValidSubdomain(data.tenantSubdomain)
+        && isValidString(data.tenantName, 1, 160)
+        && isValidOptionalString(data, 'tenantAdminEmail', 254)
+        && isValidString(data.subject, 1, 240)
+        && isValidString(data.category, 1, 80)
+        && data.priority in ['Critical', 'High', 'Medium', 'Low']
+        && data.status in ['Open', 'Assigned', 'In Progress', 'Waiting for Workshop', 'Resolved', 'Closed']
+        && isValidString(data.assignedTo, 1, 160)
+        && data.data is map
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRemoteSessionLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'sessionCode', 'tenantSubdomain', 'tenantName', 'action',
+          'actorName', 'actorRole', 'scope', 'data', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sessionCode', 'ticketReference', 'tenantSubdomain', 'tenantName',
+          'tenantAdminEmail', 'action', 'actorName', 'actorRole', 'scope',
+          'data', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == logId
+        && isValidString(data.sessionCode, 3, 40)
+        && isValidOptionalString(data, 'ticketReference', 40)
+        && isValidSubdomain(data.tenantSubdomain)
+        && isValidString(data.tenantName, 1, 160)
+        && isValidOptionalString(data, 'tenantAdminEmail', 254)
+        && data.action in ['SESSION_REQUESTED', 'ADMIN_CONSENT_GRANTED', 'ADMIN_CONSENT_DENIED', 'SESSION_ENDED']
+        && isValidString(data.actorName, 1, 160)
+        && isValidString(data.actorRole, 1, 80)
+        && isValidString(data.scope, 1, 400)
+        && data.data is map
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportAppointment(data, appointmentId) {
+      return data.keys().hasAll([
+          'id', 'referenceNumber', 'tenantSubdomain', 'tenantName', 'scheduledDate',
+          'status', 'data', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'referenceNumber', 'tenantSubdomain', 'tenantName', 'tenantAdminEmail',
+          'scheduledDate', 'status', 'data', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == appointmentId
+        && isValidString(data.referenceNumber, 3, 40)
+        && isValidSubdomain(data.tenantSubdomain)
+        && isValidString(data.tenantName, 1, 160)
+        && isValidOptionalString(data, 'tenantAdminEmail', 254)
+        && isValidString(data.scheduledDate, 1, 40)
+        && data.status in ['Scheduled', 'Confirmed', 'Completed', 'Cancelled']
+        && data.data is map
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // =========================================================================
-    // 4. COLLECTION RULES (15 Hardened Collections)
+    // 4. COLLECTION RULES (18 Hardened Collections)
     // =========================================================================
 
     // 4.1 Trusted Platform Developer Registry
@@ -935,6 +1013,132 @@ service cloud.firestore {
         );
       allow delete: if isValidId(itemId) && isVerifiedUser()
         && (isOwner(existing().ownerUid) || isAdmin());
+    }
+
+    // 4.16 Live Technical Support Tickets & Real-Time Chat (Tenant-Isolated + Developer Support Desk)
+    match /support_tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isVerifiedUser()
+        && (
+          resource == null ||
+          existing().ownerUid == request.auth.uid ||
+          ('tenantAdminEmail' in existing() && existing().tenantAdminEmail == request.auth.token.email) ||
+          isAdmin()
+        );
+      allow list: if isVerifiedUser()
+        && (
+          resource.data.ownerUid == request.auth.uid ||
+          ('tenantAdminEmail' in resource.data && resource.data.tenantAdminEmail == request.auth.token.email) ||
+          isBootstrappedAdmin()
+        );
+      allow create: if isValidId(ticketId)
+        && isVerifiedUser()
+        && isValidSupportTicket(incoming(), ticketId)
+        && hasValidCreateTimestamps(incoming())
+        && hasValidOwnerOnCreate(incoming());
+      allow update: if isValidId(ticketId)
+        && isVerifiedUser()
+        && isValidSupportTicket(incoming(), ticketId)
+        && incoming().id == existing().id
+        && incoming().referenceNumber == existing().referenceNumber
+        && incoming().tenantSubdomain == existing().tenantSubdomain
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Developer / Platform Admin support response, status transition, escalation, or remote session request
+          (
+            isAdmin()
+            && incoming().ownerUid == existing().ownerUid
+          ) ||
+          // Workshop Tenant reply, diagnostic attach, remote consent decision, or resolution rating
+          (
+            (
+              existing().ownerUid == request.auth.uid ||
+              ('tenantAdminEmail' in existing() && existing().tenantAdminEmail == request.auth.token.email)
+            )
+            && (
+              incoming().ownerUid == existing().ownerUid ||
+              (existing().ownerUid.matches('^tenant_[a-z0-9_\\-]+$') && incoming().ownerUid == request.auth.uid)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'data', 'ownerUid', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(ticketId) && isVerifiedUser() && isAdmin();
+    }
+
+    // 4.17 Immutable Remote Assistance Session & Consent Audit Log
+    match /remote_session_logs/{logId} {
+      allow get: if isValidId(logId) && isVerifiedUser()
+        && (
+          resource == null ||
+          existing().ownerUid == request.auth.uid ||
+          ('tenantAdminEmail' in existing() && existing().tenantAdminEmail == request.auth.token.email) ||
+          isAdmin()
+        );
+      allow list: if isVerifiedUser()
+        && (
+          resource.data.ownerUid == request.auth.uid ||
+          ('tenantAdminEmail' in resource.data && resource.data.tenantAdminEmail == request.auth.token.email) ||
+          isBootstrappedAdmin()
+        );
+      allow create: if isValidId(logId)
+        && isVerifiedUser()
+        && isValidRemoteSessionLog(incoming(), logId)
+        && hasValidCreateTimestamps(incoming())
+        && hasValidOwnerOnCreate(incoming());
+      // Strictly immutable compliance audit trail
+      allow update, delete: if false;
+    }
+
+    // 4.18 Scheduled Technical Support Appointments (Real-Time Synced)
+    match /support_appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && isVerifiedUser()
+        && (
+          resource == null ||
+          existing().ownerUid == request.auth.uid ||
+          ('tenantAdminEmail' in existing() && existing().tenantAdminEmail == request.auth.token.email) ||
+          isAdmin()
+        );
+      allow list: if isVerifiedUser()
+        && (
+          resource.data.ownerUid == request.auth.uid ||
+          ('tenantAdminEmail' in resource.data && resource.data.tenantAdminEmail == request.auth.token.email) ||
+          isBootstrappedAdmin()
+        );
+      allow create: if isValidId(appointmentId)
+        && isVerifiedUser()
+        && isValidSupportAppointment(incoming(), appointmentId)
+        && hasValidCreateTimestamps(incoming())
+        && hasValidOwnerOnCreate(incoming());
+      allow update: if isValidId(appointmentId)
+        && isVerifiedUser()
+        && isValidSupportAppointment(incoming(), appointmentId)
+        && incoming().id == existing().id
+        && incoming().referenceNumber == existing().referenceNumber
+        && incoming().tenantSubdomain == existing().tenantSubdomain
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().ownerUid == existing().ownerUid
+          ) ||
+          (
+            (
+              existing().ownerUid == request.auth.uid ||
+              ('tenantAdminEmail' in existing() && existing().tenantAdminEmail == request.auth.token.email)
+            )
+            && (
+              incoming().ownerUid == existing().ownerUid ||
+              (existing().ownerUid.matches('^tenant_[a-z0-9_\\-]+$') && incoming().ownerUid == request.auth.uid)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'data', 'ownerUid', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(appointmentId) && isVerifiedUser() && isAdmin();
     }
   }
 }

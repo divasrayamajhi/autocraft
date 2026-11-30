@@ -31,8 +31,11 @@ import { AppDatabase } from '../../services/storageService';
 import {
   DeveloperPortalOpsState,
   DiagnosticReportSnapshot,
+  generateSupportAppointmentRef,
+  generateSupportTicketRef,
   loadDeveloperPortalOps,
   mutateDeveloperPortalOps,
+  readSupportFilesToAttachments,
   RemoteSessionAuditEntry,
   RemoteSessionRequest,
   SLA_MINUTES_BY_PRIORITY,
@@ -47,6 +50,12 @@ import {
   SupportStatus,
   SupportTicket,
 } from '../../services/developerPortalStore';
+import {
+  syncRemoteSessionLogToCloud,
+  syncSupportAppointmentToCloud,
+  syncSupportTicketToCloud,
+} from '../../services/supportRealtimeService';
+import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
 import { UserAccount, UserRole } from '../../types';
 
 interface WorkshopSupportHubProps {
@@ -55,6 +64,7 @@ interface WorkshopSupportHubProps {
   currentUser: UserAccount;
   userRole: UserRole;
   isCloudSynced: boolean;
+  ownerUid?: string;
 }
 
 type SupportSubTab = 'tickets' | 'remote_diagnostics' | 'appointments';
@@ -163,10 +173,19 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
   currentUser,
   userRole,
   isCloudSynced,
+  ownerUid,
 }) => {
   const tenantSubdomain = activeTenant?.subdomain || 'lavish';
   const tenantName = activeTenant?.companyName || db.profile.workshopName || 'Workshop Workspace';
   const isWorkshopAdmin = userRole === 'Admin';
+  const cloudMeta = useMemo(
+    () => ({
+      ownerUid: ownerUid || activeTenant?.ownerUid,
+      tenantAdminEmail: activeTenant?.adminEmail || currentUser.email,
+      actorIsDeveloper: false,
+    }),
+    [ownerUid, activeTenant?.ownerUid, activeTenant?.adminEmail, currentUser.email]
+  );
 
   const [opsState, setOpsState] = useState<DeveloperPortalOpsState>(() => loadDeveloperPortalOps());
   const [activeSubTab, setActiveSubTab] = useState<SupportSubTab>('tickets');
@@ -175,6 +194,14 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<'all' | SupportCategory>('all');
   const [selectedTicketId, setSelectedTicketId] = useState<string>('');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
+
+  // Live clock tick (every 30s) for NPT availability display
+  const [clockTick, setClockTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setClockTick((n) => n + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // New Ticket Modal State
   const [isNewTicketOpen, setIsNewTicketOpen] = useState(false);
@@ -192,6 +219,8 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
   const [replyText, setReplyText] = useState('');
   const [replyAttachments, setReplyAttachments] = useState<SupportAttachment[]>([]);
   const replyFileRef = useRef<HTMLInputElement | null>(null);
+  const chatScrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const detailPanelRef = useRef<HTMLDivElement | null>(null);
 
   // Resolution Rating State
   const [ratingScore, setRatingScore] = useState<1 | 2 | 3 | 4 | 5>(5);
@@ -216,7 +245,10 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
   const [aptPhone, setAptPhone] = useState(db.profile.phone || '+977-98');
   const [aptNotes, setAptNotes] = useState('');
 
-  // Subscribe in real time to Developer Portal updates
+  useEscapeKey(isNewTicketOpen, () => setIsNewTicketOpen(false));
+  useEscapeKey(Boolean(previewImage), () => setPreviewImage(null));
+
+  // Subscribe in real time to Developer Portal & Cloud Firestore updates
   useEffect(() => {
     const unsub = subscribeDeveloperPortalOps((fresh) => {
       setOpsState(fresh);
@@ -235,7 +267,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
   const tenantTickets = useMemo(() => {
     return opsState.supportTickets
       .filter((t) => t.tenantSubdomain.toLowerCase() === tenantSubdomain.toLowerCase())
-      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+      .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
   }, [opsState.supportTickets, tenantSubdomain]);
 
   const filteredTickets = useMemo(() => {
@@ -255,12 +287,28 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
 
   const selectedTicket = useMemo(() => {
     return (
-      tenantTickets.find((t) => t.id === selectedTicketId) ||
+      filteredTickets.find((t) => t.id === selectedTicketId) ||
       filteredTickets[0] ||
-      tenantTickets[0] ||
       null
     );
-  }, [tenantTickets, filteredTickets, selectedTicketId]);
+  }, [filteredTickets, selectedTicketId]);
+
+  // Clear draft when switching tickets
+  useEffect(() => {
+    setReplyText('');
+    setReplyAttachments([]);
+  }, [selectedTicket?.id]);
+
+  // Auto-scroll live chat container to newest message
+  const visibleMessageCount = useMemo(
+    () => (selectedTicket?.messages || []).filter((m) => !m.isInternalNote).length,
+    [selectedTicket?.messages]
+  );
+  useEffect(() => {
+    const el = chatScrollContainerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [selectedTicket?.id, visibleMessageCount]);
 
   const tenantRemoteLogs = useMemo(() => {
     return opsState.remoteSessionLogs
@@ -321,31 +369,16 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
     return { active, waiting, escalated, resolved };
   }, [tenantTickets]);
 
+  void clockTick;
   const availability = getNepalAvailabilityStatus();
 
-  const readFilesToAttachments = async (files: FileList | null): Promise<SupportAttachment[]> => {
-    if (!files || files.length === 0) return [];
-    const results: SupportAttachment[] = [];
-    for (const file of Array.from(files).slice(0, 5)) {
-      let previewDataUrl: string | undefined;
-      if (file.type.startsWith('image/') && file.size < 1_800_000) {
-        previewDataUrl = await new Promise<string | undefined>((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
-          reader.onerror = () => resolve(undefined);
-          reader.readAsDataURL(file);
-        });
-      }
-      results.push({
-        id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: file.name,
-        sizeBytes: file.size,
-        mimeType: file.type || 'application/octet-stream',
-        previewDataUrl,
-        uploadedAt: new Date().toISOString(),
-      });
+  const handleSelectTicket = (ticketId: string) => {
+    setSelectedTicketId(ticketId);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.setTimeout(() => {
+        detailPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
     }
-    return results;
   };
 
   const handleCreateTicket = (e: React.FormEvent) => {
@@ -356,9 +389,10 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
     }
     const now = new Date();
     const slaMinutes = SLA_MINUTES_BY_PRIORITY[newPriority];
-    const refNumber = `SUP-2083-${String(1042 + opsState.supportTickets.length).padStart(4, '0')}`;
+    const refNumber = generateSupportTicketRef(opsState.supportTickets);
+    const strippedTopAttachments = newAttachments.map((a) => ({ ...a, previewDataUrl: undefined }));
     const ticket: SupportTicket = {
-      id: `tkt_${Date.now()}`,
+      id: `tkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       referenceNumber: refNumber,
       tenantSubdomain,
       tenantName,
@@ -373,7 +407,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
       createdBy: currentUser.email,
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
-      attachments: newAttachments,
+      attachments: strippedTopAttachments,
       messages: [
         {
           id: `msg_${Date.now()}`,
@@ -391,6 +425,10 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
       supportTickets: [ticket, ...prev.supportTickets],
     }));
     setOpsState(updated);
+    void syncSupportTicketToCloud(ticket, cloudMeta);
+    setStatusFilter('all');
+    setCategoryFilter('all');
+    setSearchQuery('');
     setSelectedTicketId(ticket.id);
     setIsNewTicketOpen(false);
     setNewSubject('');
@@ -399,91 +437,113 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
     notify('success', `Ticket ${refNumber} created and synced in real time with AutoCraftPro Support.`);
   };
 
-  const handleSendChatMessage = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitChatMessage = () => {
     if (!selectedTicket) return;
     if (!replyText.trim() && replyAttachments.length === 0) return;
     const nowIso = new Date().toISOString();
     const msg: SupportChatMessage = {
-      id: `msg_${Date.now()}`,
+      id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       senderName: `${currentUser.name} (${userRole})`,
       senderRole: 'Tenant',
       text: replyText.trim() || '(Attached supporting files)',
       attachments: replyAttachments.length > 0 ? replyAttachments : undefined,
       createdAt: nowIso,
     };
+    const topMetaAttachments = replyAttachments.map((a) => ({ ...a, previewDataUrl: undefined }));
 
+    let mutatedTicket: SupportTicket | null = null;
     const updated = mutateDeveloperPortalOps((prev) => ({
       ...prev,
-      supportTickets: prev.supportTickets.map((t) =>
-        t.id === selectedTicket.id
-          ? {
-              ...t,
-              status: t.status === 'Waiting for Workshop' ? 'In Progress' : t.status,
-              updatedAt: nowIso,
-              attachments: [...t.attachments, ...replyAttachments],
-              messages: [...t.messages, msg],
-            }
-          : t
-      ),
+      supportTickets: prev.supportTickets.map((t) => {
+        if (t.id !== selectedTicket.id) return t;
+        mutatedTicket = {
+          ...t,
+          status:
+            t.status === 'Waiting for Workshop' || t.status === 'Resolved'
+              ? 'In Progress'
+              : t.status,
+          updatedAt: nowIso,
+          attachments: [...(t.attachments || []), ...topMetaAttachments],
+          messages: [...t.messages, msg],
+        };
+        return mutatedTicket;
+      }),
     }));
     setOpsState(updated);
+    if (mutatedTicket) {
+      void syncSupportTicketToCloud(mutatedTicket, cloudMeta);
+    }
     setReplyText('');
     setReplyAttachments([]);
   };
 
+  const handleSendChatMessage = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitChatMessage();
+  };
+
   const handleDismissEscalation = (ticketId: string, notifId: string) => {
+    const nowIso = new Date().toISOString();
+    let mutatedTicket: SupportTicket | null = null;
     const updated = mutateDeveloperPortalOps((prev) => ({
       ...prev,
-      supportTickets: prev.supportTickets.map((t) =>
-        t.id === ticketId
-          ? {
-              ...t,
-              escalationNotifications: (t.escalationNotifications || []).map((n) =>
-                n.id === notifId ? { ...n, readByTenant: true } : n
-              ),
-            }
-          : t
-      ),
+      supportTickets: prev.supportTickets.map((t) => {
+        if (t.id !== ticketId) return t;
+        mutatedTicket = {
+          ...t,
+          updatedAt: nowIso,
+          escalationNotifications: (t.escalationNotifications || []).map((n) =>
+            n.id === notifId ? { ...n, readByTenant: true } : n
+          ),
+        };
+        return mutatedTicket;
+      }),
     }));
     setOpsState(updated);
+    if (mutatedTicket) {
+      void syncSupportTicketToCloud(mutatedTicket, cloudMeta);
+    }
   };
 
   const handleSubmitRating = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTicket) return;
     const nowIso = new Date().toISOString();
+    let mutatedTicket: SupportTicket | null = null;
     const updated = mutateDeveloperPortalOps((prev) => ({
       ...prev,
-      supportTickets: prev.supportTickets.map((t) =>
-        t.id === selectedTicket.id
-          ? {
-              ...t,
-              status: 'Closed',
-              updatedAt: nowIso,
-              rating: {
-                score: ratingScore,
-                feedback: ratingFeedback.trim() || undefined,
-                ratedAt: nowIso,
-                ratedBy: `${currentUser.name} (${currentUser.email})`,
-              },
-              messages: [
-                ...t.messages,
-                {
-                  id: `msg_rate_${Date.now()}`,
-                  senderName: currentUser.name,
-                  senderRole: 'System',
-                  text: `Workshop rated support resolution ${ratingScore}/5 stars${
-                    ratingFeedback.trim() ? ` — "${ratingFeedback.trim()}"` : ''
-                  } and closed the ticket.`,
-                  createdAt: nowIso,
-                },
-              ],
-            }
-          : t
-      ),
+      supportTickets: prev.supportTickets.map((t) => {
+        if (t.id !== selectedTicket.id) return t;
+        mutatedTicket = {
+          ...t,
+          status: 'Closed',
+          updatedAt: nowIso,
+          rating: {
+            score: ratingScore,
+            feedback: ratingFeedback.trim() || undefined,
+            ratedAt: nowIso,
+            ratedBy: `${currentUser.name} (${currentUser.email})`,
+          },
+          messages: [
+            ...t.messages,
+            {
+              id: `msg_rate_${Date.now()}`,
+              senderName: currentUser.name,
+              senderRole: 'System',
+              text: `Workshop rated support resolution ${ratingScore}/5 stars${
+                ratingFeedback.trim() ? ` — "${ratingFeedback.trim()}"` : ''
+              } and closed the ticket.`,
+              createdAt: nowIso,
+            },
+          ],
+        };
+        return mutatedTicket;
+      }),
     }));
     setOpsState(updated);
+    if (mutatedTicket) {
+      void syncSupportTicketToCloud(mutatedTicket, cloudMeta);
+    }
     setRatingFeedback('');
     notify('success', `Thank you! Rated ${ratingScore}/5 and marked ${selectedTicket.referenceNumber} Closed.`);
   };
@@ -515,37 +575,41 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
     const ticketToAttach = targetTicket || selectedTicket;
 
     if (ticketToAttach) {
+      let mutatedTicket: SupportTicket | null = null;
       const updated = mutateDeveloperPortalOps((prev) => ({
         ...prev,
-        supportTickets: prev.supportTickets.map((t) =>
-          t.id === ticketToAttach.id
-            ? {
-                ...t,
-                updatedAt: nowIso,
-                diagnosticReports: [snap, ...(t.diagnosticReports || [])],
-                messages: [
-                  ...t.messages,
-                  {
-                    id: `msg_diag_${Date.now()}`,
-                    senderName: `${currentUser.name} (Diagnostics)`,
-                    senderRole: 'Tenant',
-                    text: `Shared Live Diagnostic Report (${snap.id}):\n• Version: ${snap.metrics.erpVersion}\n• Cloud Sync: ${snap.metrics.cloudSyncStatus}\n• Records: ${snap.metrics.jobCardsCount} Job Cards, ${snap.metrics.invoicesCount} Invoices, ${snap.metrics.partsCount} Parts, ${snap.metrics.customersCount} Customers\n• Viewport: ${snap.metrics.viewport}`,
-                    createdAt: nowIso,
-                  },
-                ],
-              }
-            : t
-        ),
+        supportTickets: prev.supportTickets.map((t) => {
+          if (t.id !== ticketToAttach.id) return t;
+          mutatedTicket = {
+            ...t,
+            updatedAt: nowIso,
+            diagnosticReports: [snap, ...(t.diagnosticReports || [])],
+            messages: [
+              ...t.messages,
+              {
+                id: `msg_diag_${Date.now()}`,
+                senderName: `${currentUser.name} (Diagnostics)`,
+                senderRole: 'Tenant',
+                text: `Shared Live Diagnostic Report (${snap.id}):\n• Version: ${snap.metrics.erpVersion}\n• Cloud Sync: ${snap.metrics.cloudSyncStatus}\n• Records: ${snap.metrics.jobCardsCount} Job Cards, ${snap.metrics.invoicesCount} Invoices, ${snap.metrics.partsCount} Parts, ${snap.metrics.customersCount} Customers\n• Viewport: ${snap.metrics.viewport}`,
+                createdAt: nowIso,
+              },
+            ],
+          };
+          return mutatedTicket;
+        }),
       }));
       setOpsState(updated);
+      if (mutatedTicket) {
+        void syncSupportTicketToCloud(mutatedTicket, cloudMeta);
+      }
       notify('success', `Diagnostic report shared to ticket ${ticketToAttach.referenceNumber}.`);
       return;
     }
 
     // Create a diagnostic support ticket if none exist yet
-    const refNumber = `SUP-2083-${String(1042 + opsState.supportTickets.length).padStart(4, '0')}`;
+    const refNumber = generateSupportTicketRef(opsState.supportTickets);
     const created: SupportTicket = {
-      id: `tkt_${Date.now()}`,
+      id: `tkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       referenceNumber: refNumber,
       tenantSubdomain,
       tenantName,
@@ -577,6 +641,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
       supportTickets: [created, ...prev.supportTickets],
     }));
     setOpsState(updated);
+    void syncSupportTicketToCloud(created, cloudMeta);
     setSelectedTicketId(created.id);
     notify('success', `Diagnostic report sent to AutoCraftPro Support under ${refNumber}.`);
   };
@@ -604,8 +669,8 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
       scope: remoteScope.trim(),
     };
 
-    const auditEntry: RemoteSessionAuditEntry = {
-      id: `remlog_${Date.now()}`,
+    let auditEntry: RemoteSessionAuditEntry = {
+      id: `remlog_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       sessionCode: code,
       ticketReference: targetTicket?.referenceNumber,
       tenantSubdomain,
@@ -617,35 +682,37 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
       timestamp: nowIso,
     };
 
+    let syncedTicket: SupportTicket | null = null;
     const updated = mutateDeveloperPortalOps((prev) => {
       if (targetTicket) {
         return {
           ...prev,
           remoteSessionLogs: [auditEntry, ...prev.remoteSessionLogs],
-          supportTickets: prev.supportTickets.map((t) =>
-            t.id === targetTicket.id
-              ? {
-                  ...t,
-                  updatedAt: nowIso,
-                  remoteSession: session,
-                  messages: [
-                    ...t.messages,
-                    {
-                      id: `msg_rem_${Date.now()}`,
-                      senderName: currentUser.name,
-                      senderRole: 'System',
-                      text: `Remote assistance session ${code} requested (${session.scope}). Waiting for explicit Workshop Administrator consent before activation.`,
-                      createdAt: nowIso,
-                    },
-                  ],
-                }
-              : t
-          ),
+          supportTickets: prev.supportTickets.map((t) => {
+            if (t.id !== targetTicket.id) return t;
+            syncedTicket = {
+              ...t,
+              updatedAt: nowIso,
+              remoteSession: session,
+              messages: [
+                ...t.messages,
+                {
+                  id: `msg_rem_${Date.now()}`,
+                  senderName: currentUser.name,
+                  senderRole: 'System',
+                  text: `Remote assistance session ${code} requested (${session.scope}). Waiting for explicit Workshop Administrator consent before activation.`,
+                  createdAt: nowIso,
+                },
+              ],
+            };
+            return syncedTicket;
+          }),
         };
       }
-      const refNumber = `SUP-2083-${String(1042 + prev.supportTickets.length).padStart(4, '0')}`;
+      const refNumber = generateSupportTicketRef(prev.supportTickets);
+      auditEntry = { ...auditEntry, ticketReference: refNumber };
       const newTicket: SupportTicket = {
-        id: `tkt_${Date.now()}`,
+        id: `tkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         referenceNumber: refNumber,
         tenantSubdomain,
         tenantName,
@@ -672,17 +739,19 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
           },
         ],
       };
+      syncedTicket = newTicket;
       return {
         ...prev,
-        remoteSessionLogs: [
-          { ...auditEntry, ticketReference: refNumber },
-          ...prev.remoteSessionLogs,
-        ],
+        remoteSessionLogs: [auditEntry, ...prev.remoteSessionLogs],
         supportTickets: [newTicket, ...prev.supportTickets],
       };
     });
 
     setOpsState(updated);
+    if (syncedTicket) {
+      void syncSupportTicketToCloud(syncedTicket, cloudMeta);
+    }
+    void syncRemoteSessionLogToCloud(auditEntry, cloudMeta);
     setRemoteScope('');
     notify(
       'success',
@@ -721,7 +790,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
           : 'SESSION_ENDED';
 
     const auditEntry: RemoteSessionAuditEntry = {
-      id: `remlog_${Date.now()}`,
+      id: `remlog_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       sessionCode: session.sessionCode,
       ticketReference: ticket.referenceNumber,
       tenantSubdomain,
@@ -733,45 +802,54 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
       timestamp: nowIso,
     };
 
+    let mutatedTicket: SupportTicket | null = null;
     const updated = mutateDeveloperPortalOps((prev) => ({
       ...prev,
       remoteSessionLogs: [auditEntry, ...prev.remoteSessionLogs],
-      supportTickets: prev.supportTickets.map((t) =>
-        t.id === ticket.id && t.remoteSession
-          ? {
-              ...t,
-              updatedAt: nowIso,
-              remoteSession: {
-                ...t.remoteSession,
-                status: nextStatus,
-                consentedByAdminName:
-                  decision === 'grant' ? currentUser.name : t.remoteSession.consentedByAdminName,
-                consentedByAdminEmail:
-                  decision === 'grant' ? currentUser.email : t.remoteSession.consentedByAdminEmail,
-                consentedAt: decision === 'grant' ? nowIso : t.remoteSession.consentedAt,
-                endedAt: decision === 'end' ? nowIso : t.remoteSession.endedAt,
-                endedBy: decision === 'end' ? currentUser.name : t.remoteSession.endedBy,
-              },
-              messages: [
-                ...t.messages,
-                {
-                  id: `msg_consent_${Date.now()}`,
-                  senderName: currentUser.name,
-                  senderRole: 'System',
-                  text:
-                    decision === 'grant'
-                      ? `Workshop Admin ${currentUser.name} GRANTED explicit consent for remote session ${session.sessionCode}. Session is now ACTIVE and audited.`
-                      : decision === 'deny'
-                        ? `Workshop Admin ${currentUser.name} DENIED remote access request ${session.sessionCode}.`
-                        : `Remote assistance session ${session.sessionCode} ENDED & access token revoked by ${currentUser.name}.`,
-                  createdAt: nowIso,
-                },
-              ],
-            }
-          : t
-      ),
+      supportTickets: prev.supportTickets.map((t) => {
+        if (t.id !== ticket.id || !t.remoteSession) return t;
+        mutatedTicket = {
+          ...t,
+          status:
+            decision === 'grant' && t.status === 'Waiting for Workshop'
+              ? 'In Progress'
+              : t.status,
+          updatedAt: nowIso,
+          remoteSession: {
+            ...t.remoteSession,
+            status: nextStatus,
+            consentedByAdminName:
+              decision === 'grant' ? currentUser.name : t.remoteSession.consentedByAdminName,
+            consentedByAdminEmail:
+              decision === 'grant' ? currentUser.email : t.remoteSession.consentedByAdminEmail,
+            consentedAt: decision === 'grant' ? nowIso : t.remoteSession.consentedAt,
+            endedAt: decision === 'end' ? nowIso : t.remoteSession.endedAt,
+            endedBy: decision === 'end' ? currentUser.name : t.remoteSession.endedBy,
+          },
+          messages: [
+            ...t.messages,
+            {
+              id: `msg_consent_${Date.now()}`,
+              senderName: currentUser.name,
+              senderRole: 'System',
+              text:
+                decision === 'grant'
+                  ? `Workshop Admin ${currentUser.name} GRANTED explicit consent for remote session ${session.sessionCode}. Session is now ACTIVE and audited.`
+                  : decision === 'deny'
+                    ? `Workshop Admin ${currentUser.name} DENIED remote access request ${session.sessionCode}.`
+                    : `Remote assistance session ${session.sessionCode} ENDED & access token revoked by ${currentUser.name}.`,
+              createdAt: nowIso,
+            },
+          ],
+        };
+        return mutatedTicket;
+      }),
     }));
     setOpsState(updated);
+    if (mutatedTicket) {
+      void syncSupportTicketToCloud(mutatedTicket, cloudMeta);
+    }
+    void syncRemoteSessionLogToCloud(auditEntry, cloudMeta);
     setAdminConsentChecked((prev) => ({ ...prev, [ticket.id]: false }));
     notify(
       'success',
@@ -790,9 +868,9 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
       return;
     }
     const nowIso = new Date().toISOString();
-    const ref = `APT-2083-${String(19 + opsState.supportAppointments.length).padStart(3, '0')}`;
+    const ref = generateSupportAppointmentRef(opsState.supportAppointments);
     const appointment: SupportAppointment = {
-      id: `apt_sup_${Date.now()}`,
+      id: `apt_sup_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       referenceNumber: ref,
       tenantSubdomain,
       tenantName,
@@ -815,19 +893,26 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
       supportAppointments: [appointment, ...prev.supportAppointments],
     }));
     setOpsState(updated);
+    void syncSupportAppointmentToCloud(appointment, cloudMeta);
     setAptTopic('');
     setAptNotes('');
     notify('success', `Appointment ${ref} scheduled for ${aptDate} (${aptSlot}) and synced to Developer Portal.`);
   };
 
   const handleCancelAppointment = (aptId: string) => {
+    let mutatedApt: SupportAppointment | null = null;
     const updated = mutateDeveloperPortalOps((prev) => ({
       ...prev,
-      supportAppointments: prev.supportAppointments.map((a) =>
-        a.id === aptId ? { ...a, status: 'Cancelled' } : a
-      ),
+      supportAppointments: prev.supportAppointments.map((a) => {
+        if (a.id !== aptId) return a;
+        mutatedApt = { ...a, status: 'Cancelled' };
+        return mutatedApt;
+      }),
     }));
     setOpsState(updated);
+    if (mutatedApt) {
+      void syncSupportAppointmentToCloud(mutatedApt, cloudMeta);
+    }
     notify('success', 'Support appointment cancelled.');
   };
 
@@ -1058,9 +1143,9 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
           SUB-TAB 1: SUPPORT TICKETS & LIVE CHAT
           ===================================================================== */}
       {activeSubTab === 'tickets' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left: Ticket List */}
-          <div className="xl:col-span-4 bg-white rounded-xl border border-[#E2E8F0] overflow-hidden flex flex-col min-w-0">
+          <div className="lg:col-span-4 bg-white rounded-xl border border-[#E2E8F0] overflow-hidden flex flex-col min-w-0">
             <div className="p-3.5 border-b border-[#E2E8F0] space-y-2.5">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1120,9 +1205,9 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                     <button
                       key={ticket.id}
                       type="button"
-                      onClick={() => setSelectedTicketId(ticket.id)}
-                      className={`w-full text-left p-3.5 transition ${
-                        active ? 'bg-sky-50/80' : 'hover:bg-[#F8FAFC]'
+                      onClick={() => handleSelectTicket(ticket.id)}
+                      className={`w-full text-left p-3.5 transition cursor-pointer ${
+                        active ? 'bg-sky-50/80 border-l-2 border-l-[#0284C7]' : 'hover:bg-[#F8FAFC]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
@@ -1162,7 +1247,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
           </div>
 
           {/* Right: Ticket Details, 6-Stage Status Flow, Live Chat & Rating */}
-          <div className="xl:col-span-8 space-y-4 min-w-0">
+          <div ref={detailPanelRef} className="lg:col-span-8 space-y-4 min-w-0">
             {!selectedTicket ? (
               <div className="bg-white rounded-xl border border-[#E2E8F0] p-10 text-center text-xs text-[#64748B]">
                 Select a ticket on the left or click &ldquo;Create Support Ticket&rdquo; to contact AutoCraftPro Support.
@@ -1313,7 +1398,10 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                     </span>
                   </div>
 
-                  <div className="p-4 sm:p-5 space-y-3 max-h-[360px] overflow-y-auto bg-[#F8FAFC]/40">
+                  <div
+                    ref={chatScrollContainerRef}
+                    className="p-4 sm:p-5 space-y-3 max-h-[380px] overflow-y-auto bg-[#F8FAFC]/40"
+                  >
                     {selectedTicket.messages
                       .filter((m) => !m.isInternalNote)
                       .map((msg) => {
@@ -1353,11 +1441,23 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                                     className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[11px]"
                                   >
                                     {att.previewDataUrl ? (
-                                      <img
-                                        src={att.previewDataUrl}
-                                        alt={att.name}
-                                        className="w-8 h-8 rounded object-cover border border-[#E2E8F0]"
-                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPreviewImage({
+                                            src: att.previewDataUrl!,
+                                            name: att.name,
+                                          })
+                                        }
+                                        className="shrink-0 rounded overflow-hidden border border-[#E2E8F0] hover:opacity-85 cursor-pointer"
+                                        title="Click to enlarge screenshot"
+                                      >
+                                        <img
+                                          src={att.previewDataUrl}
+                                          alt={att.name}
+                                          className="w-10 h-10 object-cover"
+                                        />
+                                      </button>
                                     ) : att.mimeType.startsWith('video/') ? (
                                       <Film className="w-4 h-4 text-[#0284C7]" />
                                     ) : (
@@ -1417,7 +1517,13 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                         rows={2}
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
-                        placeholder="Send a live message to AutoCraftPro technical support..."
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            submitChatMessage();
+                          }
+                        }}
+                        placeholder="Send a live message to AutoCraftPro technical support (Enter to send, Shift+Enter for new line)..."
                         className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]/30"
                       />
 
@@ -1429,7 +1535,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                             multiple
                             accept="image/*,video/*,.pdf,.csv,.json,.txt,.log,.doc,.docx,.xlsx"
                             onChange={async (e) => {
-                              const items = await readFilesToAttachments(e.target.files);
+                              const items = await readSupportFilesToAttachments(e.target.files);
                               if (items.length > 0) setReplyAttachments((prev) => [...prev, ...items]);
                               if (replyFileRef.current) replyFileRef.current.value = '';
                             }}
@@ -1447,7 +1553,8 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
 
                         <button
                           type="submit"
-                          className="min-h-[38px] inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0A2B43] text-white text-xs font-semibold whitespace-nowrap"
+                          disabled={!replyText.trim() && replyAttachments.length === 0}
+                          className="min-h-[38px] inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0A2B43] text-white text-xs font-semibold whitespace-nowrap disabled:opacity-50"
                         >
                           <Send className="w-3.5 h-3.5 text-[#0EA5E9]" />
                           <span>Send Message</span>
@@ -2259,7 +2366,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                   multiple
                   accept="image/*,video/*,.pdf,.csv,.json,.txt,.log,.doc,.docx,.xlsx"
                   onChange={async (e) => {
-                    const items = await readFilesToAttachments(e.target.files);
+                    const items = await readSupportFilesToAttachments(e.target.files);
                     if (items.length > 0) setNewAttachments((prev) => [...prev, ...items]);
                     if (newTicketFileRef.current) newTicketFileRef.current.value = '';
                   }}
@@ -2320,6 +2427,39 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Screenshot Lightbox Preview Modal */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="bg-white rounded-xl border border-[#E2E8F0] max-w-3xl w-full overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#0F172A] truncate">
+                {previewImage.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-[#0F172A]/5 flex items-center justify-center max-h-[80vh] overflow-auto">
+              <img
+                src={previewImage.src}
+                alt={previewImage.name}
+                className="max-w-full max-h-[70vh] rounded-lg object-contain"
+              />
+            </div>
           </div>
         </div>
       )}

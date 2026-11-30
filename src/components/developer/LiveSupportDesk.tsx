@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Calendar,
@@ -15,6 +15,7 @@ import {
   Monitor,
   Paperclip,
   Plus,
+  RotateCcw,
   Search,
   Send,
   ShieldAlert,
@@ -25,6 +26,8 @@ import {
 } from 'lucide-react';
 import { APP_ROOT_DOMAIN, TenantRecord } from '../../services/apiClient';
 import {
+  generateSupportTicketRef,
+  readSupportFilesToAttachments,
   RemoteSessionAuditEntry,
   RemoteSessionRequest,
   SLA_MINUTES_BY_PRIORITY,
@@ -38,6 +41,7 @@ import {
   SupportStatus,
   SupportTicket,
 } from '../../services/developerPortalStore';
+import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
 
 interface LiveSupportDeskProps {
   tenants: TenantRecord[];
@@ -46,9 +50,17 @@ interface LiveSupportDeskProps {
   supportAppointments: SupportAppointment[];
   developerName: string;
   developerEmail: string;
-  onUpdateTickets: (nextTickets: SupportTicket[]) => void;
-  onAppendRemoteLog: (entry: RemoteSessionAuditEntry) => void;
-  onUpdateAppointments: (nextAppointments: SupportAppointment[]) => void;
+  onCreateTicket: (ticket: SupportTicket) => void;
+  onMutateTicket: (ticketId: string, updater: (t: SupportTicket) => SupportTicket) => void;
+  onMutateTicketAndLog: (
+    ticketId: string,
+    updater: (t: SupportTicket) => SupportTicket,
+    auditEntry: RemoteSessionAuditEntry
+  ) => void;
+  onUpdateAppointment: (
+    aptId: string,
+    updater: (a: SupportAppointment) => SupportAppointment
+  ) => void;
   onAuditEvent: (action: string, targetId: string, summary: string) => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
 }
@@ -150,29 +162,41 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
   supportAppointments,
   developerName,
   developerEmail,
-  onUpdateTickets,
-  onAppendRemoteLog,
-  onUpdateAppointments,
+  onCreateTicket,
+  onMutateTicket,
+  onMutateTicketAndLog,
+  onUpdateAppointment,
   onAuditEvent,
   onNotify,
 }) => {
   const [deskTab, setDeskTab] = useState<'tickets' | 'remote_logs' | 'appointments'>('tickets');
   const [searchQuery, setSearchQuery] = useState('');
+  const [tenantFilter, setTenantFilter] = useState<string>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | SupportPriority>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | SupportStatus>('all');
   const [selectedTicketId, setSelectedTicketId] = useState<string>(tickets[0]?.id || '');
+
+  // Live SLA clock tick (every 30s)
+  const [slaTick, setSlaTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setSlaTick((n) => n + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Live Chat Reply State
   const [replyText, setReplyText] = useState('');
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [pendingReplyAttachments, setPendingReplyAttachments] = useState<SupportAttachment[]>([]);
   const replyFileRef = useRef<HTMLInputElement | null>(null);
+  const chatScrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const detailPanelRef = useRef<HTMLDivElement | null>(null);
 
-  // Escalation & Resolution State
+  // Escalation, Resolution & Image Preview State
   const [selectedDevTeam, setSelectedDevTeam] = useState(DEV_TEAMS[0]);
   const [resolutionDraft, setResolutionDraft] = useState('');
   const [remoteScopeDraft, setRemoteScopeDraft] = useState('');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
 
   // New Ticket Modal State
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -184,26 +208,67 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
   const [newAttachments, setNewAttachments] = useState<SupportAttachment[]>([]);
   const newTicketFileRef = useRef<HTMLInputElement | null>(null);
 
+  useEscapeKey(isNewModalOpen, () => setIsNewModalOpen(false));
+  useEscapeKey(Boolean(previewImage), () => setPreviewImage(null));
+
+  // Keep new ticket tenant dropdown synced if tenants load asynchronously
+  useEffect(() => {
+    if (tenants.length > 0 && !tenants.some((t) => t.subdomain === newTenantSubdomain)) {
+      setNewTenantSubdomain(tenants[0].subdomain);
+    }
+  }, [tenants, newTenantSubdomain]);
+
+  const tenantFilterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    tenants.forEach((t) => map.set(t.subdomain.toLowerCase(), t.companyName));
+    tickets.forEach((t) => {
+      const sub = t.tenantSubdomain.toLowerCase();
+      if (!map.has(sub)) map.set(sub, t.tenantName);
+    });
+    return Array.from(map.entries()).map(([subdomain, name]) => ({ subdomain, name }));
+  }, [tenants, tickets]);
+
   const filteredTickets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return tickets.filter((t) => {
-      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
-      if (statusFilter !== 'all' && t.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        t.referenceNumber.toLowerCase().includes(q) ||
-        t.subject.toLowerCase().includes(q) ||
-        t.tenantName.toLowerCase().includes(q) ||
-        t.tenantSubdomain.toLowerCase().includes(q) ||
-        t.category.toLowerCase().includes(q)
-      );
-    });
-  }, [tickets, searchQuery, priorityFilter, statusFilter]);
+    return [...tickets]
+      .filter((t) => {
+        if (tenantFilter !== 'all' && t.tenantSubdomain.toLowerCase() !== tenantFilter) return false;
+        if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
+        if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+        if (!q) return true;
+        return (
+          t.referenceNumber.toLowerCase().includes(q) ||
+          t.subject.toLowerCase().includes(q) ||
+          t.tenantName.toLowerCase().includes(q) ||
+          t.tenantSubdomain.toLowerCase().includes(q) ||
+          t.category.toLowerCase().includes(q) ||
+          t.assignedTo.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+  }, [tickets, searchQuery, tenantFilter, priorityFilter, statusFilter]);
 
   const selectedTicket = useMemo(
-    () => tickets.find((t) => t.id === selectedTicketId) || filteredTickets[0] || null,
-    [tickets, selectedTicketId, filteredTickets]
+    () => filteredTickets.find((t) => t.id === selectedTicketId) || filteredTickets[0] || null,
+    [filteredTickets, selectedTicketId]
   );
+
+  // Clear per-ticket drafts whenever active ticket switches
+  useEffect(() => {
+    setReplyText('');
+    setPendingReplyAttachments([]);
+    setIsInternalNote(false);
+    setResolutionDraft('');
+    setRemoteScopeDraft('');
+  }, [selectedTicket?.id]);
+
+  // Auto-scroll live chat thread to newest message on ticket switch or incoming reply
+  const activeMessageCount = selectedTicket?.messages.length || 0;
+  useEffect(() => {
+    const el = chatScrollContainerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [selectedTicket?.id, activeMessageCount]);
 
   const summaryStats = useMemo(() => {
     const open = tickets.filter((t) => t.status !== 'Resolved' && t.status !== 'Closed').length;
@@ -217,34 +282,8 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
     return { open, critical, escalated, resolved };
   }, [tickets]);
 
-  const readFilesToAttachments = async (files: FileList | null): Promise<SupportAttachment[]> => {
-    if (!files || files.length === 0) return [];
-    const items: SupportAttachment[] = [];
-    const list = Array.from(files).slice(0, 4);
-    for (const file of list) {
-      let previewDataUrl: string | undefined;
-      if (file.type.startsWith('image/') && file.size < 1_500_000) {
-        previewDataUrl = await new Promise<string | undefined>((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
-          reader.onerror = () => resolve(undefined);
-          reader.readAsDataURL(file);
-        });
-      }
-      items.push({
-        id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: file.name,
-        sizeBytes: file.size,
-        mimeType: file.type || 'application/octet-stream',
-        previewDataUrl,
-        uploadedAt: new Date().toISOString(),
-      });
-    }
-    return items;
-  };
-
   const handleAttachReplyFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const uploaded = await readFilesToAttachments(e.target.files);
+    const uploaded = await readSupportFilesToAttachments(e.target.files);
     if (uploaded.length > 0) {
       setPendingReplyAttachments((prev) => [...prev, ...uploaded]);
     }
@@ -252,15 +291,20 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
   };
 
   const handleAttachNewTicketFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const uploaded = await readFilesToAttachments(e.target.files);
+    const uploaded = await readSupportFilesToAttachments(e.target.files);
     if (uploaded.length > 0) {
       setNewAttachments((prev) => [...prev, ...uploaded]);
     }
     if (newTicketFileRef.current) newTicketFileRef.current.value = '';
   };
 
-  const updateSingleTicket = (ticketId: string, updater: (t: SupportTicket) => SupportTicket) => {
-    onUpdateTickets(tickets.map((t) => (t.id === ticketId ? updater(t) : t)));
+  const handleSelectTicket = (ticketId: string) => {
+    setSelectedTicketId(ticketId);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.setTimeout(() => {
+        detailPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
   };
 
   const handleCreateTicket = (e: React.FormEvent) => {
@@ -272,9 +316,10 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
     const targetTenant = tenants.find((t) => t.subdomain === newTenantSubdomain) || tenants[0];
     const now = new Date();
     const slaMinutes = SLA_MINUTES_BY_PRIORITY[newPriority];
-    const refNumber = `SUP-2083-${String(1042 + tickets.length).padStart(4, '0')}`;
+    const refNumber = generateSupportTicketRef(tickets);
+    const strippedTopAttachments = newAttachments.map((a) => ({ ...a, previewDataUrl: undefined }));
     const newTicket: SupportTicket = {
-      id: `tkt_${Date.now()}`,
+      id: `tkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       referenceNumber: refNumber,
       tenantSubdomain: targetTenant?.subdomain || newTenantSubdomain,
       tenantName: targetTenant?.companyName || newTenantSubdomain,
@@ -289,12 +334,12 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
       createdBy: targetTenant?.adminEmail || developerEmail,
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
-      attachments: newAttachments,
+      attachments: strippedTopAttachments,
       messages: [
         {
           id: `msg_${Date.now()}`,
-          senderName: targetTenant?.companyName || 'Workshop Tenant',
-          senderRole: 'Tenant',
+          senderName: developerName || 'AutoCraft Support',
+          senderRole: 'Support Engineer',
           text: newDescription.trim(),
           attachments: newAttachments.length > 0 ? newAttachments : undefined,
           createdAt: now.toISOString(),
@@ -302,8 +347,11 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
       ],
     };
 
-    onUpdateTickets([newTicket, ...tickets]);
+    onCreateTicket(newTicket);
     setSelectedTicketId(newTicket.id);
+    setTenantFilter('all');
+    setStatusFilter('all');
+    setPriorityFilter('all');
     setIsNewModalOpen(false);
     setNewSubject('');
     setNewDescription('');
@@ -319,10 +367,13 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
   const handleChangeTicketStatus = (nextStatus: SupportStatus) => {
     if (!selectedTicket || selectedTicket.status === nextStatus) return;
     const nowIso = new Date().toISOString();
-    updateSingleTicket(selectedTicket.id, (t) => ({
+    onMutateTicket(selectedTicket.id, (t) => ({
       ...t,
       status: nextStatus,
-      assignedTo: nextStatus === 'Assigned' && t.assignedTo === 'AutoCraft Support Queue' ? developerName : t.assignedTo,
+      assignedTo:
+        nextStatus === 'Assigned' && t.assignedTo === 'AutoCraft Support Queue'
+          ? developerName
+          : t.assignedTo,
       updatedAt: nowIso,
       messages: [
         ...t.messages,
@@ -346,7 +397,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
   const handleAssignToMe = () => {
     if (!selectedTicket) return;
     const nowIso = new Date().toISOString();
-    updateSingleTicket(selectedTicket.id, (t) => ({
+    onMutateTicket(selectedTicket.id, (t) => ({
       ...t,
       assignedTo: developerName || developerEmail,
       status: t.status === 'Open' ? 'Assigned' : t.status,
@@ -365,14 +416,13 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
     onNotify('success', `Assigned ${selectedTicket.referenceNumber} to ${developerName}.`);
   };
 
-  const handleSendMessage = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitChatReply = () => {
     if (!selectedTicket) return;
     if (!replyText.trim() && pendingReplyAttachments.length === 0) return;
 
     const nowIso = new Date().toISOString();
     const newMsg: SupportChatMessage = {
-      id: `msg_${Date.now()}`,
+      id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       senderName: developerName || 'Support Engineer',
       senderRole: selectedTicket.escalatedToDevTeam ? 'Dev Team' : 'Support Engineer',
       text: replyText.trim() || '(Attached diagnostic files)',
@@ -380,8 +430,12 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
       attachments: pendingReplyAttachments.length > 0 ? pendingReplyAttachments : undefined,
       createdAt: nowIso,
     };
+    const topMetaAttachments = pendingReplyAttachments.map((a) => ({
+      ...a,
+      previewDataUrl: undefined,
+    }));
 
-    updateSingleTicket(selectedTicket.id, (t) => ({
+    onMutateTicket(selectedTicket.id, (t) => ({
       ...t,
       status:
         t.status === 'Open' || t.status === 'Assigned'
@@ -390,7 +444,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
       assignedTo: t.assignedTo === 'AutoCraft Support Queue' ? developerName : t.assignedTo,
       firstRespondedAt: t.firstRespondedAt || nowIso,
       updatedAt: nowIso,
-      attachments: [...t.attachments, ...pendingReplyAttachments],
+      attachments: [...(t.attachments || []), ...topMetaAttachments],
       messages: [...t.messages, newMsg],
     }));
     setReplyText('');
@@ -398,10 +452,15 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
     setIsInternalNote(false);
   };
 
+  const handleSendMessage = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitChatReply();
+  };
+
   const handleEscalateToDev = () => {
     if (!selectedTicket) return;
     const nowIso = new Date().toISOString();
-    updateSingleTicket(selectedTicket.id, (t) => ({
+    onMutateTicket(selectedTicket.id, (t) => ({
       ...t,
       status: t.status === 'Open' || t.status === 'Assigned' ? 'In Progress' : t.status,
       escalatedToDevTeam: selectedDevTeam,
@@ -455,34 +514,8 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
         targetSubdomain: selectedTicket.tenantSubdomain,
         scope,
       };
-      updateSingleTicket(selectedTicket.id, (t) => ({
-        ...t,
-        status: t.status === 'Open' || t.status === 'Assigned' ? 'Waiting for Workshop' : t.status,
-        updatedAt: nowIso,
-        remoteSession: session,
-        escalationNotifications: [
-          {
-            id: `esc_rem_${Date.now()}`,
-            title: 'Remote Assistance Consent Requested',
-            message: `AutoCraftPro Support requested remote access (${code}) for "${scope}". Workshop Administrator explicit consent is required.`,
-            createdAt: nowIso,
-            readByTenant: false,
-          },
-          ...(t.escalationNotifications || []),
-        ],
-        messages: [
-          ...t.messages,
-          {
-            id: `msg_rem_${Date.now()}`,
-            senderName: developerName,
-            senderRole: 'System',
-            text: `Requested remote troubleshooting session (${code}) for ${t.tenantSubdomain}.${APP_ROOT_DOMAIN}. Waiting for explicit Workshop Administrator consent.`,
-            createdAt: nowIso,
-          },
-        ],
-      }));
-      onAppendRemoteLog({
-        id: `remlog_${Date.now()}`,
+      const auditEntry: RemoteSessionAuditEntry = {
+        id: `remlog_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
         sessionCode: code,
         ticketReference: selectedTicket.referenceNumber,
         tenantSubdomain: selectedTicket.tenantSubdomain,
@@ -492,7 +525,37 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
         actorRole: 'Support Engineer',
         scope,
         timestamp: nowIso,
-      });
+      };
+      onMutateTicketAndLog(
+        selectedTicket.id,
+        (t) => ({
+          ...t,
+          status: t.status === 'Open' || t.status === 'Assigned' ? 'Waiting for Workshop' : t.status,
+          updatedAt: nowIso,
+          remoteSession: session,
+          escalationNotifications: [
+            {
+              id: `esc_rem_${Date.now()}`,
+              title: 'Remote Assistance Consent Requested',
+              message: `AutoCraftPro Support requested remote access (${code}) for "${scope}". Workshop Administrator explicit consent is required.`,
+              createdAt: nowIso,
+              readByTenant: false,
+            },
+            ...(t.escalationNotifications || []),
+          ],
+          messages: [
+            ...t.messages,
+            {
+              id: `msg_rem_${Date.now()}`,
+              senderName: developerName,
+              senderRole: 'System',
+              text: `Requested remote troubleshooting session (${code}) for ${t.tenantSubdomain}.${APP_ROOT_DOMAIN}. Waiting for explicit Workshop Administrator consent.`,
+              createdAt: nowIso,
+            },
+          ],
+        }),
+        auditEntry
+      );
       setRemoteScopeDraft('');
       onAuditEvent(
         'REMOTE_SESSION_REQUESTED',
@@ -506,25 +569,8 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
     if (!selectedTicket.remoteSession) return;
     const code = selectedTicket.remoteSession.sessionCode;
     const scope = selectedTicket.remoteSession.scope;
-    updateSingleTicket(selectedTicket.id, (t) => ({
-      ...t,
-      updatedAt: nowIso,
-      remoteSession: t.remoteSession
-        ? { ...t.remoteSession, status: 'Ended', endedAt: nowIso, endedBy: developerName }
-        : undefined,
-      messages: [
-        ...t.messages,
-        {
-          id: `msg_rem_${Date.now()}`,
-          senderName: developerName,
-          senderRole: 'System',
-          text: `Remote troubleshooting session ${code} has ENDED and access token revoked.`,
-          createdAt: nowIso,
-        },
-      ],
-    }));
-    onAppendRemoteLog({
-      id: `remlog_${Date.now()}`,
+    const auditEntry: RemoteSessionAuditEntry = {
+      id: `remlog_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       sessionCode: code,
       ticketReference: selectedTicket.referenceNumber,
       tenantSubdomain: selectedTicket.tenantSubdomain,
@@ -534,7 +580,28 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
       actorRole: 'Support Engineer',
       scope,
       timestamp: nowIso,
-    });
+    };
+    onMutateTicketAndLog(
+      selectedTicket.id,
+      (t) => ({
+        ...t,
+        updatedAt: nowIso,
+        remoteSession: t.remoteSession
+          ? { ...t.remoteSession, status: 'Ended', endedAt: nowIso, endedBy: developerName }
+          : undefined,
+        messages: [
+          ...t.messages,
+          {
+            id: `msg_rem_${Date.now()}`,
+            senderName: developerName,
+            senderRole: 'System',
+            text: `Remote troubleshooting session ${code} has ENDED and access token revoked.`,
+            createdAt: nowIso,
+          },
+        ],
+      }),
+      auditEntry
+    );
     onNotify('success', `Remote session ${code} terminated & logged.`);
   };
 
@@ -546,7 +613,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
       return;
     }
     const nowIso = new Date().toISOString();
-    updateSingleTicket(selectedTicket.id, (t) => ({
+    onMutateTicket(selectedTicket.id, (t) => ({
       ...t,
       status: 'Resolved',
       resolutionNotes: notes,
@@ -578,11 +645,11 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
     aptId: string,
     nextStatus: SupportAppointment['status']
   ) => {
-    onUpdateAppointments(
-      supportAppointments.map((a) =>
-        a.id === aptId ? { ...a, status: nextStatus, assignedAgent: developerName } : a
-      )
-    );
+    onUpdateAppointment(aptId, (a) => ({
+      ...a,
+      status: nextStatus,
+      assignedAgent: developerName,
+    }));
     onNotify('success', `Updated appointment status to ${nextStatus}.`);
   };
 
@@ -595,6 +662,8 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
     setCopiedCode(code);
     window.setTimeout(() => setCopiedCode((prev) => (prev === code ? null : prev)), 2000);
   };
+
+  void slaTick;
 
   return (
     <div className="space-y-5 min-w-0">
@@ -674,10 +743,10 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
           TAB 1: TICKETS & LIVE CHAT
           ===================================================================== */}
       {deskTab === 'tickets' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left: Ticket Queue */}
-          <div className="xl:col-span-4 bg-white rounded-xl border border-[#E2E8F0] overflow-hidden flex flex-col min-w-0">
-            <div className="p-4 border-b border-[#E2E8F0] space-y-3">
+          <div className="lg:col-span-4 bg-white rounded-xl border border-[#E2E8F0] overflow-hidden flex flex-col min-w-0">
+            <div className="p-4 border-b border-[#E2E8F0] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Headphones className="w-4 h-4 text-[#0284C7]" />
@@ -703,6 +772,19 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                   className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]/30"
                 />
               </div>
+
+              <select
+                value={tenantFilter}
+                onChange={(e) => setTenantFilter(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white text-xs text-[#0F172A]"
+              >
+                <option value="all">All Workshops ({tenantFilterOptions.length})</option>
+                {tenantFilterOptions.map((opt) => (
+                  <option key={opt.subdomain} value={opt.subdomain}>
+                    {opt.name} ({opt.subdomain})
+                  </option>
+                ))}
+              </select>
 
               <div className="grid grid-cols-2 gap-2">
                 <select
@@ -731,7 +813,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
               </div>
             </div>
 
-            <div className="divide-y divide-[#E2E8F0] max-h-[640px] overflow-y-auto">
+            <div className="divide-y divide-[#E2E8F0] max-h-[600px] overflow-y-auto">
               {filteredTickets.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[#64748B]">
                   No support tickets match the active filters.
@@ -744,9 +826,9 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                     <button
                       key={ticket.id}
                       type="button"
-                      onClick={() => setSelectedTicketId(ticket.id)}
+                      onClick={() => handleSelectTicket(ticket.id)}
                       className={`w-full text-left p-4 transition cursor-pointer ${
-                        active ? 'bg-sky-50/70' : 'hover:bg-[#F8FAFC]'
+                        active ? 'bg-sky-50/70 border-l-2 border-l-[#0284C7]' : 'hover:bg-[#F8FAFC]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
@@ -792,7 +874,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
           </div>
 
           {/* Right: Active Ticket Live Chat, Status Sync, Remote Consent & Escalation */}
-          <div className="xl:col-span-8 space-y-4 min-w-0">
+          <div ref={detailPanelRef} className="lg:col-span-8 space-y-4 min-w-0">
             {!selectedTicket ? (
               <div className="bg-white rounded-xl border border-[#E2E8F0] p-12 text-center text-xs text-[#64748B]">
                 Select a support ticket from the queue or open a new ticket to begin live troubleshooting.
@@ -1071,7 +1153,10 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                     </span>
                   </div>
 
-                  <div className="p-4 sm:p-5 space-y-3 max-h-[360px] overflow-y-auto bg-[#F8FAFC]/40">
+                  <div
+                    ref={chatScrollContainerRef}
+                    className="p-4 sm:p-5 space-y-3 max-h-[380px] overflow-y-auto bg-[#F8FAFC]/40"
+                  >
                     {selectedTicket.messages.map((msg) => {
                       const isSupport =
                         msg.senderRole === 'Support Engineer' || msg.senderRole === 'Dev Team';
@@ -1117,11 +1202,23 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                                   className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[11px]"
                                 >
                                   {att.previewDataUrl ? (
-                                    <img
-                                      src={att.previewDataUrl}
-                                      alt={att.name}
-                                      className="w-8 h-8 rounded object-cover border border-[#E2E8F0]"
-                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPreviewImage({
+                                          src: att.previewDataUrl!,
+                                          name: att.name,
+                                        })
+                                      }
+                                      className="shrink-0 rounded overflow-hidden border border-[#E2E8F0] hover:opacity-85 cursor-pointer"
+                                      title="Click to enlarge screenshot"
+                                    >
+                                      <img
+                                        src={att.previewDataUrl}
+                                        alt={att.name}
+                                        className="w-10 h-10 object-cover"
+                                      />
+                                    </button>
                                   ) : att.mimeType.startsWith('video/') ? (
                                     <Film className="w-4 h-4 text-[#0284C7]" />
                                   ) : (
@@ -1178,10 +1275,16 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                       rows={2}
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          submitChatReply();
+                        }
+                      }}
                       placeholder={
                         isInternalNote
-                          ? 'Write an internal engineering note (hidden from workshop tenant)...'
-                          : 'Send a live support reply to the workshop (syncs in real time)...'
+                          ? 'Write an internal engineering note (Enter to save, Shift+Enter for new line)...'
+                          : 'Send a live support reply to the workshop (Enter to send, Shift+Enter for new line)...'
                       }
                       className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]/30"
                     />
@@ -1218,7 +1321,8 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
 
                       <button
                         type="submit"
-                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                        disabled={!replyText.trim() && pendingReplyAttachments.length === 0}
+                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50"
                       >
                         <Send className="w-3.5 h-3.5 text-[#0EA5E9]" />
                         <span>{isInternalNote ? 'Save Note' : 'Send Live Reply'}</span>
@@ -1229,15 +1333,25 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
 
                 {/* Support History, Resolution Notes & Workshop Star Rating */}
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-4 sm:p-5 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <h4 className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
                       <span>Resolution Notes &amp; Workshop Satisfaction Rating</span>
                     </h4>
                     {(selectedTicket.status === 'Resolved' || selectedTicket.status === 'Closed') && (
-                      <span className="text-[11px] font-semibold text-[#16A34A]">
-                        {selectedTicket.status}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-semibold text-[#16A34A]">
+                          {selectedTicket.status}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleChangeTicketStatus('In Progress')}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[11px] font-semibold text-[#0F3D5E]"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reopen</span>
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -1611,6 +1725,39 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Screenshot Lightbox Preview Modal */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="bg-white rounded-xl border border-[#E2E8F0] max-w-3xl w-full overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#0F172A] truncate">
+                {previewImage.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-[#0F172A]/5 flex items-center justify-center max-h-[80vh] overflow-auto">
+              <img
+                src={previewImage.src}
+                alt={previewImage.name}
+                className="max-w-full max-h-[70vh] rounded-lg object-contain"
+              />
+            </div>
           </div>
         </div>
       )}

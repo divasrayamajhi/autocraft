@@ -459,6 +459,107 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "tenantSubdomain", "provider", "keyHint", "isActive", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "SupportTicketRecord": {
+      "title": "SupportTicketRecord",
+      "description": "Real-time technical support ticket synced between Workshop Support Hub and Developer Live Support Desk, including live chat messages, remote assistance consent state, diagnostics, and ratings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "tenantSubdomain": { "type": "string", "minLength": 2, "maxLength": 63, "pattern": "^[a-z0-9](?:[a-z0-9\\-]{0,61}[a-z0-9])?$" },
+        "tenantName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "tenantAdminEmail": { "type": "string", "maxLength": 254 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "priority": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+        "status": { "type": "string", "enum": ["Open", "Assigned", "In Progress", "Waiting for Workshop", "Resolved", "Closed"] },
+        "assignedTo": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "data": { "type": "object" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "referenceNumber",
+        "tenantSubdomain",
+        "tenantName",
+        "subject",
+        "category",
+        "priority",
+        "status",
+        "assignedTo",
+        "data",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RemoteSessionLogRecord": {
+      "title": "RemoteSessionLogRecord",
+      "description": "Immutable compliance audit log entry for every remote troubleshooting session request, explicit Workshop Administrator consent approval/denial, and termination.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "ticketReference": { "type": "string", "maxLength": 40 },
+        "tenantSubdomain": { "type": "string", "minLength": 2, "maxLength": 63, "pattern": "^[a-z0-9](?:[a-z0-9\\-]{0,61}[a-z0-9])?$" },
+        "tenantName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "tenantAdminEmail": { "type": "string", "maxLength": 254 },
+        "action": { "type": "string", "enum": ["SESSION_REQUESTED", "ADMIN_CONSENT_GRANTED", "ADMIN_CONSENT_DENIED", "SESSION_ENDED"] },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "actorRole": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "scope": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "data": { "type": "object" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "sessionCode",
+        "tenantSubdomain",
+        "tenantName",
+        "action",
+        "actorName",
+        "actorRole",
+        "scope",
+        "data",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportAppointmentRecord": {
+      "title": "SupportAppointmentRecord",
+      "description": "Scheduled technical support appointment synced in real time between Workshop Support Hub and Developer Support Desk.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "tenantSubdomain": { "type": "string", "minLength": 2, "maxLength": 63, "pattern": "^[a-z0-9](?:[a-z0-9\\-]{0,61}[a-z0-9])?$" },
+        "tenantName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "tenantAdminEmail": { "type": "string", "maxLength": 254 },
+        "scheduledDate": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Scheduled", "Confirmed", "Completed", "Cancelled"] },
+        "data": { "type": "object" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "referenceNumber",
+        "tenantSubdomain",
+        "tenantName",
+        "scheduledDate",
+        "status",
+        "data",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -525,6 +626,18 @@
     "/warranty_and_notifications/{itemId}": {
       "schema": { "$ref": "#/entities/WarrantyAndNotificationRecord" },
       "description": "Warranty records, warranty claims, insurance claims, and pickup SMS notification logs."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicketRecord" },
+      "description": "Real-time technical support tickets and live chat threads isolated per workshop tenant and accessible to platform developers."
+    },
+    "/remote_session_logs/{logId}": {
+      "schema": { "$ref": "#/entities/RemoteSessionLogRecord" },
+      "description": "Immutable remote assistance consent and session audit log."
+    },
+    "/support_appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/SupportAppointmentRecord" },
+      "description": "Scheduled technical support appointments synced between workshops and developer support."
     }
   }
 }
