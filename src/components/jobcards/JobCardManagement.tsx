@@ -726,16 +726,28 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
     const cleanCustName = intakeCustName.trim();
     const existingCustomer = safeCustomers.find(c => {
       const cPhone = (c.phone || '').replace(/[^0-9]/g, '');
-      const matchesPhone = cleanPhone && cPhone && (cPhone === cleanPhone || cPhone.endsWith(cleanPhone) || cleanPhone.endsWith(cPhone));
-      const matchesName = cleanCustName && c.name.trim().toLowerCase() === cleanCustName.toLowerCase();
+      const matchesPhone = Boolean(
+        cleanPhone.length >= 7 &&
+        cPhone.length >= 7 &&
+        (cPhone === cleanPhone || cPhone.endsWith(cleanPhone) || cleanPhone.endsWith(cPhone))
+      );
       const matchesVehicle = (c.vehicles || []).some((v: any) => {
         const regStr = typeof v === 'string' ? v : v.registrationNumber || '';
-        const regMatch = regStr.toUpperCase().replace(/[^A-Z0-9]/g, '') === cleanReg.replace(/[^A-Z0-9]/g, '');
+        const normReg = regStr.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const targetReg = cleanReg.replace(/[^A-Z0-9]/g, '');
+        const regMatch = Boolean(targetReg && normReg && normReg === targetReg);
         const vinStr = typeof v !== 'string' ? (v.vinNumber || v.chassisNumber || '') : '';
-        const vinMatch = cleanVin && vinStr.toUpperCase().replace(/[^A-Z0-9]/g, '') === cleanVin.replace(/[^A-Z0-9]/g, '');
+        const normVin = vinStr.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const targetVin = cleanVin.replace(/[^A-Z0-9]/g, '');
+        const vinMatch = Boolean(targetVin && normVin && normVin === targetVin);
         return regMatch || vinMatch;
       });
-      return matchesPhone || matchesName || matchesVehicle;
+      const matchesNameWithoutPhoneConflict = Boolean(
+        cleanCustName &&
+        c.name.trim().toLowerCase() === cleanCustName.toLowerCase() &&
+        (!cleanPhone || !cPhone || matchesPhone)
+      );
+      return matchesPhone || matchesVehicle || matchesNameWithoutPhoneConflict;
     });
 
     const serviceBaseDate = intakeArrivalDate || new Date().toISOString().slice(0, 10);

@@ -790,8 +790,8 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
           <div className="flex flex-wrap items-center gap-1.5">
             {[
               { id: 'inspection', label: 'Vehicle & Inspection' },
-              { id: 'labor', label: `Labor (${(currentJobCard.laborItems || []).length})` },
               { id: 'parts', label: `Parts (${(currentJobCard.partsRequested || []).length})` },
+              { id: 'labor', label: `Labor (${(currentJobCard.laborItems || []).length})` },
               { id: 'status', label: 'Bay & Status Lifecycle' }
             ].map(tab => (
               <button
@@ -1865,12 +1865,12 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
         <div className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-6 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-5">
             <div>
-              <span className="text-[10px] text-[#64748B] font-bold uppercase block">Labor Subtotal</span>
-              <span className="font-mono font-bold text-[#0F172A]">Rs. {totalLabor.toLocaleString()}</span>
-            </div>
-            <div>
               <span className="text-[10px] text-[#64748B] font-bold uppercase block">Spares Subtotal</span>
               <span className="font-mono font-bold text-[#0F172A]">Rs. {totalParts.toLocaleString()}</span>
+            </div>
+            <div>
+              <span className="text-[10px] text-[#64748B] font-bold uppercase block">Labor Subtotal</span>
+              <span className="font-mono font-bold text-[#0F172A]">Rs. {totalLabor.toLocaleString()}</span>
             </div>
             <div>
               <span className="text-[10px] text-[#0284C7] font-bold uppercase block">Nepal 13% VAT</span>

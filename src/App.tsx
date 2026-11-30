@@ -67,6 +67,7 @@ import {
   SparePart, 
   PurchaseOrder, 
   Customer, 
+  Vehicle,
   NepalPaymentMethod,
   UserAccount,
   WarrantyClaim,
@@ -1225,33 +1226,136 @@ export default function App() {
   // --- JOB CARDS HANDLERS ---
   const syncJobCardContactToCustomers = (jc: JobCard, customersList: Customer[]): Customer[] => {
     const cleanPhone = (jc.customerPhone || '').trim();
+    const cleanPhoneDigits = cleanPhone.replace(/[^0-9]/g, '');
     const cleanName = (jc.customerName || '').trim();
-    const cleanReg = (jc.vehicle?.registrationNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!cleanPhone && !cleanName) return customersList;
+    const rawReg = (jc.vehicle?.registrationNumber || '').trim().toUpperCase();
+    const cleanReg = rawReg.replace(/[^A-Z0-9]/g, '');
+    const rawVin = (jc.vehicle?.vinNumber || jc.vehicle?.chassisNumber || '').trim().toUpperCase();
+    const cleanVin = rawVin.replace(/[^A-Z0-9]/g, '');
+    const visitDate = (jc.arrivalDate || jc.createdAt || new Date().toISOString()).slice(0, 10);
+    if (!cleanPhone && !cleanName && !cleanReg) return customersList;
 
-    return (customersList || []).map((cust) => {
+    const list = customersList || [];
+    const buildVehicleSnapshot = (): Vehicle | null => {
+      if (!rawReg && !jc.vehicle) return null;
+      return {
+        id: jc.vehicle?.id || generateUniqueId('VEH'),
+        registrationNumber: rawReg || jc.vehicle?.registrationNumber || 'UNREGISTERED',
+        make: jc.vehicle?.make || jc.vehicle?.brand || 'Generic',
+        brand: jc.vehicle?.brand || jc.vehicle?.make || 'Generic',
+        model: jc.vehicle?.model || 'Vehicle',
+        year: jc.vehicle?.year || new Date().getFullYear(),
+        fuelType: jc.vehicle?.fuelType || 'Petrol',
+        color: jc.vehicle?.color || 'Standard',
+        odometerReading: Number(jc.vehicle?.odometerReading ?? 0),
+        vinNumber: rawVin || undefined,
+        chassisNumber: rawVin || undefined,
+        engineNumber: jc.vehicle?.engineNumber || undefined,
+        customerName: cleanName || undefined,
+        totalServiceCount: jc.vehicle?.totalServiceCount || 1,
+        totalBilledAmount: jc.vehicle?.totalBilledAmount || 0,
+        lastServiceDate: visitDate,
+        lastServiceType: jc.serviceType || jc.vehicle?.lastServiceType,
+        lastJobCardNumber: jc.jobCardNumber,
+      };
+    };
+
+    let matchedExisting = false;
+    const updatedList = list.map((cust) => {
       const matchesId = Boolean(jc.customerId && cust.id === jc.customerId);
-      const matchesReg = Boolean(
-        cleanReg &&
-        (cust.vehicles || []).some(
-          (v) =>
-            (typeof v === 'string' ? v : v?.registrationNumber || '')
-              .toUpperCase()
-              .replace(/[^A-Z0-9]/g, '') === cleanReg
-        )
+      const custPhoneDigits = (cust.phone || '').replace(/[^0-9]/g, '');
+      const matchesPhone = Boolean(
+        cleanPhoneDigits.length >= 7 &&
+        custPhoneDigits.length >= 7 &&
+        (custPhoneDigits === cleanPhoneDigits ||
+          custPhoneDigits.endsWith(cleanPhoneDigits) ||
+          cleanPhoneDigits.endsWith(custPhoneDigits))
       );
-      if (!matchesId && !matchesReg) return cust;
+      const matchesReg = Boolean(
+        (cleanReg || cleanVin) &&
+        (cust.vehicles || []).some((v) => {
+          const vReg = (typeof v === 'string' ? v : v?.registrationNumber || '')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '');
+          const vVin = (typeof v === 'string' ? '' : v?.vinNumber || v?.chassisNumber || '')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '');
+          return (cleanReg && vReg === cleanReg) || (cleanVin && vVin === cleanVin);
+        })
+      );
+
+      if (!matchesId && !matchesPhone && !matchesReg) return cust;
+      matchedExisting = true;
+
+      // Ensure the job card's vehicle is present and updated in the customer's garage
+      const existingVehicles = Array.isArray(cust.vehicles) ? [...cust.vehicles] : [];
+      const vehicleSnap = buildVehicleSnapshot();
+      if (vehicleSnap) {
+        const vehIdx = existingVehicles.findIndex((v) => {
+          const vReg = (typeof v === 'string' ? v : v?.registrationNumber || '')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '');
+          const vVin = (typeof v === 'string' ? '' : v?.vinNumber || v?.chassisNumber || '')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '');
+          return (cleanReg && vReg === cleanReg) || (cleanVin && vVin === cleanVin);
+        });
+        if (vehIdx === -1) {
+          existingVehicles.push(vehicleSnap);
+        } else {
+          const existingVeh = existingVehicles[vehIdx];
+          if (typeof existingVeh === 'object' && existingVeh) {
+            existingVehicles[vehIdx] = {
+              ...existingVeh,
+              odometerReading: vehicleSnap.odometerReading || existingVeh.odometerReading,
+              vinNumber: vehicleSnap.vinNumber || existingVeh.vinNumber,
+              chassisNumber: vehicleSnap.chassisNumber || existingVeh.chassisNumber,
+              engineNumber: vehicleSnap.engineNumber || existingVeh.engineNumber,
+              customerName: cleanName || existingVeh.customerName,
+              lastServiceDate: visitDate,
+              lastJobCardNumber: jc.jobCardNumber || existingVeh.lastJobCardNumber,
+            };
+          } else {
+            existingVehicles[vehIdx] = vehicleSnap;
+          }
+        }
+      }
+
       return {
         ...cust,
         phone: cleanPhone || cust.phone,
         name: cleanName || cust.name,
+        lastVisit: visitDate || cust.lastVisit,
+        vehicles: existingVehicles,
       };
     });
+
+    if (!matchedExisting && (cleanName || cleanPhone)) {
+      const vehicleSnap = buildVehicleSnapshot();
+      const createdCustomer: Customer = {
+        id: jc.customerId || generateUniqueId('CUST'),
+        name: cleanName || `Customer (${cleanPhone})`,
+        phone: cleanPhone,
+        email: cleanName ? `${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@nepalmail.com` : '',
+        address: 'Kathmandu, Nepal',
+        panVatNumber: jc.customerPan || undefined,
+        customerType: 'Individual',
+        createdAt: new Date().toISOString().slice(0, 10),
+        lastVisit: visitDate,
+        totalSpent: 0,
+        outstandingBalance: 0,
+        vehicles: vehicleSnap ? [vehicleSnap] : [],
+      };
+      return [createdCustomer, ...updatedList];
+    }
+
+    return updatedList;
   };
 
   const handleCreateJobCard = (newJc: JobCard) => {
-    const updatedCards = [newJc, ...db.jobCards];
-    const syncedCustomers = syncJobCardContactToCustomers(newJc, db.customers || []);
+    const liveDb = storage.getDatabase();
+    const updatedCards = [newJc, ...(liveDb.jobCards || [])];
+    const syncedCustomers = syncJobCardContactToCustomers(newJc, liveDb.customers || []);
     updateDb({ jobCards: updatedCards, customers: syncedCustomers });
   };
 
@@ -1284,7 +1388,8 @@ export default function App() {
   };
 
   const handleUpdateJobCard = (updatedJc: JobCard) => {
-    const prevJc = (db.jobCards || []).find((jc) => jc.id === updatedJc.id);
+    const liveDb = storage.getDatabase();
+    const prevJc = (liveDb.jobCards || []).find((jc) => jc.id === updatedJc.id);
 
     // Hard role enforcement: Once closed & locked, ONLY Admin can reopen or modify a Job Card
     if (prevJc?.isLocked && currentUser.role !== 'Admin') {
@@ -1301,7 +1406,7 @@ export default function App() {
     if (
       !isAdminReopening &&
       updatedJc.status === 'Delivered' &&
-      hasLinkedRegularInvoice(updatedJc, db.invoices || []) &&
+      hasLinkedRegularInvoice(updatedJc, liveDb.invoices || []) &&
       !updatedJc.isLocked
     ) {
       finalJc = sealDeliveredInvoicedJobCard(updatedJc, currentUser?.name || 'System Auto-Close');
@@ -1319,19 +1424,19 @@ export default function App() {
       };
     }
 
-    const updatedCards = db.jobCards.map((jc) => (jc.id === finalJc.id ? finalJc : jc));
-    const syncedCustomers = syncJobCardContactToCustomers(finalJc, db.customers || []);
+    const updatedCards = (liveDb.jobCards || []).map((jc) => (jc.id === finalJc.id ? finalJc : jc));
+    const syncedCustomers = syncJobCardContactToCustomers(finalJc, liveDb.customers || []);
 
     // Release bay automatically if Delivered or Ready for Billing
     const updatedBays =
       finalJc.status === 'Delivered' || finalJc.status === 'Ready for Billing'
-        ? (db.bays || []).map((b) =>
+        ? (liveDb.bays || []).map((b) =>
             b.currentJobCardId === finalJc.id ||
             (finalJc.bayNumber && (b.name === finalJc.bayNumber || b.bayNumber === finalJc.bayNumber))
               ? { ...b, status: 'Available' as const, currentJobCardId: undefined, currentVehicleReg: undefined }
               : b
           )
-        : db.bays;
+        : liveDb.bays;
 
     updateDb({ jobCards: updatedCards, customers: syncedCustomers, bays: updatedBays });
 
@@ -1859,175 +1964,6 @@ export default function App() {
   const handleUpdateInvoice = (updatedInv: Invoice) => {
     const updated = db.invoices.map(i => i.id === updatedInv.id ? updatedInv : i);
     updateDb({ invoices: updated });
-  };
-
-  // Apply Discount (% or NPR Amount) on an Invoice & Automatically Reconcile Bill, Gate Pass, Customer, and GL/VAT
-  const handleApplyInvoiceDiscount = (
-    targetInv: Invoice,
-    discountType: 'percent' | 'amount',
-    discountValue: number
-  ) => {
-    const liveInv = (db.invoices || []).find((i) => i.id === targetInv.id) || targetInv;
-    if (isCreditNoteInvoice(liveInv)) return;
-
-    const items = liveInv.items || [];
-    const itemsSum = round2(
-      items.reduce(
-        (sum, it) => sum + Number(it.taxableAmount ?? Number(it.quantity || 1) * Number(it.unitPrice || 0)),
-        0
-      )
-    );
-    const grossSubTotal = round2(
-      Number(liveInv.subTotal ?? liveInv.subtotal ?? itemsSum) || itemsSum
-    );
-    const safeVal = Math.max(0, Number(discountValue) || 0);
-    const clampedVal =
-      discountType === 'percent' ? Math.min(100, safeVal) : Math.min(grossSubTotal, safeVal);
-    const newDiscount =
-      discountType === 'percent'
-        ? round2((grossSubTotal * clampedVal) / 100)
-        : round2(clampedVal);
-    const newTaxable = round2(Math.max(0, grossSubTotal - newDiscount));
-    const vatRate = Number(liveInv.vatRate ?? 13);
-    const newVat = round2(newTaxable * (vatRate / 100));
-    const newGrandTotal = round2(newTaxable + newVat);
-
-    // Proportional Labor / Parts revenue split for GL reconciliation
-    let rawLaborGross = 0;
-    let rawPartsGross = 0;
-    if (items.length > 0) {
-      items.forEach((it) => {
-        const amt = round2(Number(it.taxableAmount ?? Number(it.quantity || 1) * Number(it.unitPrice || 0)));
-        if (it.itemType === 'Labor') rawLaborGross = round2(rawLaborGross + amt);
-        else rawPartsGross = round2(rawPartsGross + amt);
-      });
-    } else {
-      rawLaborGross = round2(liveInv.laborTaxableAmount || 0);
-      rawPartsGross = round2(liveInv.partsTaxableAmount || grossSubTotal);
-    }
-    const rawSplitTotal = round2(rawLaborGross + rawPartsGross);
-    const netLaborTaxable =
-      rawSplitTotal > 0 ? round2((rawLaborGross / rawSplitTotal) * newTaxable) : 0;
-    const netPartsTaxable = round2(newTaxable - netLaborTaxable);
-    const netLaborVat = round2(netLaborTaxable * (vatRate / 100));
-    const netPartsVat = round2(newVat - netLaborVat);
-
-    const oldGrandTotal = round2(liveInv.grandTotal ?? 0);
-    const oldPaid = round2(liveInv.paidAmount ?? liveInv.amountPaid ?? 0);
-    const newPaid = round2(Math.min(oldPaid, newGrandTotal));
-    const newBalance = round2(Math.max(0, newGrandTotal - newPaid));
-    const newStatus: Invoice['status'] =
-      newGrandTotal <= 0.01 || newBalance <= 0.01
-        ? 'Paid'
-        : newPaid > 0.01
-          ? 'Partially Paid'
-          : 'Unpaid';
-
-    const updatedInv: Invoice = {
-      ...liveInv,
-      subTotal: grossSubTotal,
-      discountType: newDiscount > 0 ? discountType : undefined,
-      discountValue: newDiscount > 0 ? clampedVal : 0,
-      discountTotal: newDiscount,
-      totalDiscount: newDiscount,
-      taxableAmount: newTaxable,
-      totalTaxableAmount: newTaxable,
-      laborTaxableAmount: netLaborTaxable,
-      laborVatAmount: netLaborVat,
-      partsTaxableAmount: netPartsTaxable,
-      partsVatAmount: netPartsVat,
-      vatAmount: newVat,
-      totalVatAmount: newVat,
-      grandTotal: newGrandTotal,
-      paidAmount: newPaid,
-      amountPaid: newPaid,
-      balanceDue: newBalance <= 0.01 ? 0 : newBalance,
-      status: newStatus,
-      paymentStatus: newStatus
-    };
-
-    const updatedInvoices = (db.invoices || []).map((i) =>
-      i.id === updatedInv.id ? updatedInv : i
-    );
-
-    const updatedGatePasses = (db.gatePasses || []).map((gp) =>
-      gp.invoiceId === updatedInv.id || gp.invoiceNumber === updatedInv.invoiceNumber
-        ? { ...gp, totalInvoiceAmount: newGrandTotal, paymentStatus: newStatus }
-        : gp
-    );
-
-    const updatedJobCards = (db.jobCards || []).map((jc) => {
-      if (jc.id !== updatedInv.jobCardId && jc.jobCardNumber !== updatedInv.jobCardNumber) return jc;
-      if (!jc.invoiceHistory || jc.invoiceHistory.length === 0) return jc;
-      return {
-        ...jc,
-        invoiceHistory: jc.invoiceHistory.map((h) =>
-          h.invoiceId === updatedInv.id || h.invoiceNumber === updatedInv.invoiceNumber
-            ? { ...h, amount: newGrandTotal, status: newStatus }
-            : h
-        )
-      };
-    });
-
-    const grandDelta = round2(newGrandTotal - oldGrandTotal);
-    const updatedCustomers =
-      Math.abs(grandDelta) > 0.005
-        ? (db.customers || []).map((c) => {
-            const matches =
-              (updatedInv.customerId && c.id === updatedInv.customerId) ||
-              c.name.trim().toLowerCase() === (updatedInv.customerName || '').trim().toLowerCase();
-            if (!matches) return c;
-            return {
-              ...c,
-              totalSpent: Math.max(0, round2((c.totalSpent || 0) + grandDelta))
-            };
-          })
-        : db.customers || [];
-
-    // Rebuild corresponding Sales Journal Entry & recompute GL balances so Trial Balance stays balanced
-    const existingJournals = db.journalEntries || [];
-    const jvIndex = existingJournals.findIndex(
-      (j) =>
-        j.sourceDocument === updatedInv.invoiceNumber &&
-        (j.id.startsWith('JV-INV') || (j.narration || '').startsWith('Sales Invoice'))
-    );
-    let updatedJournalEntries = existingJournals;
-    if (jvIndex >= 0) {
-      const existingJv = existingJournals[jvIndex];
-      const wasBookedFullAr = (existingJv.lines || []).some(
-        (l) => l.accountCode === '1100' && Math.abs((l.debit || 0) - (existingJv.totalAmount || 0)) < 0.02
-      );
-      const invForJournal = wasBookedFullAr
-        ? { ...updatedInv, paidAmount: 0, amountPaid: 0 }
-        : updatedInv;
-      const rebuiltJv = buildInvoiceJournalEntry(invForJournal, jvIndex);
-      if (rebuiltJv) {
-        rebuiltJv.id = existingJv.id;
-        rebuiltJv.entryNumber = existingJv.entryNumber;
-        updatedJournalEntries = existingJournals.map((j, idx) =>
-          idx === jvIndex ? rebuiltJv : j
-        );
-      } else {
-        updatedJournalEntries = existingJournals.filter((_, idx) => idx !== jvIndex);
-      }
-    }
-    const updatedGlAccounts = recomputeGlBalancesFromJournal(
-      db.glAccounts || [],
-      updatedJournalEntries
-    );
-
-    updateDb({
-      invoices: updatedInvoices,
-      gatePasses: updatedGatePasses,
-      jobCards: updatedJobCards,
-      customers: updatedCustomers,
-      journalEntries: updatedJournalEntries,
-      glAccounts: updatedGlAccounts
-    });
-
-    if (printInvoice && printInvoice.id === updatedInv.id) {
-      setPrintInvoice(updatedInv);
-    }
   };
 
   const handleRecordPayment = (invoiceId: string, amount: number, method: NepalPaymentMethod, ref: string) => {
@@ -2836,12 +2772,20 @@ export default function App() {
 
   // --- CUSTOMER HANDLERS ---
   const handleAddCustomer = (customer: Customer) => {
-    const updated = [customer, ...(db.customers || [])];
+    const liveDb = storage.getDatabase();
+    const existing = liveDb.customers || [];
+    const updated = existing.some((c) => c.id === customer.id)
+      ? existing.map((c) => (c.id === customer.id ? customer : c))
+      : [customer, ...existing];
     updateDb({ customers: updated });
   };
 
   const handleUpdateCustomer = (customer: Customer) => {
-    const updated = (db.customers || []).map(c => c.id === customer.id ? customer : c);
+    const liveDb = storage.getDatabase();
+    const existing = liveDb.customers || [];
+    const updated = existing.some((c) => c.id === customer.id)
+      ? existing.map((c) => (c.id === customer.id ? customer : c))
+      : [customer, ...existing];
     updateDb({ customers: updated });
   };
 
@@ -3210,7 +3154,6 @@ export default function App() {
               onCreateInvoice={handleCreateInvoice}
               onConvertJobCardToInvoice={handleConvertJobCardToInvoice}
               onUpdateInvoice={handleUpdateInvoice}
-              onApplyInvoiceDiscount={handleApplyInvoiceDiscount}
               onRecordPayment={handleRecordPayment}
               onCreateCreditNote={handleCreateCreditNote}
               onAddCashierVoucher={handleAddCashierVoucher}
@@ -3333,7 +3276,6 @@ export default function App() {
             )}
             profile={db.profile}
             onClose={() => setPrintInvoice(null)}
-            onApplyDiscount={handleApplyInvoiceDiscount}
             onCreateCreditNote={handleCreateCreditNote}
           />
         );
