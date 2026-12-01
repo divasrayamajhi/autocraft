@@ -280,7 +280,10 @@ export interface PartsQuotation {
   subtotal: number;
   vatAmount: number;
   grandTotal: number;
-  status: 'Draft' | 'Sent' | 'Converted to Order' | 'Expired';
+  status: 'Draft' | 'Sent' | 'Approved' | 'Converted to Order' | 'Expired';
+  gatePassId?: string;
+  gatePassNumber?: string;
+  isEstimateBill?: boolean;
   jobCardId?: string;
   jobCardNumber?: string;
   vehicleReg?: string;
@@ -332,9 +335,12 @@ export interface PartsSalesOrder {
   vatAmount: number;
   grandTotal: number;
   dispatchStatus: 'Pending' | 'Partially Dispatched' | 'Fully Dispatched';
-  invoiceStatus: 'Not Invoiced' | 'Invoiced';
+  invoiceStatus: 'Not Invoiced' | 'Invoiced' | 'Estimate Issued';
   invoiceId?: string;
   invoiceNumber?: string;
+  estimateNumber?: string;
+  gatePassId?: string;
+  gatePassNumber?: string;
   companyBilling?: CompanyBillingDetails;
 }
 
@@ -878,4 +884,87 @@ export interface AppThemeConfig {
   sidebarStyle: ThemeSidebarStyle;
   fontSize: 'compact' | 'standard' | 'spacious';
 }
+
+// Non-IRD / Non-CBMS Sales & Billing Module Types
+export type ManualInvoicePaymentStatus = 'Paid' | 'Partially Paid' | 'Unpaid';
+export type ManualBillingSourceType = 'Job Card' | 'OTC Parts Sale' | 'Estimate' | 'Direct Sale';
+export type SalesCollectionMethod = 'Cash' | 'Bank' | 'QR' | 'Credit';
+
+export interface ManualInvoiceRecord {
+  id: string;
+  erpSalesId: string; // e.g. "SALE-000124"
+  billingMethod: 'Manual';
+  physicalInvoiceNumber: string; // e.g. "2083/0845"
+  invoiceDate: string; // YYYY-MM-DD e.g. "2026-12-01"
+  customerId?: string;
+  customerName: string; // e.g. "Ram Sharma"
+  customerPhone?: string;
+  vehicleReg?: string;
+  sourceType: ManualBillingSourceType;
+  sourceRefId?: string;
+  sourceRefNumber?: string; // e.g. Job Card #, OTC Order #, or Estimate #
+  subtotal: number; // e.g. 6460.18
+  vatRate: number; // 13
+  vatAmount: number; // e.g. 839.82
+  totalAmount: number; // e.g. 7300
+  paidAmount: number;
+  balanceDue: number;
+  paymentStatus: ManualInvoicePaymentStatus;
+  paymentMethod?: SalesCollectionMethod;
+  attachmentName?: string;
+  attachmentMimeType?: string;
+  attachmentDataUrl?: string; // Scanned physical invoice image/PDF preview
+  gatePassId?: string;
+  gatePassNumber?: string;
+  notes?: string;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SalesPaymentReceipt {
+  id: string;
+  receiptNumber: string; // e.g. "RCPT-000042"
+  erpSalesId: string;
+  manualInvoiceId: string;
+  physicalInvoiceNumber?: string;
+  customerName: string;
+  date: string; // YYYY-MM-DD
+  amount: number;
+  method: SalesCollectionMethod;
+  referenceNumber?: string;
+  notes?: string;
+  recordedBy: string;
+  createdAt: string;
+}
+
+export interface ManualSalesReturnRecord {
+  id: string;
+  returnNumber: string; // e.g. "SRET-000015"
+  creditNoteNumber: string; // Non-IRD internal/manual credit note e.g. "MCN-000015"
+  erpSalesId: string;
+  manualInvoiceId?: string;
+  physicalInvoiceNumber?: string;
+  customerName: string;
+  date: string; // YYYY-MM-DD
+  returnType: 'Sales Return' | 'Cancellation' | 'Price Adjustment';
+  sourceType: 'Service' | 'Spare Parts' | 'Combined';
+  reason: string;
+  subtotalAdjustment: number;
+  vatAdjustment: number;
+  totalAdjustment: number;
+  refundMethod: SalesCollectionMethod;
+  restockParts: boolean;
+  items?: {
+    partId?: string;
+    description: string;
+    quantity: number;
+    unitPrice: number;
+    total: number;
+  }[];
+  status: 'Approved' | 'Completed';
+  recordedBy: string;
+  createdAt: string;
+}
+
 

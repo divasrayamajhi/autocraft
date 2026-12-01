@@ -465,28 +465,28 @@ export const FEATURE_FLAG_PRESETS: Array<{
   modules: TenantModuleKey[];
 }> = [
   {
-    id: 'inv_acc_crm',
-    name: 'Inventory + Accounting + CRM',
-    description: 'Parts master, customer garages, IRD tax billing & GL accounting',
-    modules: ['inventory', 'accounting', 'customers', 'billing'],
+    id: 'core_bays_only',
+    name: 'Job Cards Only (Sales & Billing)',
+    description: 'Mandatory Job Cards & Bays with non-IRD Estimate Bills, Gate Pass & Manual Invoice Register',
+    modules: ['jobcards'],
   },
   {
     id: 'inv_jc',
-    name: 'Inventory + Job Cards',
-    description: 'Workshop floor bay tracking, job cards & spare parts stock control',
-    modules: ['inventory', 'jobcards'],
-  },
-  {
-    id: 'full_erp_bi',
-    name: 'Full ERP + Advanced Analytics',
-    description: 'Complete multi-brand workshop suite with warranty & BI analytics',
-    modules: ['jobcards', 'customers', 'inventory', 'warranty', 'billing', 'accounting', 'analytics'],
+    name: 'Job Cards + Spare Parts (Non-IRD)',
+    description: 'Workshop bays, OTC parts, POs & Sales & Billing without CBMS/IRD linking',
+    modules: ['jobcards', 'inventory'],
   },
   {
     id: 'service_billing',
-    name: 'Service Desk + Billing',
-    description: 'Job cards, customer profiles, spare parts & 13% VAT IRD invoicing',
-    modules: ['jobcards', 'customers', 'inventory', 'billing'],
+    name: 'Service Desk + IRD Tax & GL',
+    description: 'Job cards, customer garages, spare parts, CBMS IRD invoicing & GL/VAT ledger',
+    modules: ['jobcards', 'customers', 'inventory', 'billing', 'accounting'],
+  },
+  {
+    id: 'full_erp_bi',
+    name: 'Full ERP + IRD & BI Analytics',
+    description: 'Complete multi-brand workshop suite with warranty, CBMS IRD, GL ledger & BI analytics',
+    modules: ['jobcards', 'customers', 'inventory', 'warranty', 'billing', 'accounting', 'analytics'],
   },
 ];
 

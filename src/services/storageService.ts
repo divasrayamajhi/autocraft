@@ -23,7 +23,10 @@ import {
   PurchaseOrder,
   GatePass,
   CashierVoucher,
-  ReadyNotificationLog
+  ReadyNotificationLog,
+  ManualInvoiceRecord,
+  SalesPaymentReceipt,
+  ManualSalesReturnRecord
 } from '../types';
 import {
   recomputeGlBalancesFromJournal,
@@ -134,6 +137,9 @@ export interface AppDatabase {
   purchaseOrders: PurchaseOrder[];
   cashierVouchers: CashierVoucher[];
   readyNotifications: ReadyNotificationLog[];
+  manualInvoices: ManualInvoiceRecord[];
+  manualSalesPayments: SalesPaymentReceipt[];
+  manualSalesReturns: ManualSalesReturnRecord[];
   lastCloudSync: string;
   isCloudSynced: boolean;
 }
@@ -1274,6 +1280,94 @@ const INITIAL_GATE_PASSES: GatePass[] = [
   }
 ];
 
+const INITIAL_MANUAL_INVOICES: ManualInvoiceRecord[] = [
+  {
+    id: 'MINV-000124',
+    erpSalesId: 'SALE-000124',
+    billingMethod: 'Manual',
+    physicalInvoiceNumber: '2083/0845',
+    invoiceDate: '2026-12-01',
+    customerId: 'CUST-01',
+    customerName: 'Ram Sharma',
+    customerPhone: '+977-9851122334',
+    vehicleReg: 'BA 14 CHA 8821',
+    sourceType: 'Job Card',
+    sourceRefId: 'JC-81-0021',
+    sourceRefNumber: 'JC-81-0021',
+    subtotal: 6460.18,
+    vatRate: 13,
+    vatAmount: 839.82,
+    totalAmount: 7300,
+    paidAmount: 7300,
+    balanceDue: 0,
+    paymentStatus: 'Paid',
+    paymentMethod: 'QR',
+    attachmentName: 'invoice_2083_0845_scan.pdf',
+    notes: 'Periodic maintenance service & genuine oil filter — physical VAT bill issued at counter.',
+    createdBy: 'Suman Sharma (Admin)',
+    createdAt: '2026-12-01T09:15:00Z',
+    updatedAt: '2026-12-01T09:20:00Z',
+  },
+  {
+    id: 'MINV-000125',
+    erpSalesId: 'SALE-000125',
+    billingMethod: 'Manual',
+    physicalInvoiceNumber: '2083/0846',
+    invoiceDate: '2026-12-01',
+    customerId: 'CUST-02',
+    customerName: 'Himalayan Adventure Travels',
+    customerPhone: '+977-9801234567',
+    vehicleReg: '02-031 PA 4455',
+    sourceType: 'OTC Parts Sale',
+    sourceRefNumber: 'PSO-2083-0001',
+    subtotal: 12000,
+    vatRate: 13,
+    vatAmount: 1560,
+    totalAmount: 13560,
+    paidAmount: 5000,
+    balanceDue: 8560,
+    paymentStatus: 'Partially Paid',
+    paymentMethod: 'Bank',
+    notes: 'Corporate fleet spares dispatch — partial bank deposit received, balance on 15-day credit.',
+    createdBy: 'Suman Sharma (Admin)',
+    createdAt: '2026-12-01T10:05:00Z',
+    updatedAt: '2026-12-01T10:05:00Z',
+  },
+];
+
+const INITIAL_MANUAL_SALES_PAYMENTS: SalesPaymentReceipt[] = [
+  {
+    id: 'MPAY-0001',
+    receiptNumber: 'RCPT-000124',
+    erpSalesId: 'SALE-000124',
+    manualInvoiceId: 'MINV-000124',
+    physicalInvoiceNumber: '2083/0845',
+    customerName: 'Ram Sharma',
+    date: '2026-12-01',
+    amount: 7300,
+    method: 'QR',
+    referenceNumber: 'FP-83019284',
+    notes: 'Full payment collected via Fonepay QR at workshop counter.',
+    recordedBy: 'Suman Sharma (Admin)',
+    createdAt: '2026-12-01T09:20:00Z',
+  },
+  {
+    id: 'MPAY-0002',
+    receiptNumber: 'RCPT-000125',
+    erpSalesId: 'SALE-000125',
+    manualInvoiceId: 'MINV-000125',
+    physicalInvoiceNumber: '2083/0846',
+    customerName: 'Himalayan Adventure Travels',
+    date: '2026-12-01',
+    amount: 5000,
+    method: 'Bank',
+    referenceNumber: 'CIPS-991024',
+    notes: 'Advance bank settlement against corporate parts delivery.',
+    recordedBy: 'Suman Sharma (Admin)',
+    createdAt: '2026-12-01T10:05:00Z',
+  },
+];
+
 export class StorageService {
   private static instance: StorageService;
   private db: AppDatabase;
@@ -1351,6 +1445,9 @@ export class StorageService {
       purchaseOrders: INITIAL_PURCHASE_ORDERS,
       cashierVouchers: [],
       readyNotifications: [],
+      manualInvoices: INITIAL_MANUAL_INVOICES,
+      manualSalesPayments: INITIAL_MANUAL_SALES_PAYMENTS,
+      manualSalesReturns: [],
       lastCloudSync: new Date().toISOString(),
       isCloudSynced: true
     };
@@ -1560,6 +1657,9 @@ export class StorageService {
       purchaseOrders: Array.isArray(parsed.purchaseOrders) && parsed.purchaseOrders.length > 0 ? parsed.purchaseOrders : INITIAL_PURCHASE_ORDERS,
       cashierVouchers: Array.isArray(parsed.cashierVouchers) ? parsed.cashierVouchers : [],
       readyNotifications: Array.isArray(parsed.readyNotifications) ? parsed.readyNotifications : [],
+      manualInvoices: Array.isArray(parsed.manualInvoices) ? parsed.manualInvoices : INITIAL_MANUAL_INVOICES,
+      manualSalesPayments: Array.isArray(parsed.manualSalesPayments) ? parsed.manualSalesPayments : INITIAL_MANUAL_SALES_PAYMENTS,
+      manualSalesReturns: Array.isArray(parsed.manualSalesReturns) ? parsed.manualSalesReturns : [],
       lastCloudSync: parsed.lastCloudSync || new Date().toISOString(),
       isCloudSynced: typeof parsed.isCloudSynced === 'boolean' ? parsed.isCloudSynced : true
     };

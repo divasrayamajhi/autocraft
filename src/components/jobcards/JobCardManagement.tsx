@@ -87,6 +87,8 @@ interface JobCardManagementProps {
     refundMethod: NepalPaymentMethod
   ) => void;
   onTriggerReadyNotification?: (jc: JobCard) => void;
+  isIrdMode?: boolean;
+  onPrepareEstimateBillAndGatePass?: (jc: JobCard) => void;
   openIntakeTrigger?: number;
   initialOpenJobCardRef?: { jobCardId?: string; jobCardNumber?: string; nonce: number } | null;
   onConsumeInitialOpenJobCard?: () => void;
@@ -125,6 +127,8 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
   onCreateQuotation,
   onCreateCreditNote,
   onTriggerReadyNotification,
+  isIrdMode = true,
+  onPrepareEstimateBillAndGatePass,
   openIntakeTrigger,
   initialOpenJobCardRef,
   onConsumeInitialOpenJobCard
@@ -1813,6 +1817,13 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
           onCreateQuotation={onCreateQuotation}
           onCreateCreditNote={onCreateCreditNote}
           onTriggerReadyNotification={onTriggerReadyNotification}
+          isIrdMode={isIrdMode}
+          onPrepareEstimateBillAndGatePass={(jc) => {
+            setSelectedJobCard(null);
+            if (onPrepareEstimateBillAndGatePass) {
+              onPrepareEstimateBillAndGatePass(jc);
+            }
+          }}
         />
       )}
 

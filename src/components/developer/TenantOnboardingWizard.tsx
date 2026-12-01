@@ -18,8 +18,11 @@ import {
   APP_ROOT_DOMAIN,
   CreateTenantPayload,
   DEFAULT_ENABLED_MODULES,
+  enforceModuleDependencies,
   normalizeCompanySlug,
+  ONBOARDING_DEFAULT_MODULES,
   TenantModuleKey,
+  toggleTenantModuleWithDependencies,
 } from '../../services/apiClient';
 import {
   AUTOMOTIVE_BRAND_CATALOG,
@@ -138,7 +141,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
 
   // Step 5: Modules & Internal Notes
   const [enabledModules, setEnabledModules] = useState<TenantModuleKey[]>([
-    ...DEFAULT_ENABLED_MODULES,
+    ...ONBOARDING_DEFAULT_MODULES,
   ]);
   const [notes, setNotes] = useState('');
 
@@ -187,9 +190,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
   };
 
   const toggleModule = (modKey: TenantModuleKey) => {
-    setEnabledModules((prev) =>
-      prev.includes(modKey) ? prev.filter((k) => k !== modKey) : [...prev, modKey]
-    );
+    setEnabledModules((prev) => toggleTenantModuleWithDependencies(prev, modKey));
   };
 
   const validateStep1 = (): boolean => {
@@ -248,7 +249,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
       storageQuotaMb,
       bandwidthQuotaGb,
       maxStaffUsers,
-      enabledModules: enabledModules.length > 0 ? enabledModules : [...DEFAULT_ENABLED_MODULES],
+      enabledModules: enforceModuleDependencies(enabledModules),
       notes: summaryNote,
     };
 
@@ -897,7 +898,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => setEnabledModules([...preset.modules])}
+                      onClick={() => setEnabledModules(enforceModuleDependencies(preset.modules))}
                       className="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-sky-50/60 hover:border-[#0EA5E9] text-left transition cursor-pointer"
                     >
                       <p className="font-semibold text-[#0F172A]">{preset.name}</p>
@@ -908,38 +909,93 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
               </div>
 
               {/* Granular Module Checkboxes */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="font-bold text-[#0F172A]">
-                    Activated Modules ({enabledModules.length} / {ALL_TENANT_MODULES.length})
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setEnabledModules([...DEFAULT_ENABLED_MODULES])}
-                    className="text-[11px] font-semibold text-[#0284C7] hover:underline cursor-pointer"
-                  >
-                    Enable All
-                  </button>
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-[#0F172A]">
+                      Modules Checklist ({enabledModules.length} / {ALL_TENANT_MODULES.length})
+                    </p>
+                    <p className="text-[11px] text-[#64748B]">
+                      Job Cards &amp; Bays is mandatory by default. Selecting Invoicing &amp; IRD Tax automatically enables GL &amp; VAT Ledger.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setEnabledModules([...ONBOARDING_DEFAULT_MODULES])}
+                      className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] hover:underline cursor-pointer"
+                    >
+                      Default Only
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEnabledModules([...DEFAULT_ENABLED_MODULES])}
+                      className="text-[11px] font-semibold text-[#0284C7] hover:underline cursor-pointer"
+                    >
+                      Enable All
+                    </button>
+                  </div>
                 </div>
+
+                {/* Live Billing Architecture Indicator */}
+                {enabledModules.includes('billing') ? (
+                  <div className="p-3 rounded-lg border border-sky-200 bg-sky-50/80 text-[11px] text-[#0F3D5E]">
+                    <p className="font-bold">CBMS / IRD Tax Invoicing + GL &amp; VAT Ledger Mode</p>
+                    <p className="text-[#475569] mt-0.5">
+                      Electronic 13% Nepal VAT IRD Tax Invoices, CBMS sync, and GL &amp; VAT Ledger are active for this tenant.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-lg border border-amber-200 bg-amber-50/80 text-[11px] text-[#92400E]">
+                    <p className="font-bold">Non-IRD Mode · Sales &amp; Billing Module Activated Automatically</p>
+                    <p className="mt-0.5">
+                      Not CBMS/IRD linked. Job Cards &amp; Spare Parts OTC will issue <strong>VAT-included Estimate Bills &amp; Gate Passes</strong> (no unapproved electronic tax invoices), and the tenant receives the <strong>Sales &amp; Billing</strong> module (Estimates, Manual Invoice Register, Sales Register, Payment Collection &amp; Sales Returns).
+                    </p>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {ALL_TENANT_MODULES.map((mod) => {
                     const checked = enabledModules.includes(mod.key);
+                    const isMandatory = Boolean(mod.isMandatory);
+                    const isAutoLockedGl =
+                      mod.key === 'accounting' && enabledModules.includes('billing');
+                    const isLockedChecked = isMandatory || isAutoLockedGl;
+
                     return (
                       <label
                         key={mod.key}
-                        className={`flex items-start space-x-2.5 p-2.5 rounded-lg border cursor-pointer transition ${
+                        className={`flex items-start space-x-2.5 p-2.5 rounded-lg border transition ${
+                          isLockedChecked ? 'cursor-default' : 'cursor-pointer'
+                        } ${
                           checked ? 'border-[#0EA5E9] bg-sky-50/50' : 'border-[#E2E8F0] bg-[#F8FAFC]'
                         }`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={isLockedChecked}
                           onChange={() => toggleModule(mod.key)}
-                          className="mt-0.5 rounded border-[#CBD5E1]"
+                          className="mt-0.5 rounded border-[#CBD5E1] disabled:opacity-75"
                         />
-                        <div>
-                          <p className="font-semibold text-[#0F172A]">{mod.label}</p>
-                          <p className="text-[10px] text-[#64748B]">{mod.description}</p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-semibold text-[#0F172A]">{mod.label}</p>
+                            {isMandatory ? (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-[#0F3D5E] text-white">
+                                Default · Mandatory
+                              </span>
+                            ) : isAutoLockedGl ? (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-sky-100 text-[#0369A1] border border-sky-200">
+                                Auto-Enabled (IRD)
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider bg-[#E2E8F0] text-[#475569]">
+                                Optional
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-[#64748B] mt-0.5">{mod.description}</p>
                         </div>
                       </label>
                     );

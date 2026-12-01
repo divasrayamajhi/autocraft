@@ -43,6 +43,7 @@ const TAB_TITLES: Record<string, string> = {
   inventory: 'Spare Parts Master',
   warranty: 'Warranty & Claims',
   billing: 'Invoicing & IRD Tax',
+  sales_billing: 'Sales & Billing',
   accounting: 'GL & VAT Ledger',
   analytics: 'BI & Performance',
   support: 'Support & Help Desk',

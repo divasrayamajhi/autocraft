@@ -560,6 +560,38 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SalesBillingRecord": {
+      "title": "Sales & Billing Record (Non-IRD)",
+      "description": "Manual Invoice Register entries, payment collections, and non-IRD sales returns/credit notes for tenants without CBMS/IRD integration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordType": { "type": "string", "enum": ["manual_invoice", "sales_payment", "sales_return_note"] },
+        "erpSalesId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "docNumber": { "type": "string", "maxLength": 80 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "date": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "status": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "totalAmount": { "type": "number" },
+        "data": { "type": "object" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "recordType",
+        "erpSalesId",
+        "customerName",
+        "date",
+        "status",
+        "totalAmount",
+        "data",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -638,6 +670,10 @@
     "/support_appointments/{appointmentId}": {
       "schema": { "$ref": "#/entities/SupportAppointmentRecord" },
       "description": "Scheduled technical support appointments synced between workshops and developer support."
+    },
+    "/sales_billing_records/{recordId}": {
+      "schema": { "$ref": "#/entities/SalesBillingRecord" },
+      "description": "Manual Invoice Register, payment collections, and non-IRD sales return/credit notes for Sales & Billing tenants."
     }
   }
 }

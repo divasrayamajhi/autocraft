@@ -55,17 +55,85 @@ export const ALL_TENANT_MODULES: Array<{
   key: TenantModuleKey;
   label: string;
   description: string;
+  isMandatory?: boolean;
 }> = [
-  { key: 'jobcards', label: 'Job Cards & Bays', description: 'Vehicle intake, bay dispatch, technician allocation & gate locks' },
+  { key: 'jobcards', label: 'Job Cards & Bays', description: 'Vehicle intake, bay dispatch, technician allocation & gate locks', isMandatory: true },
   { key: 'customers', label: 'Customer Garages', description: 'Owner profiles, multi-vehicle history & service reminders' },
   { key: 'inventory', label: 'Spare Parts Master', description: 'SKU inventory, barcode lookup, POs & OTC counter sales' },
   { key: 'warranty', label: 'Warranty & Claims', description: 'OEM warranty records, claim lifecycle & insurance tracking' },
-  { key: 'billing', label: 'Invoicing & IRD Tax', description: '13% Nepal VAT tax invoices, Fonepay/connectIPS & gate passes' },
+  { key: 'billing', label: 'Invoicing & IRD Tax', description: '13% Nepal VAT CBMS IRD tax invoices, Fonepay/connectIPS & gate passes' },
   { key: 'accounting', label: 'GL & VAT Ledger', description: 'Double-entry journals, trial balance, P&L & IRD VAT register' },
   { key: 'analytics', label: 'BI & Performance', description: 'Bay efficiency, parts margin & revenue analytics' },
 ];
 
 export const DEFAULT_ENABLED_MODULES: TenantModuleKey[] = ALL_TENANT_MODULES.map((m) => m.key);
+export const ONBOARDING_DEFAULT_MODULES: TenantModuleKey[] = ['jobcards'];
+
+const VALID_MODULE_KEY_SET = new Set<string>(DEFAULT_ENABLED_MODULES);
+
+/**
+ * Enforces AutoCraft Pro module rules:
+ * 1. Job Cards & Bays (`jobcards`) is always mandatory.
+ * 2. If Invoicing & IRD Tax (`billing`) is enabled, GL & VAT Ledger (`accounting`) is enabled by default.
+ */
+export function enforceModuleDependencies(modules?: TenantModuleKey[] | null): TenantModuleKey[] {
+  const picked = new Set<TenantModuleKey>(['jobcards']);
+  if (Array.isArray(modules)) {
+    for (const m of modules) {
+      if (VALID_MODULE_KEY_SET.has(m)) {
+        picked.add(m);
+      }
+    }
+  }
+  if (picked.has('billing')) {
+    picked.add('accounting');
+  }
+  return ALL_TENANT_MODULES.map((m) => m.key).filter((k) => picked.has(k));
+}
+
+/**
+ * Toggles a single tenant module while preserving mandatory and dependent modules.
+ */
+export function toggleTenantModuleWithDependencies(
+  current: TenantModuleKey[],
+  key: TenantModuleKey
+): TenantModuleKey[] {
+  const normalized = enforceModuleDependencies(current);
+  const next = new Set<TenantModuleKey>(normalized);
+
+  if (key === 'jobcards') {
+    // Mandatory default module — cannot be disabled
+    next.add('jobcards');
+    return enforceModuleDependencies(Array.from(next));
+  }
+
+  if (next.has(key)) {
+    // GL & VAT Ledger cannot be turned off while Invoicing & IRD Tax is active
+    if (key === 'accounting' && next.has('billing')) {
+      return enforceModuleDependencies(Array.from(next));
+    }
+    next.delete(key);
+  } else {
+    next.add(key);
+    // Selecting Invoicing & IRD Tax automatically selects GL & VAT Ledger by default
+    if (key === 'billing') {
+      next.add('accounting');
+    }
+  }
+
+  return enforceModuleDependencies(Array.from(next));
+}
+
+/**
+ * Returns true when the tenant has CBMS/IRD Invoicing & Tax enabled.
+ * Returns false when the tenant runs in Non-IRD Sales & Billing mode (Estimate Bills, Gate Passes & Manual Invoice Register).
+ */
+export function isIrdBillingMode(tenant?: Pick<TenantInfo, 'enabledModules'> | null): boolean {
+  if (!tenant || !Array.isArray(tenant.enabledModules) || tenant.enabledModules.length === 0) {
+    return true;
+  }
+  return tenant.enabledModules.includes('billing');
+}
 
 export interface AuthProvisionStatus {
   authCreated: boolean;
@@ -828,7 +896,7 @@ function normalizeTenantDoc(docId: string, data: Record<string, unknown>): Tenan
     maxStaffUsers: Number(data.maxStaffUsers ?? 25),
     maintenanceMode: Boolean(data.maintenanceMode ?? false),
     maintenanceMessage: data.maintenanceMessage ? String(data.maintenanceMessage) : undefined,
-    enabledModules: rawModules.length > 0 ? rawModules : DEFAULT_ENABLED_MODULES,
+    enabledModules: rawModules.length > 0 ? enforceModuleDependencies(rawModules) : DEFAULT_ENABLED_MODULES,
     notes: data.notes ? String(data.notes) : undefined,
     storageUsedBytes: Number(data.storageUsedBytes ?? 0),
     bandwidthUsedBytes: Number(data.bandwidthUsedBytes ?? 0),
@@ -861,6 +929,7 @@ const COLLECTION_LABELS: Record<string, string> = {
   parts_operations: 'Parts Ops & POs',
   accounting_records: 'GL & VAT Ledger',
   warranty_and_notifications: 'Warranty & Alerts',
+  sales_billing_records: 'Sales & Billing',
 };
 
 function computeLocalDatabaseBreakdown(snapshot: AppDatabase): {
@@ -911,6 +980,14 @@ function computeLocalDatabaseBreakdown(snapshot: AppDatabase): {
         ...(snapshot.warrantyClaims || []),
         ...(snapshot.insuranceClaims || []),
         ...(snapshot.readyNotifications || []),
+      ],
+    },
+    {
+      collection: 'sales_billing_records',
+      items: [
+        ...(snapshot.manualInvoices || []),
+        ...(snapshot.manualSalesPayments || []),
+        ...(snapshot.manualSalesReturns || []),
       ],
     },
   ];
@@ -1090,6 +1167,7 @@ export function loadDemoTenantWorkspaceSnapshot(tenant: TenantRecord): AppDataba
     email: tenant.adminEmail || cloned.profile.email,
     website: `https://${tenant.subdomain}.${APP_ROOT_DOMAIN}`,
     fiscalYear: tenant.fiscalYear || cloned.profile.fiscalYear,
+    irdCbmsEnabled: isIrdBillingMode(tenant),
   };
   if (cloned.users && cloned.users.length > 0) {
     cloned.users = cloned.users.map((u, idx) =>
@@ -1159,6 +1237,7 @@ export const apiClient = {
           contactNumber: found.contactNumber,
           fiscalYear: found.fiscalYear,
           plan: found.plan,
+          enabledModules: found.enabledModules,
           isActive: found.isActive,
         };
       }
@@ -1182,6 +1261,7 @@ export const apiClient = {
             contactNumber: rec.contactNumber,
             fiscalYear: rec.fiscalYear,
             plan: rec.plan,
+            enabledModules: rec.enabledModules,
             isActive: rec.isActive,
           };
         }
@@ -1935,11 +2015,11 @@ export const apiClient = {
     const storageQuotaMb = Math.max(1, Math.min(102400, Number(payload.storageQuotaMb ?? 2048)));
     const bandwidthQuotaGb = Math.max(1, Math.min(10240, Number(payload.bandwidthQuotaGb ?? 100)));
     const maxStaffUsers = Math.max(1, Math.min(500, Number(payload.maxStaffUsers ?? 25)));
-    const validModuleSet = new Set<string>(DEFAULT_ENABLED_MODULES);
-    const enabledModules: TenantModuleKey[] =
+    const enabledModules: TenantModuleKey[] = enforceModuleDependencies(
       payload.enabledModules && payload.enabledModules.length > 0
-        ? payload.enabledModules.filter((m): m is TenantModuleKey => validModuleSet.has(m))
-        : [...DEFAULT_ENABLED_MODULES];
+        ? payload.enabledModules
+        : ONBOARDING_DEFAULT_MODULES
+    );
 
     if (!SUBDOMAIN_PATTERN.test(cleanSub) || cleanSub.length < 2) {
       throw new Error('Subdomain must be 2–63 lowercase letters, digits, or internal hyphens.');
@@ -2165,10 +2245,7 @@ export const apiClient = {
     if (updates.maintenanceMessage !== undefined)
       patch.maintenanceMessage = updates.maintenanceMessage.trim().slice(0, 240);
     if (updates.enabledModules !== undefined) {
-      const validSet = new Set<string>(DEFAULT_ENABLED_MODULES);
-      patch.enabledModules = updates.enabledModules
-        .filter((m): m is TenantModuleKey => validSet.has(m))
-        .slice(0, 10);
+      patch.enabledModules = enforceModuleDependencies(updates.enabledModules).slice(0, 10);
     }
     if (updates.notes !== undefined) patch.notes = updates.notes.trim().slice(0, 500);
     if (updates.isActive !== undefined) patch.isActive = Boolean(updates.isActive);

@@ -23,6 +23,7 @@ interface SalesReturnModalProps {
   invoices?: Invoice[];
   onCreateSalesReturn?: (returnData: PartsSalesReturn) => void;
   onNotify: (msg: string) => void;
+  isIrdMode?: boolean;
 }
 
 interface ReturnItemEntry {
@@ -44,7 +45,8 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
   salesOrders = [],
   invoices = [],
   onCreateSalesReturn,
-  onNotify
+  onNotify,
+  isIrdMode = true
 }) => {
   const [returnSource, setReturnSource] = useState<'existing_order' | 'manual'>('existing_order');
   const [selectedOrderId, setSelectedOrderId] = useState<string>('');
@@ -216,13 +218,13 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
     }
 
     const returnNumber = `RET-81-${Math.floor(1000 + Math.random() * 9000)}`;
-    const creditNoteNumber = `CN-81-${Math.floor(1000 + Math.random() * 9000)}`;
+    const creditNoteNumber = `${isIrdMode ? 'CN' : 'MCN'}-81-${Math.floor(1000 + Math.random() * 9000)}`;
     const fullReason = `${reasonCategory}: ${specificReason} | Refund Mode: ${refundPaymentMode}`;
 
     const returnData: PartsSalesReturn = {
       id: `RET-${Date.now().toString().slice(-4)}`,
       returnNumber,
-      originalInvoiceNumber: originalInvoiceNumber.trim() || 'INV-OTC-MANUAL',
+      originalInvoiceNumber: originalInvoiceNumber.trim() || (isIrdMode ? 'INV-OTC-MANUAL' : 'EST-OTC-MANUAL'),
       customerId: selectedCustomerId,
       customerName: customerName.trim() || 'Valued Customer',
       date: new Date().toISOString().slice(0, 10),
@@ -245,7 +247,11 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
     }
 
     const totalQty = returnItems.reduce((s, it) => s + it.quantity, 0);
-    onNotify(`Return authorized! IRD Credit Note ${creditNoteNumber} issued, NPR ${totalRefundAmount.toLocaleString()} refunded via ${refundPaymentMode}, and ${totalQty} parts restocked.`);
+    onNotify(
+      isIrdMode
+        ? `Return authorized! IRD Credit Note ${creditNoteNumber} issued, NPR ${totalRefundAmount.toLocaleString()} refunded via ${refundPaymentMode}, and ${totalQty} parts restocked.`
+        : `Return authorized! Manual Credit Note ${creditNoteNumber} synced to Sales & Billing, NPR ${totalRefundAmount.toLocaleString()} adjusted via ${refundPaymentMode}, and ${totalQty} parts restocked.`
+    );
     onClose();
   };
 
@@ -264,11 +270,13 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
               <h3 className="text-sm font-bold text-slate-900 flex items-center space-x-2">
                 <span>Process Spare Parts Sales Return</span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                  IRD Credit Note
+                  {isIrdMode ? 'IRD Credit Note' : 'Manual Credit Note'}
                 </span>
               </h3>
               <p className="text-[11px] text-slate-500">
-                Authorize customer return, reverse 13% VAT, restock physical inventory, and issue official Nepal IRD Credit Note.
+                {isIrdMode
+                  ? 'Authorize customer return, reverse 13% VAT, restock physical inventory, and issue official Nepal IRD Credit Note.'
+                  : 'Authorize customer return, restock physical inventory, and log audited Non-IRD return adjustment in Sales & Billing.'}
               </p>
             </div>
           </div>
@@ -582,7 +590,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
               <span className="font-mono text-rose-600 font-semibold">+ Rs. {totalVatRefund.toLocaleString()}</span>
             </div>
             <div className="flex justify-between text-slate-900 font-bold text-sm pt-2 border-t border-slate-200">
-              <span>Total IRD Credit Note Value:</span>
+              <span>{isIrdMode ? 'Total IRD Credit Note Value:' : 'Total Return / Credit Value:'}</span>
               <span className="font-mono text-rose-700 font-black text-base">Rs. {totalRefundAmount.toLocaleString()}</span>
             </div>
           </div>
@@ -601,7 +609,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
               className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold flex items-center space-x-1.5 shadow-sm transition"
             >
               <PackageCheck className="w-4 h-4" />
-              <span>Authorize Return & Generate Credit Note</span>
+              <span>{isIrdMode ? 'Authorize Return & Generate Credit Note' : 'Authorize Return & Record Adjustment'}</span>
             </button>
           </div>
         </form>

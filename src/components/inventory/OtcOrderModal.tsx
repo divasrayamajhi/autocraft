@@ -35,6 +35,7 @@ interface OtcOrderModalProps {
   existingOrderNumbers?: string[];
   onCreateSalesOrder?: (order: PartsSalesOrder) => void;
   onNotify: (msg: string) => void;
+  isIrdMode?: boolean;
 }
 
 export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
@@ -44,7 +45,8 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
   customers,
   existingOrderNumbers = [],
   onCreateSalesOrder,
-  onNotify
+  onNotify,
+  isIrdMode = true
 }) => {
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('walkin');
   const [walkinName, setWalkinName] = useState<string>('Walk-in Customer (Kathmandu)');
@@ -269,7 +271,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
       vatAmount,
       grandTotal,
       dispatchStatus: 'Fully Dispatched',
-      invoiceStatus: 'Invoiced',
+      invoiceStatus: isIrdMode ? 'Invoiced' : 'Estimate Issued',
       companyBilling: billToCompany
         ? {
             isCompanyBill: true,
@@ -284,7 +286,11 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
     if (onCreateSalesOrder) {
       onCreateSalesOrder(salesOrder);
     }
-    onNotify(`OTC Order ${salesOrder.orderNumber} dispatched & IRD Tax Invoice generated.`);
+    onNotify(
+      isIrdMode
+        ? `OTC Order ${salesOrder.orderNumber} dispatched & IRD Tax Invoice generated.`
+        : `OTC Order ${salesOrder.orderNumber} dispatched — Estimate Bill (13% VAT Incl.) & Gate Pass prepared.`
+    );
     setCartItems([]);
     setDiscountValue(0);
     setDiscountType('percent');
@@ -429,7 +435,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
 
             <div className="md:col-span-2">
               <label className="block font-semibold text-[#0F172A] mb-1">
-                Tax Invoice Settlement / Payment Mode
+                {isIrdMode ? 'Tax Invoice Settlement / Payment Mode' : 'Counter Settlement / Payment Mode'}
               </label>
               <select
                 value={paymentMethod}
@@ -456,7 +462,9 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                 />
                 <Building2 className="w-4 h-4 text-[#0F3D5E]" />
                 <span className="font-bold text-[#0F172A]">
-                  Bill Tax Invoice in Company Name (Corporate VAT / PAN Bill)
+                  {isIrdMode
+                    ? 'Bill Tax Invoice in Company Name (Corporate VAT / PAN Bill)'
+                    : 'Prepare Estimate in Company Name (Corporate Details)'}
                 </span>
               </label>
 
@@ -810,7 +818,11 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
             }`}
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>Dispatch &amp; Generate Tax Invoice (NPR {grandTotal.toLocaleString()})</span>
+            <span>
+              {isIrdMode
+                ? `Dispatch & Generate Tax Invoice (NPR ${grandTotal.toLocaleString()})`
+                : `Dispatch & Prepare Estimate Bill + Gate Pass (NPR ${grandTotal.toLocaleString()})`}
+            </span>
           </button>
         </div>
       </div>

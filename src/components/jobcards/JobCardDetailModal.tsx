@@ -82,6 +82,8 @@ interface JobCardDetailModalProps {
     refundMethod: NepalPaymentMethod
   ) => void;
   onTriggerReadyNotification?: (jc: JobCard) => void;
+  isIrdMode?: boolean;
+  onPrepareEstimateBillAndGatePass?: (jc: JobCard) => void;
 }
 
 export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
@@ -104,7 +106,9 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
   onViewInvoice,
   onCreateQuotation,
   onCreateCreditNote,
-  onTriggerReadyNotification
+  onTriggerReadyNotification,
+  isIrdMode = true,
+  onPrepareEstimateBillAndGatePass
 }) => {
   const [activeTab, setActiveTab] = useState<'inspection' | 'labor' | 'parts' | 'status'>('inspection');
   const [isGenerateInvoiceOpen, setIsGenerateInvoiceOpen] = useState(false);
@@ -1941,14 +1945,30 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
                 )}
               </>
             ) : !isLocked ? (
-              <button
-                type="button"
-                onClick={() => handleProceedToTaxInvoice(false)}
-                className="px-5 py-2.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 whitespace-nowrap"
-              >
-                <FileText className="w-4 h-4" />
-                <span>Proceed to IRD Tax Invoice</span>
-              </button>
+              !isIrdMode ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onPrepareEstimateBillAndGatePass) {
+                      onPrepareEstimateBillAndGatePass(currentJobCard);
+                    }
+                  }}
+                  className="px-5 py-2.5 bg-[#0F3D5E] hover:bg-[#0B2F49] text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 whitespace-nowrap"
+                  title="Non-IRD Mode: Prepare 13% VAT-Included Estimate Bill and Vehicle Gate Pass without generating an electronic IRD tax invoice"
+                >
+                  <FileText className="w-4 h-4 text-[#0EA5E9]" />
+                  <span>Prepare Estimate Bill (VAT Incl.) &amp; Gate Pass</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleProceedToTaxInvoice(false)}
+                  className="px-5 py-2.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 whitespace-nowrap"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>Proceed to IRD Tax Invoice</span>
+                </button>
+              )
             ) : (
               <span className="px-3.5 py-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg text-xs font-bold inline-flex items-center space-x-1.5">
                 <Lock className="w-3.5 h-3.5" />

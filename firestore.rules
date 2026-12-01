@@ -527,8 +527,31 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSalesBillingRecord(data) {
+      return data.keys().hasAll([
+          'id', 'recordType', 'erpSalesId', 'customerName', 'date',
+          'status', 'totalAmount', 'data', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'recordType', 'erpSalesId', 'docNumber', 'customerName', 'date',
+          'status', 'totalAmount', 'data', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.recordType in ['manual_invoice', 'sales_payment', 'sales_return_note']
+        && isValidString(data.erpSalesId, 1, 80)
+        && isValidOptionalString(data, 'docNumber', 80)
+        && isValidString(data.customerName, 1, 160)
+        && isValidString(data.date, 1, 40)
+        && isValidString(data.status, 1, 60)
+        && data.totalAmount is number
+        && data.data is map
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // =========================================================================
-    // 4. COLLECTION RULES (18 Hardened Collections)
+    // 4. COLLECTION RULES (19 Hardened Collections)
     // =========================================================================
 
     // 4.1 Trusted Platform Developer Registry
@@ -1139,6 +1162,35 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(appointmentId) && isVerifiedUser() && isAdmin();
+    }
+
+    // 4.19 Sales & Billing Records (Non-IRD Manual Invoice Register, Payment Receipts, Manual Returns)
+    match /sales_billing_records/{recordId} {
+      allow get: if isValidId(recordId) && isVerifiedUser() && canGetOwnedDoc();
+      allow list: if isVerifiedUser()
+        && (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isValidId(recordId)
+        && isVerifiedUser()
+        && isValidSalesBillingRecord(incoming())
+        && hasValidCreateTimestamps(incoming())
+        && hasValidOwnerOnCreate(incoming());
+      allow update: if isValidId(recordId)
+        && isVerifiedUser()
+        && isValidSalesBillingRecord(incoming())
+        && hasImmutableBaseFields()
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerUid)
+            && incoming().recordType == existing().recordType
+            && incoming().erpSalesId == existing().erpSalesId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'docNumber', 'customerName', 'date', 'status', 'totalAmount', 'data', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(recordId) && isVerifiedUser()
+        && (isOwner(existing().ownerUid) || isAdmin());
     }
   }
 }

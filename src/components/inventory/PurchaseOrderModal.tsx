@@ -32,6 +32,7 @@ interface PurchaseOrderModalProps {
   onSavePO: (po: PurchaseOrder) => void;
   onReceivePO?: (po: PurchaseOrder) => void;
   onPrintPO?: (po: PurchaseOrder) => void;
+  isIrdMode?: boolean;
 }
 
 const COMMON_SUPPLIERS = [
@@ -50,7 +51,8 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   profile,
   onSavePO,
   onReceivePO,
-  onPrintPO
+  onPrintPO,
+  isIrdMode = true
 }) => {
   const [poNumber, setPoNumber] = useState('');
   const [supplierName, setSupplierName] = useState('');
@@ -95,7 +97,11 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       setDate(today);
       setExpectedDate(delivery);
       setPaymentTerms('Net 30 Days (Credit)');
-      setNotes('Standard OEM/OES spares procurement order. Please supply with Nepal IRD VAT bill.');
+      setNotes(
+        isIrdMode
+          ? 'Standard OEM/OES spares procurement order. Please supply with Nepal IRD VAT bill.'
+          : 'Standard OEM/OES spares procurement order. Please supply with physical VAT invoice.'
+      );
       setStatus('Pending');
 
       // Auto-suggest low stock items if creating new PO
@@ -348,7 +354,9 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-500">
-                Procure replacement spare parts, fluids, and filters with Nepal IRD 13% VAT
+                {isIrdMode
+                  ? 'Procure replacement spare parts, fluids, and filters with Nepal IRD 13% VAT'
+                  : 'Procure replacement spare parts, fluids, and filters with 13% VAT'}
               </p>
             </div>
           </div>

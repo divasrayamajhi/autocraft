@@ -24,8 +24,10 @@ import {
   ALL_TENANT_MODULES,
   APP_ROOT_DOMAIN,
   DEFAULT_ENABLED_MODULES,
+  enforceModuleDependencies,
   TenantModuleKey,
   TenantRecord,
+  toggleTenantModuleWithDependencies,
 } from '../../services/apiClient';
 import {
   FEATURE_FLAG_PRESETS,
@@ -858,9 +860,13 @@ export const FeatureFlagManagerView: React.FC<FeatureFlagManagerViewProps> = ({
       tenant.enabledModules && tenant.enabledModules.length > 0
         ? [...tenant.enabledModules]
         : [...DEFAULT_ENABLED_MODULES];
-    const next = current.includes(modKey)
-      ? current.filter((m) => m !== modKey)
-      : [...current, modKey];
+    const next = toggleTenantModuleWithDependencies(current, modKey);
+    if (
+      next.length === current.length &&
+      next.every((m, i) => m === current[i])
+    ) {
+      return;
+    }
 
     setSavingTenantId(tenant.id);
     try {
@@ -873,7 +879,7 @@ export const FeatureFlagManagerView: React.FC<FeatureFlagManagerViewProps> = ({
   const handleApplyPreset = async (tenant: TenantRecord, modules: TenantModuleKey[]) => {
     setSavingTenantId(tenant.id);
     try {
-      await onSaveTenantModules(tenant, [...modules]);
+      await onSaveTenantModules(tenant, enforceModuleDependencies(modules));
     } finally {
       setSavingTenantId(null);
     }
@@ -943,7 +949,12 @@ export const FeatureFlagManagerView: React.FC<FeatureFlagManagerViewProps> = ({
                     )}
                   </div>
                   <p className="text-[11px] text-[#64748B] mt-0.5 font-mono tabular-nums">
-                    {activeModules.length} of {ALL_TENANT_MODULES.length} ERP modules active
+                    {activeModules.length} of {ALL_TENANT_MODULES.length} ERP modules active ·{' '}
+                    <span className={activeModules.includes('billing') ? 'text-[#0284C7] font-semibold' : 'text-[#B45309] font-semibold'}>
+                      {activeModules.includes('billing')
+                        ? 'CBMS / IRD Tax + GL Mode'
+                        : 'Non-IRD Sales & Billing Mode'}
+                    </span>
                   </p>
                 </div>
 
@@ -966,20 +977,45 @@ export const FeatureFlagManagerView: React.FC<FeatureFlagManagerViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {ALL_TENANT_MODULES.map((mod) => {
                   const enabled = activeModules.includes(mod.key);
+                  const isMandatory = Boolean(mod.isMandatory);
+                  const isAutoLockedGl =
+                    mod.key === 'accounting' && activeModules.includes('billing');
+                  const isLocked = isMandatory || isAutoLockedGl;
                   return (
                     <button
                       key={mod.key}
                       type="button"
-                      disabled={isSaving}
+                      disabled={isSaving || isLocked}
                       onClick={() => handleToggleModule(tenant, mod.key)}
-                      className={`text-left p-3 rounded-lg border transition flex items-start justify-between gap-2 cursor-pointer disabled:opacity-60 ${
+                      title={
+                        isMandatory
+                          ? 'Job Cards & Bays is mandatory by default'
+                          : isAutoLockedGl
+                          ? 'GL & VAT Ledger is auto-enabled while Invoicing & IRD Tax is active'
+                          : undefined
+                      }
+                      className={`text-left p-3 rounded-lg border transition flex items-start justify-between gap-2 disabled:opacity-75 ${
+                        isLocked ? 'cursor-default' : 'cursor-pointer'
+                      } ${
                         enabled
                           ? 'bg-sky-50/60 border-[#0EA5E9]'
                           : 'bg-[#F8FAFC] border-[#E2E8F0] hover:bg-white'
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#0F172A] truncate">{mod.label}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="text-xs font-bold text-[#0F172A] truncate">{mod.label}</p>
+                          {isMandatory && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#0F3D5E] text-white">
+                              Default
+                            </span>
+                          )}
+                          {isAutoLockedGl && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100 text-[#0369A1]">
+                              IRD Linked
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-[#64748B] mt-0.5 line-clamp-2">{mod.description}</p>
                       </div>
                       {enabled ? (

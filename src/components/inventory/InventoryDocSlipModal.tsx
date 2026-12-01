@@ -11,6 +11,7 @@ interface InventoryDocSlipModalProps {
   salesOrder?: PartsSalesOrder | null;
   salesReturn?: PartsSalesReturn | null;
   profile?: WorkshopProfile;
+  isIrdMode?: boolean;
 }
 
 export const InventoryDocSlipModal: React.FC<InventoryDocSlipModalProps> = ({
@@ -19,7 +20,8 @@ export const InventoryDocSlipModal: React.FC<InventoryDocSlipModalProps> = ({
   quotation,
   salesOrder,
   salesReturn,
-  profile
+  profile,
+  isIrdMode = true
 }) => {
   const printAreaRef = useRef<HTMLDivElement>(null);
   useEscapeKey(isOpen, onClose);
@@ -50,7 +52,7 @@ export const InventoryDocSlipModal: React.FC<InventoryDocSlipModalProps> = ({
           <h3 className="text-sm font-bold text-[#0F172A]">
             {quotation && 'Spare Parts Quotation / Pro-Forma Slip'}
             {salesOrder && 'OTC Spares Sales Order & Dispatch Challan'}
-            {salesReturn && 'IRD Credit Note / Return Voucher'}
+            {salesReturn && (isIrdMode ? 'IRD Credit Note / Return Voucher' : 'Sales Return / Manual Credit Note Voucher')}
           </h3>
           <div className="flex items-center space-x-1.5">
             <button
@@ -285,17 +287,22 @@ export const InventoryDocSlipModal: React.FC<InventoryDocSlipModalProps> = ({
                   Total Credit Amount: NPR {salesReturn.totalRefundAmount.toLocaleString()}
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  Inventory status: <span className="font-bold text-emerald-700">Restocked to Shelves</span> • IRD CBMS Logged
+                  Inventory status: <span className="font-bold text-emerald-700">Restocked to Shelves</span> •{' '}
+                  {isIrdMode ? 'IRD CBMS Logged' : 'Synced to Sales & Billing'}
                 </div>
               </div>
             </>
           )}
 
-          {/* IRD Verification Footer */}
+          {/* Verification Footer */}
           <div className="pt-3 border-t border-dashed border-slate-300 flex items-center justify-between text-[10px] text-slate-500">
             <div className="flex items-center space-x-1">
               <QrCode className="w-7 h-7 text-slate-800" />
-              <span>Verified System Document • Inland Revenue Dept Compliance</span>
+              <span>
+                {isIrdMode
+                  ? 'Verified System Document • Inland Revenue Dept Compliance'
+                  : 'Verified Workshop Document • Internal ERP Audit Record'}
+              </span>
             </div>
             <span>Authorized Signature</span>
           </div>

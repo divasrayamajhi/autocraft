@@ -83,6 +83,8 @@ interface InventoryManagementProps {
   onViewJobCard?: (jcNumber: string, jcId?: string) => void;
   onViewInvoice?: (invoice: Invoice) => void;
   onGenerateOtcInvoice?: (order: PartsSalesOrder) => void;
+  isIrdMode?: boolean;
+  onOpenOtcEstimateBill?: (order: PartsSalesOrder) => void;
 }
 
 type InventorySubTab = 'master' | 'suppliers' | 'purchase_orders' | 'replenishment' | 'fms_abc' | 'otc_sales' | 'quotations' | 'substitutes' | 'returns';
@@ -108,7 +110,9 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
   onCreateSalesReturn,
   onViewJobCard,
   onViewInvoice,
-  onGenerateOtcInvoice
+  onGenerateOtcInvoice,
+  isIrdMode = true,
+  onOpenOtcEstimateBill
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<InventorySubTab>('master');
   const [searchQuery, setSearchQuery] = useState('');
@@ -336,12 +340,14 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
 
         <div className="bg-[#FFFFFF] p-3.5 sm:p-4 rounded-xl border border-[#E2E8F0] min-w-0">
           <span className="text-[10px] sm:text-[11px] font-semibold text-[#64748B] uppercase tracking-wider block truncate">
-            Nepal IRD VAT Rate
+            {isIrdMode ? 'Nepal IRD VAT Rate' : 'Standard VAT Rate'}
           </span>
           <div className="text-base sm:text-xl font-bold text-[#0284C7] font-mono tabular-nums mt-0.5 truncate">
             13% Standard
           </div>
-          <span className="text-[11px] text-[#64748B] block truncate">Auto-applied on billing</span>
+          <span className="text-[11px] text-[#64748B] block truncate">
+            {isIrdMode ? 'Auto-applied on billing' : 'Included in estimates'}
+          </span>
         </div>
       </div>
 
@@ -356,7 +362,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
           { id: 'otc_sales', label: 'OTC Spares Sales', icon: ShoppingCart, badge: salesOrders.length },
           { id: 'quotations', label: 'Quotations', icon: FileText, badge: quotations.length },
           { id: 'substitutes', label: 'Cross-References & Substitutes', icon: Sparkles },
-          { id: 'returns', label: 'Sales Returns (Credit Notes)', icon: RotateCcw }
+          { id: 'returns', label: isIrdMode ? 'Sales Returns (Credit Notes)' : 'Sales Returns & Adjustments', icon: RotateCcw }
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeSubTab === tab.id;
@@ -727,7 +733,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 <div className="flex items-center space-x-2">
                   <h3 className="text-sm font-bold text-slate-900">Spares Purchase Orders </h3>
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
-                    Nepal IRD 13% VAT & Stock Accounting
+                    {isIrdMode ? 'Nepal IRD 13% VAT & Stock Accounting' : '13% VAT & Stock Procurement'}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -1149,11 +1155,13 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 <span className="text-[10px] text-slate-400 block font-semibold">Awaiting warehouse pickup</span>
               </div>
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                <span className="text-[11px] text-slate-500 block">Nepal VAT (13%)</span>
+                <span className="text-[11px] text-slate-500 block">VAT (13%)</span>
                 <span className="text-base font-extrabold text-[#0F3D5E] font-mono">
                   NPR {salesOrders.reduce((sum, o) => sum + o.vatAmount, 0).toLocaleString()}
                 </span>
-                <span className="text-[10px] text-slate-400 block font-semibold">IRD Tax Ledger Ready</span>
+                <span className="text-[10px] text-slate-400 block font-semibold">
+                  {isIrdMode ? 'IRD Tax Ledger Ready' : 'Included in Estimate Bill'}
+                </span>
               </div>
             </div>
 
@@ -1161,7 +1169,11 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
               <div className="flex items-center space-x-1.5 text-[11px] text-slate-500">
                 <span className="font-semibold text-[#0F3D5E]">OTC Billing:</span>
-                <span>Supports custom Percent (%) or Amount (NPR) discounts with automatic 13% IRD VAT calculation</span>
+                <span>
+                  {isIrdMode
+                    ? 'Supports custom Percent (%) or Amount (NPR) discounts with automatic 13% IRD VAT calculation'
+                    : 'Non-IRD Mode: Generates 13% VAT-included Estimate Bill & Gate Pass (log physical bills in Sales & Billing)'}
+                </span>
               </div>
               <span className="text-[11px] text-slate-400">Stock levels deduct automatically on dispatch</span>
             </div>
@@ -1237,7 +1249,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                           </span>
                         </td>
                         <td className="p-3 text-center">
-                          {linkedInvoice ? (
+                          {isIrdMode && linkedInvoice ? (
                             <button
                               type="button"
                               onClick={() => onViewInvoice && onViewInvoice(linkedInvoice)}
@@ -1255,6 +1267,17 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                                 {linkedInvoice.status}
                               </span>
                             </button>
+                          ) : !isIrdMode ? (
+                            <div className="inline-flex flex-col items-center">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                {order.estimateNumber || 'Estimate (VAT Incl.)'}
+                              </span>
+                              {order.gatePassNumber && (
+                                <span className="text-[9px] font-mono text-sky-700 mt-0.5">
+                                  GP: {order.gatePassNumber}
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
                               order.invoiceStatus === 'Invoiced'
@@ -1278,7 +1301,17 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                                 Dispatch
                               </button>
                             )}
-                            {(linkedInvoice && onViewInvoice) ? (
+                            {!isIrdMode && onOpenOtcEstimateBill ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenOtcEstimateBill(order)}
+                                className="px-2.5 py-1 bg-[#0F3D5E] hover:bg-[#0A2B43] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition-colors"
+                                title="View & Print VAT-Included Estimate Bill & Gate Pass"
+                              >
+                                <Printer className="w-3 h-3 text-[#0EA5E9]" />
+                                <span>Estimate &amp; Gate Pass</span>
+                              </button>
+                            ) : (isIrdMode && linkedInvoice && onViewInvoice) ? (
                               <button
                                 type="button"
                                 onClick={() => onViewInvoice(linkedInvoice)}
@@ -1288,7 +1321,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                                 <Printer className="w-3 h-3" />
                                 <span>Tax Invoice</span>
                               </button>
-                            ) : onGenerateOtcInvoice ? (
+                            ) : (isIrdMode && onGenerateOtcInvoice) ? (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1508,7 +1541,11 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Sales Return & Restocking Management</h3>
-                <p className="text-xs text-slate-500">Process returned parts, verify seal integrity, replenish inventory counts, and issue IRD-compliant Credit Notes.</p>
+                <p className="text-xs text-slate-500">
+                  {isIrdMode
+                    ? 'Process returned parts, verify seal integrity, replenish inventory counts, and issue IRD-compliant Credit Notes.'
+                    : 'Process returned parts, replenish inventory counts, and sync manual return / credit adjustment records to Sales & Billing.'}
+                </p>
               </div>
               <button
                 onClick={() => setIsNewReturnModal(true)}
@@ -1541,9 +1578,13 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 <span className="text-[10px] text-emerald-600 block font-semibold">Added to Shelves</span>
               </div>
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                <span className="text-[11px] text-slate-500 block">IRD Credit Notes</span>
+                <span className="text-[11px] text-slate-500 block">
+                  {isIrdMode ? 'IRD Credit Notes' : 'Manual Credit Notes'}
+                </span>
                 <span className="text-base font-extrabold text-slate-800 font-mono">{salesReturns.length}</span>
-                <span className="text-[10px] text-slate-400 block font-semibold">Synced with IRD VAT Portal</span>
+                <span className="text-[10px] text-slate-400 block font-semibold">
+                  {isIrdMode ? 'Synced with IRD VAT Portal' : 'Synced to Sales & Billing'}
+                </span>
               </div>
             </div>
           </div>
@@ -1938,6 +1979,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
         existingOrderNumbers={salesOrders.map((o) => o.orderNumber)}
         onCreateSalesOrder={onCreateSalesOrder}
         onNotify={notify}
+        isIrdMode={isIrdMode}
       />
 
       {/* MODAL: PROCESS SALES RETURN & CREDIT NOTE */}
@@ -1947,9 +1989,10 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
         parts={parts}
         customers={customers}
         salesOrders={salesOrders}
-        invoices={invoices}
+        invoices={isIrdMode ? invoices : []}
         onCreateSalesReturn={onCreateSalesReturn}
         onNotify={notify}
+        isIrdMode={isIrdMode}
       />
 
       {/* MODAL: PRINT / VIEW DOCUMENT SLIP */}
@@ -1964,6 +2007,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
         salesOrder={viewSalesOrder}
         salesReturn={viewSalesReturn}
         profile={profile}
+        isIrdMode={isIrdMode}
       />
 
       {/* MODAL: CREATE / EDIT / RECEIVE PURCHASE ORDER */}
@@ -1979,6 +2023,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
         onSavePO={handleSavePO}
         onReceivePO={handleReceivePO}
         onPrintPO={handlePrintPOModal}
+        isIrdMode={isIrdMode}
       />
 
       {/* MODAL: PRINT STANDARD A4 PURCHASE ORDER */}

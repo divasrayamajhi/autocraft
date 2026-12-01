@@ -35,6 +35,9 @@ import {
   WarrantyRecord,
   WorkshopBay,
   WorkshopProfile,
+  ManualInvoiceRecord,
+  SalesPaymentReceipt,
+  ManualSalesReturnRecord,
 } from '../types';
 
 export const COLLECTIONS = {
@@ -50,6 +53,7 @@ export const COLLECTIONS = {
   partsOperations: 'parts_operations',
   accountingRecords: 'accounting_records',
   warrantyAndNotifications: 'warranty_and_notifications',
+  salesBillingRecords: 'sales_billing_records',
 } as const;
 
 type CollectionName = (typeof COLLECTIONS)[keyof typeof COLLECTIONS];
@@ -543,6 +547,50 @@ const buildAllPreparedDocs = (
     });
   });
 
+  // 13. Sales & Billing Records (Non-IRD Manual Invoice Register, Payment Receipts, Manual Returns)
+  (state.manualInvoices || []).forEach((mi) => {
+    const safeId = resolveDocId(COLLECTIONS.salesBillingRecords, 'minv', mi.id || mi.erpSalesId);
+    pushDoc(COLLECTIONS.salesBillingRecords, safeId, {
+      id: safeId,
+      recordType: 'manual_invoice',
+      erpSalesId: clampString(mi.erpSalesId, 80, safeId),
+      docNumber: clampString(mi.physicalInvoiceNumber, 80, ''),
+      customerName: clampString(mi.customerName, 160, 'Customer'),
+      date: clampString(mi.invoiceDate, 40, new Date().toISOString().slice(0, 10)),
+      status: clampString(mi.paymentStatus, 60, 'Unpaid'),
+      totalAmount: toSafeNumber(mi.totalAmount, 0),
+      data: mi,
+    });
+  });
+  (state.manualSalesPayments || []).forEach((mp) => {
+    const safeId = resolveDocId(COLLECTIONS.salesBillingRecords, 'mpay', mp.id || mp.receiptNumber);
+    pushDoc(COLLECTIONS.salesBillingRecords, safeId, {
+      id: safeId,
+      recordType: 'sales_payment',
+      erpSalesId: clampString(mp.erpSalesId, 80, safeId),
+      docNumber: clampString(mp.receiptNumber, 80, ''),
+      customerName: clampString(mp.customerName, 160, 'Customer'),
+      date: clampString(mp.date, 40, new Date().toISOString().slice(0, 10)),
+      status: clampString(mp.method, 60, 'Cash'),
+      totalAmount: toSafeNumber(mp.amount, 0),
+      data: mp,
+    });
+  });
+  (state.manualSalesReturns || []).forEach((mr) => {
+    const safeId = resolveDocId(COLLECTIONS.salesBillingRecords, 'mret', mr.id || mr.returnNumber);
+    pushDoc(COLLECTIONS.salesBillingRecords, safeId, {
+      id: safeId,
+      recordType: 'sales_return_note',
+      erpSalesId: clampString(mr.erpSalesId, 80, safeId),
+      docNumber: clampString(mr.creditNoteNumber || mr.returnNumber, 80, ''),
+      customerName: clampString(mr.customerName, 160, 'Customer'),
+      date: clampString(mr.date, 40, new Date().toISOString().slice(0, 10)),
+      status: clampString(mr.status, 60, 'Completed'),
+      totalAmount: toSafeNumber(mr.totalAdjustment, 0),
+      data: mr,
+    });
+  });
+
   return Array.from(docsByKey.values());
 };
 
@@ -559,6 +607,7 @@ interface RawCollectionBuckets {
   parts_operations: Record<string, Record<string, unknown>>;
   accounting_records: Record<string, Record<string, unknown>>;
   warranty_and_notifications: Record<string, Record<string, unknown>>;
+  sales_billing_records: Record<string, Record<string, unknown>>;
 }
 
 const createEmptyBuckets = (): RawCollectionBuckets => ({
@@ -574,6 +623,7 @@ const createEmptyBuckets = (): RawCollectionBuckets => ({
   parts_operations: {},
   accounting_records: {},
   warranty_and_notifications: {},
+  sales_billing_records: {},
 });
 
 const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial<AppDatabase> => {
@@ -672,6 +722,16 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
     else if (docData.itemType === 'ready_notification') readyNotifications.push(docData.data as ReadyNotificationLog);
   });
 
+  const manualInvoices: ManualInvoiceRecord[] = [];
+  const manualSalesPayments: SalesPaymentReceipt[] = [];
+  const manualSalesReturns: ManualSalesReturnRecord[] = [];
+  Object.values(buckets.sales_billing_records).forEach((docData) => {
+    if (!docData.data) return;
+    if (docData.recordType === 'manual_invoice') manualInvoices.push(docData.data as ManualInvoiceRecord);
+    else if (docData.recordType === 'sales_payment') manualSalesPayments.push(docData.data as SalesPaymentReceipt);
+    else if (docData.recordType === 'sales_return_note') manualSalesReturns.push(docData.data as ManualSalesReturnRecord);
+  });
+
   const result: Partial<AppDatabase> = {
     servicePriceBook,
     servicePriceList: servicePriceBook,
@@ -695,6 +755,9 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
     warrantyClaims,
     insuranceClaims,
     readyNotifications,
+    manualInvoices,
+    manualSalesPayments,
+    manualSalesReturns,
     lastCloudSync: new Date().toISOString(),
     isCloudSynced: true,
   };

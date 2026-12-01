@@ -8,15 +8,19 @@ interface PrintGatePassModalProps {
   profile: WorkshopProfile;
   onClose: () => void;
   onMarkExited?: (gatePassId: string) => void;
+  isIrdMode?: boolean;
 }
 
 export const PrintGatePassModal: React.FC<PrintGatePassModalProps> = ({
   gatePass,
   profile,
   onClose,
-  onMarkExited
+  onMarkExited,
+  isIrdMode = true
 }) => {
   const printAreaRef = useRef<HTMLDivElement>(null);
+  const nonIrdPass =
+    isIrdMode === false || /^(EST|SALE|PSO|QUO)-/i.test(gatePass.invoiceNumber || '');
 
   const handlePrint = () => {
     printElement(printAreaRef.current, `Gate-Pass-${gatePass.passNumber}`);
@@ -102,7 +106,10 @@ export const PrintGatePassModal: React.FC<PrintGatePassModalProps> = ({
           <div className="grid grid-cols-2 gap-4 py-3 border-b border-slate-200 bg-slate-50/70 px-4 rounded-xl mt-3">
             <div>
               <p><strong className="text-slate-500">Gate Pass No:</strong> <span className="font-mono font-bold text-slate-900 text-sm">{gatePass.passNumber}</span></p>
-              <p><strong className="text-slate-500">Tax Invoice No:</strong> <span className="font-mono font-bold text-indigo-700">{gatePass.invoiceNumber}</span></p>
+              <p>
+                <strong className="text-slate-500">{nonIrdPass ? 'Estimate / Bill Ref:' : 'Tax Invoice No:'}</strong>{' '}
+                <span className="font-mono font-bold text-indigo-700">{gatePass.invoiceNumber}</span>
+              </p>
               {gatePass.jobCardNumber && (
                 <p><strong className="text-slate-500">Job Card No:</strong> <span className="font-mono">{gatePass.jobCardNumber}</span></p>
               )}
@@ -175,7 +182,7 @@ export const PrintGatePassModal: React.FC<PrintGatePassModalProps> = ({
                   <span className="text-slate-700">{gatePass.arrivalDate || 'N/A'} at {gatePass.entryTime || 'N/A'}</span>
                 </p>
                 <p className="flex justify-between">
-                  <span className="text-slate-500">Total Invoice (NPR):</span>
+                  <span className="text-slate-500">{nonIrdPass ? 'Estimate / Bill Total (NPR):' : 'Total Invoice (NPR):'}</span>
                   <span className="font-mono font-bold text-slate-900">Rs. {gatePass.totalInvoiceAmount?.toLocaleString() || 'Cleared'}</span>
                 </p>
                 <p className="flex justify-between">
@@ -208,7 +215,7 @@ export const PrintGatePassModal: React.FC<PrintGatePassModalProps> = ({
               </div>
               <div className="flex items-center space-x-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
-                <span>IRD Tax Invoice generated</span>
+                <span>{nonIrdPass ? 'Estimate Bill (VAT Incl.) issued' : 'IRD Tax Invoice generated'}</span>
               </div>
               <div className="flex items-center space-x-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-600"></span>

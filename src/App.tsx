@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   onAuthStateChanged,
   sendEmailVerification,
@@ -18,6 +18,7 @@ import {
   getUrlSubdomainIfPresent,
   isDemoSessionActive,
   isDeveloperSubdomainHost,
+  isIrdBillingMode,
   loadDemoTenantWorkspaceSnapshot,
   normalizeCompanySlug,
   readDemoDevelopers,
@@ -44,6 +45,8 @@ import { InventoryManagement } from './components/inventory/InventoryManagement'
 import { JobCardManagement } from './components/jobcards/JobCardManagement';
 import { CustomerManagement } from './components/customers/CustomerManagement';
 import { BillingManagement } from './components/billing/BillingManagement';
+import { SalesBillingModule } from './components/billing/SalesBillingModule';
+import { PrintEstimateBillModal, EstimateBillData } from './components/billing/PrintEstimateBillModal';
 import { AccountingReports } from './components/accounting/AccountingReports';
 import { WarrantyManagement } from './components/warranty/WarrantyManagement';
 import { AdminMasterSettings } from './components/admin/AdminMasterSettings';
@@ -89,7 +92,10 @@ import {
   GLAccount,
   GLJournalEntry,
   CashierVoucher,
-  ReadyNotificationLog
+  ReadyNotificationLog,
+  ManualInvoiceRecord,
+  SalesPaymentReceipt,
+  ManualSalesReturnRecord
 } from './types';
 import { TaxInvoiceGenerationOptions } from './components/billing/GenerateTaxInvoiceModal';
 import {
@@ -244,6 +250,7 @@ export default function App() {
   const [isCloudModalOpen, setIsCloudModalOpen] = useState(false);
   const [printInvoice, setPrintInvoice] = useState<Invoice | null>(null);
   const [printGatePass, setPrintGatePass] = useState<GatePass | null>(null);
+  const [printEstimateBill, setPrintEstimateBill] = useState<EstimateBillData | null>(null);
   const [activeReadyToast, setActiveReadyToast] = useState<ReadyNotificationLog | null>(null);
   const [lifecycleToast, setLifecycleToast] = useState<{
     title: string;
@@ -257,6 +264,15 @@ export default function App() {
     jobCardNumber?: string;
     nonce: number;
   } | null>(null);
+
+  const isIrdMode = isIrdBillingMode(activeTenant);
+  const effectiveProfile = useMemo<WorkshopProfile>(
+    () => ({
+      ...db.profile,
+      irdCbmsEnabled: isIrdMode ? db.profile.irdCbmsEnabled : false
+    }),
+    [db.profile, isIrdMode]
+  );
 
   if (fatalSyncError) {
     throw fatalSyncError;
@@ -275,6 +291,7 @@ export default function App() {
   // Register global ESC listener & close top-level overlays via LIFO stack
   useEscapeKey(isMobileNavOpen, () => setIsMobileNavOpen(false));
   useEscapeKey(Boolean(printGatePass), () => setPrintGatePass(null));
+  useEscapeKey(Boolean(printEstimateBill), () => setPrintEstimateBill(null));
 
   // Schedule debounced diff-sync to Firestore whenever workshop state changes
   const scheduleCloudSync = useCallback((ownerUid: string, allowDeletes = true) => {
@@ -723,7 +740,9 @@ export default function App() {
     };
 
     const isModuleEnabled = (tab: TabType): boolean => {
-      if (tab === 'dashboard' || tab === 'admin_settings' || tab === 'admin') return true;
+      if (tab === 'dashboard' || tab === 'jobcards' || tab === 'admin_settings' || tab === 'admin') return true;
+      if (tab === 'sales_billing') return !isIrdMode;
+      if (!isIrdMode && (tab === 'billing' || tab === 'accounting')) return false;
       const mods = activeTenant?.enabledModules;
       if (!mods || mods.length === 0) return true;
       return (mods as string[]).includes(tab);
@@ -750,7 +769,8 @@ export default function App() {
 
       // Alt + 1..9 / 0 -> Switch primary modules
       if (e.altKey && !e.ctrlKey && !e.metaKey && TAB_SHORTCUTS[e.key]) {
-        const nextTab = TAB_SHORTCUTS[e.key];
+        const rawTab = TAB_SHORTCUTS[e.key];
+        const nextTab = !isIrdMode && rawTab === 'billing' ? 'sales_billing' : rawTab;
         if (!isModuleEnabled(nextTab)) return;
         e.preventDefault();
         setActiveTab(nextTab);
@@ -773,23 +793,34 @@ export default function App() {
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [surfaceMode, activeTenant]);
+  }, [surfaceMode, activeTenant, isIrdMode]);
 
-  // Guard activeTab if a developer disables a module on the active tenant
+  // Guard activeTab if a developer disables a module or switches IRD vs Non-IRD billing mode
   useEffect(() => {
     if (
       activeTab === 'dashboard' ||
+      activeTab === 'jobcards' ||
       activeTab === 'support' ||
       activeTab === 'admin_settings' ||
       activeTab === 'admin'
     ) {
       return;
     }
+    if (!isIrdMode && (activeTab === 'billing' || activeTab === 'accounting')) {
+      setActiveTab('sales_billing');
+      return;
+    }
+    if (isIrdMode && activeTab === 'sales_billing') {
+      setActiveTab('billing');
+      return;
+    }
+    if (activeTab === 'sales_billing') return;
+
     const mods = activeTenant?.enabledModules;
     if (mods && mods.length > 0 && !(mods as string[]).includes(activeTab)) {
       setActiveTab('dashboard');
     }
-  }, [activeTab, activeTenant]);
+  }, [activeTab, activeTenant, isIrdMode]);
 
   // Real-time badge counter for Support & Help Desk (waiting for workshop, unread escalations, pending admin consent)
   const [supportOpsTick, setSupportOpsTick] = useState(0);
@@ -1273,7 +1304,9 @@ export default function App() {
 
   const lowStockCount = partsList.filter(p => p && p.currentStock <= p.minReorderLevel).length;
   const activeJobCardsCount = jobCardsList.filter(jc => jc && jc.status !== 'Delivered').length;
-  const unpaidInvoicesCount = invoicesList.filter(i => i && i.status !== 'Paid').length;
+  const unpaidInvoicesCount = isIrdMode
+    ? invoicesList.filter(i => i && i.status !== 'Paid').length
+    : (db.manualInvoices || []).filter(m => m && m.paymentStatus !== 'Paid').length;
   const pendingWarrantyCount = warrantyClaimsList.filter(w => w && (w.status === 'Submitted to OEM' || w.status === 'OEM Inspection / Under Review')).length;
   const supportAlertsCount = (() => {
     void supportOpsTick;
@@ -2613,6 +2646,89 @@ export default function App() {
       );
     }
 
+    // NON-IRD MODE: Prepare VAT-Included Estimate Bill & Gate Pass (no electronic IRD Tax Invoice, no GL posting)
+    if (!isIrdMode) {
+      const fy = db.profile.fiscalYear || getNepalFiscalYear(otcDate);
+      const estNum = getNextSequentialDocNumber(
+        (db.partsSalesOrders || []).map((o) => o.estimateNumber),
+        'EST-OTC',
+        fy
+      );
+      const gpNum = getNextSequentialDocNumber(
+        (db.gatePasses || []).map((gp) => gp.passNumber),
+        'GP',
+        fy
+      );
+      const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' });
+      const otcGatePass: GatePass = {
+        id: generateUniqueId('GP'),
+        passNumber: gpNum,
+        invoiceId: order.id,
+        invoiceNumber: estNum,
+        jobCardNumber: order.orderNumber,
+        vehicleReg: 'OTC COUNTER',
+        vehicleMake: 'Spare Parts',
+        vehicleModel: 'Counter Dispatch',
+        customerName: order.customerName,
+        customerPhone: order.customerPhone || '',
+        odometerReading: 0,
+        issueDate: otcDate,
+        issueTime: nowTime,
+        status: 'Cleared for Exit',
+        authorizedBy: currentUser.name,
+        remarks: `Non-IRD OTC Estimate ${estNum} (${order.items.length} line items)`,
+        itemsDeliveredCount: order.items.reduce((s, it) => s + it.quantity, 0),
+        totalInvoiceAmount: order.grandTotal,
+        paymentStatus: order.paymentStatus || 'Estimate Issued'
+      };
+
+      const linkedOrder: PartsSalesOrder = {
+        ...order,
+        invoiceStatus: 'Estimate Issued',
+        estimateNumber: estNum,
+        gatePassId: otcGatePass.id,
+        gatePassNumber: otcGatePass.passNumber
+      };
+
+      updateDb({
+        partsSalesOrders: [linkedOrder, ...(db.partsSalesOrders || [])],
+        parts: updatedParts,
+        partsQuotations: updatedQuotations,
+        gatePasses: [otcGatePass, ...(db.gatePasses || [])]
+      });
+
+      setPrintEstimateBill({
+        estimateNumber: estNum,
+        date: otcDate,
+        sourceType: 'OTC Parts Sale',
+        sourceRefId: linkedOrder.id,
+        sourceRefNumber: linkedOrder.orderNumber,
+        customerId: linkedOrder.customerId,
+        customerName: linkedOrder.companyBilling?.isCompanyBill
+          ? linkedOrder.companyBilling.companyName
+          : linkedOrder.customerName,
+        customerPhone: linkedOrder.customerPhone,
+        items: linkedOrder.items.map((it) => ({
+          description: it.partName,
+          code: it.sku,
+          type: 'Part',
+          quantity: it.quantity,
+          unitPrice: it.unitPrice,
+          total: round2(it.quantity * it.unitPrice)
+        })),
+        grossSubtotal: linkedOrder.grossSubtotal ?? linkedOrder.subtotal,
+        discountAmount: linkedOrder.discountAmount ?? 0,
+        subtotal: linkedOrder.subtotal,
+        vatAmount: linkedOrder.vatAmount,
+        grandTotal: linkedOrder.grandTotal,
+        paymentStatus: linkedOrder.paymentStatus || 'Estimate Issued',
+        notes: `OTC Order ${linkedOrder.orderNumber} — Counter Dispatch`,
+        preparedBy: currentUser.name,
+        gatePass: otcGatePass
+      });
+      return;
+    }
+
     const { linkedOrder, otcInvoice, otcGatePass, nextEntries, nextAccounts } =
       buildOtcTaxInvoiceAndRecords(order, db.invoices || [], db.gatePasses || []);
 
@@ -2632,7 +2748,101 @@ export default function App() {
     setPrintInvoice(otcInvoice);
   };
 
+  const handleOpenOtcEstimateBill = (order: PartsSalesOrder) => {
+    const otcDate = order.date || new Date().toISOString().slice(0, 10);
+    const fy = db.profile.fiscalYear || getNepalFiscalYear(otcDate);
+    const estNum =
+      order.estimateNumber ||
+      getNextSequentialDocNumber(
+        (db.partsSalesOrders || []).map((o) => o.estimateNumber),
+        'EST-OTC',
+        fy
+      );
+
+    let gp =
+      (db.gatePasses || []).find(
+        (g) => g.id === order.gatePassId || g.invoiceNumber === estNum || g.jobCardNumber === order.orderNumber
+      ) || null;
+
+    if (!gp) {
+      const gpNum = getNextSequentialDocNumber(
+        (db.gatePasses || []).map((g) => g.passNumber),
+        'GP',
+        fy
+      );
+      gp = {
+        id: generateUniqueId('GP'),
+        passNumber: gpNum,
+        invoiceId: order.id,
+        invoiceNumber: estNum,
+        jobCardNumber: order.orderNumber,
+        vehicleReg: 'OTC COUNTER',
+        vehicleMake: 'Spare Parts',
+        vehicleModel: 'Counter Dispatch',
+        customerName: order.customerName,
+        customerPhone: order.customerPhone || '',
+        odometerReading: 0,
+        issueDate: otcDate,
+        issueTime: new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }),
+        status: 'Cleared for Exit',
+        authorizedBy: currentUser.name,
+        totalInvoiceAmount: order.grandTotal,
+        paymentStatus: order.paymentStatus || 'Estimate Issued'
+      };
+
+      const updatedOrders = (db.partsSalesOrders || []).map((o) =>
+        o.id === order.id
+          ? {
+              ...o,
+              invoiceStatus: 'Estimate Issued' as const,
+              estimateNumber: estNum,
+              gatePassId: gp!.id,
+              gatePassNumber: gp!.passNumber
+            }
+          : o
+      );
+
+      updateDb({
+        partsSalesOrders: updatedOrders,
+        gatePasses: [gp, ...(db.gatePasses || [])]
+      });
+    }
+
+    setPrintEstimateBill({
+      estimateNumber: estNum,
+      date: otcDate,
+      sourceType: 'OTC Parts Sale',
+      sourceRefId: order.id,
+      sourceRefNumber: order.orderNumber,
+      customerId: order.customerId,
+      customerName: order.companyBilling?.isCompanyBill ? order.companyBilling.companyName : order.customerName,
+      customerPhone: order.customerPhone,
+      items: order.items.map((it) => ({
+        description: it.partName,
+        code: it.sku,
+        type: 'Part',
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        total: round2(it.quantity * it.unitPrice)
+      })),
+      grossSubtotal: order.grossSubtotal ?? order.subtotal,
+      discountAmount: order.discountAmount ?? 0,
+      subtotal: order.subtotal,
+      vatAmount: order.vatAmount,
+      grandTotal: order.grandTotal,
+      paymentStatus: order.paymentStatus || 'Estimate Issued',
+      notes: `OTC Order ${order.orderNumber} — Counter Dispatch`,
+      preparedBy: currentUser.name,
+      gatePass: gp
+    });
+  };
+
   const handleGenerateOtcInvoice = (order: PartsSalesOrder) => {
+    if (!isIrdMode) {
+      handleOpenOtcEstimateBill(order);
+      return;
+    }
+
     // Check if an IRD Tax Invoice is already linked to this OTC sales order
     const existing = (db.invoices || []).find(
       (inv) =>
@@ -2769,6 +2979,51 @@ export default function App() {
       return o;
     });
 
+    // NON-IRD MODE: Sync return directly to Sales & Billing (ManualSalesReturnRecord) — NO IRD Credit Note / GL entry
+    if (!isIrdMode) {
+      const subAdj = round2(returnData.totalRefundAmount / 1.13);
+      const vatAdj = round2(returnData.totalRefundAmount - subAdj);
+      const manualReturn: ManualSalesReturnRecord = {
+        id: `msret-${Date.now()}`,
+        returnNumber: returnData.returnNumber,
+        creditNoteNumber: returnData.creditNoteNumber,
+        erpSalesId: returnData.originalInvoiceNumber || 'OTC-RETURN',
+        customerName: returnData.customerName,
+        date: returnData.date || new Date().toISOString().slice(0, 10),
+        returnType: 'Sales Return',
+        sourceType: 'Spare Parts',
+        reason: returnData.reason,
+        subtotalAdjustment: subAdj,
+        vatAdjustment: vatAdj,
+        totalAdjustment: returnData.totalRefundAmount,
+        refundMethod: returnData.reason.includes('Bank')
+          ? 'Bank'
+          : returnData.reason.includes('Credit')
+            ? 'Credit'
+            : 'Cash',
+        restockParts: returnData.status === 'Restocked',
+        items: returnData.items.map((it) => ({
+          partId: it.partId,
+          description: it.partName,
+          quantity: it.quantity,
+          unitPrice: it.unitPrice,
+          total: it.refundAmount
+        })),
+        status: 'Completed',
+        recordedBy: currentUser.name,
+        createdAt: new Date().toISOString()
+      };
+
+      updateDb({
+        partsSalesReturns: updatedReturns,
+        manualSalesReturns: [manualReturn, ...(db.manualSalesReturns || [])],
+        parts: updatedParts,
+        customers: updatedCustomers,
+        partsSalesOrders: updatedSalesOrders
+      });
+      return;
+    }
+
     // Create Credit Note Invoice entry in invoices
     const creditNoteInvoice: Invoice = {
       id: `CN-${returnData.id}`,
@@ -2825,6 +3080,292 @@ export default function App() {
       journalEntries: updatedJournalEntries,
       glAccounts: updatedGlAccounts
     });
+  };
+
+  // --- NON-IRD SALES & BILLING + ESTIMATE BILL & GATE PASS HANDLERS ---
+  const handlePrepareJobCardEstimateAndGatePass = (jc: JobCard) => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const fy = db.profile.fiscalYear || getNepalFiscalYear(todayStr);
+
+    const existingQuo = (db.partsQuotations || []).find(
+      (q) => q.jobCardId === jc.id || q.jobCardNumber === jc.jobCardNumber
+    );
+    const estNumber =
+      existingQuo?.quotationNumber ||
+      getNextSequentialDocNumber(
+        (db.partsQuotations || []).map((q) => q.quotationNumber),
+        'EST',
+        fy
+      );
+
+    const partLines = (jc.partsRequested || jc.partsItems || []).map((p) => {
+      const qty = Math.max(1, Number(p.quantity) || 1);
+      const unitPrice = Number(p.unitPrice) || 0;
+      const lineTotal = typeof p.totalAmount === 'number' ? p.totalAmount : round2(qty * unitPrice);
+      return {
+        description: p.partName || p.name || p.partNumber,
+        code: p.partNumber,
+        type: 'Part' as const,
+        quantity: qty,
+        unitPrice,
+        total: lineTotal
+      };
+    });
+
+    const laborLines = (jc.laborItems || []).map((l) => {
+      const qty = Number(l.hours ?? l.hoursEstimated ?? 1) || 1;
+      const rate = Number(l.ratePerHour) || 0;
+      const lineTotal = typeof l.totalAmount === 'number' ? l.totalAmount : round2(qty * rate);
+      return {
+        description: l.description,
+        code: l.code || 'LABOR',
+        type: 'Labor' as const,
+        quantity: qty,
+        unitPrice: rate,
+        total: lineTotal
+      };
+    });
+
+    const allItems = [...partLines, ...laborLines];
+    const subtotal = round2(allItems.reduce((sum, it) => sum + it.total, 0));
+    const vatAmount = round2(subtotal * 0.13);
+    const grandTotal = round2(subtotal + vatAmount);
+
+    let gp =
+      (db.gatePasses || []).find(
+        (g) => g.jobCardId === jc.id || g.jobCardNumber === jc.jobCardNumber || g.invoiceNumber === estNumber
+      ) || null;
+
+    const nowTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' });
+    if (!gp) {
+      const gpNum = getNextSequentialDocNumber(
+        (db.gatePasses || []).map((g) => g.passNumber),
+        'GP',
+        fy
+      );
+      gp = {
+        id: generateUniqueId('GP'),
+        passNumber: gpNum,
+        invoiceId: existingQuo?.id || jc.id,
+        invoiceNumber: estNumber,
+        jobCardId: jc.id,
+        jobCardNumber: jc.jobCardNumber,
+        vehicleReg: jc.vehicle.registrationNumber,
+        vehicleMake: jc.vehicle.make,
+        vehicleModel: jc.vehicle.model,
+        vinNumber: jc.vehicle.vinNumber,
+        engineNumber: jc.vehicle.engineNumber,
+        customerName: jc.customerName,
+        customerPhone: jc.customerPhone,
+        odometerReading: jc.vehicle.odometerReading || 0,
+        arrivalDate: jc.arrivalDate,
+        entryTime: jc.entryTime,
+        issueDate: todayStr,
+        issueTime: nowTime,
+        status: 'Cleared for Exit',
+        authorizedBy: currentUser.name,
+        remarks: `Non-IRD Estimate Bill (${estNumber}) prepared from Job Card ${jc.jobCardNumber}`,
+        itemsDeliveredCount: allItems.length,
+        totalInvoiceAmount: grandTotal,
+        paymentStatus: 'Estimate Issued'
+      };
+    }
+
+    const expiryDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const estimateQuotation: PartsQuotation = {
+      id: existingQuo?.id || generateUniqueId('QUO'),
+      quotationNumber: estNumber,
+      customerId: jc.customerId,
+      customerName: jc.customerName,
+      customerPhone: jc.customerPhone,
+      date: todayStr,
+      expiryDate,
+      items: allItems.map((it, idx) => ({
+        partId: `${it.type.toLowerCase()}-${idx}`,
+        partName: it.type === 'Labor' ? `[Labor] ${it.description}` : it.description,
+        sku: it.code || (it.type === 'Labor' ? 'LABOR' : 'PART'),
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        discount: 0,
+        vatRate: 13,
+        total: it.total
+      })),
+      subtotal,
+      vatAmount,
+      grandTotal,
+      status: 'Approved',
+      gatePassId: gp.id,
+      gatePassNumber: gp.passNumber,
+      isEstimateBill: true,
+      jobCardId: jc.id,
+      jobCardNumber: jc.jobCardNumber,
+      vehicleReg: jc.vehicle.registrationNumber,
+      vehicleMake: jc.vehicle.make,
+      vehicleModel: jc.vehicle.model,
+      notes: `Job Card ${jc.jobCardNumber} — VAT-Included Estimate Bill & Vehicle Gate Pass`
+    };
+
+    const nextQuotations = existingQuo
+      ? (db.partsQuotations || []).map((q) => (q.id === existingQuo.id ? estimateQuotation : q))
+      : [estimateQuotation, ...(db.partsQuotations || [])];
+
+    const nextGatePasses = (db.gatePasses || []).some((g) => g.id === gp!.id)
+      ? (db.gatePasses || []).map((g) =>
+          g.id === gp!.id ? { ...g, totalInvoiceAmount: grandTotal, invoiceNumber: estNumber } : g
+        )
+      : [gp, ...(db.gatePasses || [])];
+
+    const nextJobCards = (db.jobCards || []).map((card) =>
+      card.id === jc.id && card.status !== 'Delivered'
+        ? { ...card, status: 'Ready for Billing' as const }
+        : card
+    );
+
+    updateDb({
+      partsQuotations: nextQuotations,
+      gatePasses: nextGatePasses,
+      jobCards: nextJobCards
+    });
+
+    setPrintEstimateBill({
+      estimateNumber: estNumber,
+      date: todayStr,
+      sourceType: 'Job Card',
+      sourceRefId: jc.id,
+      sourceRefNumber: jc.jobCardNumber,
+      customerId: jc.customerId,
+      customerName: jc.customerName,
+      customerPhone: jc.customerPhone,
+      vehicleReg: jc.vehicle.registrationNumber,
+      vehicleLabel: `${jc.vehicle.make} ${jc.vehicle.model}`,
+      odometerReading: jc.vehicle.odometerReading,
+      items: allItems,
+      grossSubtotal: subtotal,
+      discountAmount: 0,
+      subtotal,
+      vatAmount,
+      grandTotal,
+      paymentStatus: 'Estimate Issued (VAT Included)',
+      notes: `Prepared from Job Card ${jc.jobCardNumber}. Log physical invoice in Sales & Billing -> Manual Invoice Register.`,
+      preparedBy: currentUser.name,
+      gatePass: gp
+    });
+  };
+
+  const handleUpdateQuotation = (updated: PartsQuotation) => {
+    updateDb({
+      partsQuotations: (db.partsQuotations || []).map((q) => (q.id === updated.id ? updated : q))
+    });
+  };
+
+  const handleAddManualInvoice = (inv: ManualInvoiceRecord, initialReceipt?: SalesPaymentReceipt) => {
+    updateDb({
+      manualInvoices: [inv, ...(db.manualInvoices || [])],
+      manualSalesPayments: initialReceipt
+        ? [initialReceipt, ...(db.manualSalesPayments || [])]
+        : db.manualSalesPayments || []
+    });
+  };
+
+  const handleUpdateManualInvoice = (inv: ManualInvoiceRecord) => {
+    updateDb({
+      manualInvoices: (db.manualInvoices || []).map((m) => (m.id === inv.id ? inv : m))
+    });
+  };
+
+  const handleDeleteManualInvoice = (id: string) => {
+    updateDb({
+      manualInvoices: (db.manualInvoices || []).filter((m) => m.id !== id)
+    });
+  };
+
+  const handleRecordManualPayment = (receipt: SalesPaymentReceipt) => {
+    const nextReceipts = [receipt, ...(db.manualSalesPayments || [])];
+    const nextInvoices = (db.manualInvoices || []).map((inv) => {
+      if (inv.id !== receipt.manualInvoiceId) return inv;
+      const newPaid = round2((inv.paidAmount || 0) + receipt.amount);
+      const newBalance = round2(Math.max(0, inv.totalAmount - newPaid));
+      const nextStatus =
+        newBalance <= 0.01 ? ('Paid' as const) : newPaid > 0 ? ('Partially Paid' as const) : ('Unpaid' as const);
+      return {
+        ...inv,
+        paidAmount: Math.min(inv.totalAmount, newPaid),
+        balanceDue: newBalance,
+        paymentStatus: nextStatus,
+        paymentMethod: receipt.method,
+        updatedAt: new Date().toISOString()
+      };
+    });
+    updateDb({
+      manualSalesPayments: nextReceipts,
+      manualInvoices: nextInvoices
+    });
+  };
+
+  const handleAddManualSalesReturn = (ret: ManualSalesReturnRecord) => {
+    let nextParts = db.parts || [];
+    if (ret.restockParts && ret.items && ret.items.length > 0) {
+      nextParts = nextParts.map((p) => {
+        const hit = ret.items?.find((it) => it.partId === p.id);
+        if (!hit) return p;
+        return { ...p, currentStock: p.currentStock + hit.quantity };
+      });
+    }
+    updateDb({
+      manualSalesReturns: [ret, ...(db.manualSalesReturns || [])],
+      parts: nextParts
+    });
+  };
+
+  const handleIssueGatePassForManualSale = (inv: ManualInvoiceRecord) => {
+    const existing = (db.gatePasses || []).find(
+      (gp) =>
+        gp.id === inv.gatePassId ||
+        gp.invoiceNumber === inv.erpSalesId ||
+        gp.invoiceNumber === inv.physicalInvoiceNumber
+    );
+    if (existing) {
+      setPrintGatePass(existing);
+      return;
+    }
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const fy = db.profile.fiscalYear || getNepalFiscalYear(todayStr);
+    const gpNum = getNextSequentialDocNumber(
+      (db.gatePasses || []).map((g) => g.passNumber),
+      'GP',
+      fy
+    );
+    const newGp: GatePass = {
+      id: generateUniqueId('GP'),
+      passNumber: gpNum,
+      invoiceId: inv.id,
+      invoiceNumber: `${inv.erpSalesId} / #${inv.physicalInvoiceNumber}`,
+      jobCardNumber: inv.sourceRefNumber,
+      vehicleReg: inv.vehicleReg || 'COUNTER DISPATCH',
+      vehicleMake: inv.sourceType,
+      vehicleModel: 'Manual Billing',
+      customerName: inv.customerName,
+      customerPhone: inv.customerPhone || '',
+      odometerReading: 0,
+      issueDate: todayStr,
+      issueTime: new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }),
+      status: 'Cleared for Exit',
+      authorizedBy: currentUser.name,
+      remarks: `Manual Invoice #${inv.physicalInvoiceNumber} (${inv.erpSalesId})`,
+      totalInvoiceAmount: inv.totalAmount,
+      paymentStatus: inv.paymentStatus
+    };
+
+    const nextManualInvoices = (db.manualInvoices || []).map((m) =>
+      m.id === inv.id ? { ...m, gatePassId: newGp.id, gatePassNumber: newGp.passNumber } : m
+    );
+
+    updateDb({
+      gatePasses: [newGp, ...(db.gatePasses || [])],
+      manualInvoices: nextManualInvoices
+    });
+    setPrintGatePass(newGp);
   };
 
   // --- CASHIER DAYBOOK VOUCHER HANDLER (CASH IN / CASH OUT + AUTO DOUBLE-ENTRY GL) ---
@@ -3156,7 +3697,7 @@ export default function App() {
               salesReturns={db.partsSalesReturns || []}
               purchaseOrders={db.purchaseOrders || []}
               invoices={db.invoices || []}
-              profile={db.profile}
+              profile={effectiveProfile}
               userRole={currentUser.role}
               onAddPart={handleAddPart}
               onUpdatePart={handleUpdatePart}
@@ -3177,6 +3718,8 @@ export default function App() {
               }}
               onViewInvoice={(inv) => setPrintInvoice(inv)}
               onGenerateOtcInvoice={handleGenerateOtcInvoice}
+              isIrdMode={isIrdMode}
+              onOpenOtcEstimateBill={handleOpenOtcEstimateBill}
             />
           )}
 
@@ -3193,7 +3736,7 @@ export default function App() {
               invoices={db.invoices}
               gatePasses={db.gatePasses || []}
               currentUser={currentUser}
-              profile={db.profile}
+              profile={effectiveProfile}
               onCreateJobCard={handleCreateJobCard}
               onUpdateJobCard={handleUpdateJobCard}
               onUpdatePart={handleUpdatePart}
@@ -3203,20 +3746,22 @@ export default function App() {
               onAddCustomer={handleAddCustomer}
               onUpdateCustomer={handleUpdateCustomer}
               onViewInvoice={(invoice) => {
-                setActiveTab('billing');
+                setActiveTab(isIrdMode ? 'billing' : 'sales_billing');
                 setPrintInvoice(invoice);
               }}
               onCreateQuotation={handleCreateQuotation}
               onCreateCreditNote={handleCreateCreditNote}
               onTriggerReadyNotification={handleTriggerReadyNotification}
+              isIrdMode={isIrdMode}
+              onPrepareEstimateBillAndGatePass={handlePrepareJobCardEstimateAndGatePass}
               openIntakeTrigger={quickIntakeTrigger}
               initialOpenJobCardRef={pendingOpenJobCardRef}
               onConsumeInitialOpenJobCard={() => setPendingOpenJobCardRef(null)}
             />
           )}
 
-          {/* TAB 4: Billing & Invoicing (Fonepay, NepalPay, 13% VAT) */}
-          {activeTab === 'billing' && (
+          {/* TAB 4A: Billing & Invoicing (IRD / CBMS Mode) */}
+          {activeTab === 'billing' && isIrdMode && (
             <BillingManagement
               invoices={db.invoices}
               jobCards={db.jobCards}
@@ -3225,7 +3770,7 @@ export default function App() {
               cashierVouchers={db.cashierVouchers || []}
               userRole={currentUser.role}
               gatePasses={db.gatePasses || []}
-              profile={db.profile}
+              profile={effectiveProfile}
               currentUserName={currentUser.name}
               onCreateInvoice={handleCreateInvoice}
               onConvertJobCardToInvoice={handleConvertJobCardToInvoice}
@@ -3234,6 +3779,34 @@ export default function App() {
               onCreateCreditNote={handleCreateCreditNote}
               onAddCashierVoucher={handleAddCashierVoucher}
               onViewGatePass={(gp) => setPrintGatePass(gp)}
+            />
+          )}
+
+          {/* TAB 4B: Sales & Billing (Non-IRD / Non-CBMS Manual Register & Estimate Mode) */}
+          {activeTab === 'sales_billing' && !isIrdMode && (
+            <SalesBillingModule
+              profile={effectiveProfile}
+              currentUser={currentUser}
+              customers={db.customers || []}
+              vehicles={(db.customers || []).flatMap((c) => c.vehicles || [])}
+              jobCards={db.jobCards || []}
+              parts={db.parts || []}
+              quotations={db.partsQuotations || []}
+              salesOrders={db.partsSalesOrders || []}
+              manualInvoices={db.manualInvoices || []}
+              paymentReceipts={db.manualSalesPayments || []}
+              salesReturns={db.manualSalesReturns || []}
+              gatePasses={db.gatePasses || []}
+              onCreateQuotation={handleCreateQuotation}
+              onUpdateQuotation={handleUpdateQuotation}
+              onAddManualInvoice={handleAddManualInvoice}
+              onUpdateManualInvoice={handleUpdateManualInvoice}
+              onDeleteManualInvoice={handleDeleteManualInvoice}
+              onRecordPayment={handleRecordManualPayment}
+              onAddSalesReturn={handleAddManualSalesReturn}
+              onPrintEstimateBill={(data) => setPrintEstimateBill(data)}
+              onIssueGatePassForManualSale={handleIssueGatePassForManualSale}
+              onOpenGatePass={(gp) => setPrintGatePass(gp)}
             />
           )}
 
@@ -3375,11 +3948,36 @@ export default function App() {
         onClose={() => setIsShortcutsModalOpen(false)}
       />
 
+      {/* Global Printable VAT-Included Estimate Bill & Gate Pass Modal (Non-IRD Mode) */}
+      {printEstimateBill && (
+        <PrintEstimateBillModal
+          estimate={printEstimateBill}
+          profile={effectiveProfile}
+          onClose={() => setPrintEstimateBill(null)}
+          onLogManualInvoice={() => {
+            setPrintEstimateBill(null);
+            setActiveTab('sales_billing');
+          }}
+          onMarkGatePassExited={(gatePassId) => {
+            const updated = (db.gatePasses || []).map((gp) =>
+              gp.id === gatePassId ? { ...gp, status: 'Exited' as const } : gp
+            );
+            updateDb({ gatePasses: updated });
+            setPrintEstimateBill((prev) =>
+              prev && prev.gatePass && prev.gatePass.id === gatePassId
+                ? { ...prev, gatePass: { ...prev.gatePass, status: 'Exited' } }
+                : prev
+            );
+          }}
+        />
+      )}
+
       {/* Global Printable Nepal Vehicle Gate Pass Modal */}
       {printGatePass && (
         <PrintGatePassModal
           gatePass={printGatePass}
-          profile={db.profile}
+          profile={effectiveProfile}
+          isIrdMode={isIrdMode}
           onClose={() => setPrintGatePass(null)}
           onMarkExited={(gatePassId) => {
             const updated = (db.gatePasses || []).map(gp => gp.id === gatePassId ? { ...gp, status: 'Exited' as const, exitTimestamp: new Date().toISOString() } : gp);

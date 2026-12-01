@@ -69,8 +69,11 @@ import {
   DeveloperAccount,
   DeveloperAuditLogRecord,
   DeveloperRole,
+  enforceModuleDependencies,
+  ONBOARDING_DEFAULT_MODULES,
   TenantModuleKey,
   TenantRecord,
+  toggleTenantModuleWithDependencies,
   UpdateTenantPayload,
 } from '../../services/apiClient';
 import {
@@ -942,9 +945,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
   const toggleEditModule = (moduleKey: TenantModuleKey) => {
     setEditForm((prev) => {
       const current = prev.enabledModules || [...DEFAULT_ENABLED_MODULES];
-      const next = current.includes(moduleKey)
-        ? current.filter((m) => m !== moduleKey)
-        : [...current, moduleKey];
+      const next = toggleTenantModuleWithDependencies(current, moduleKey);
       return { ...prev, enabledModules: next };
     });
   };
@@ -2891,58 +2892,111 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     </div>
                   </div>
 
-                  <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
-                    <div className="flex items-center justify-between">
+                  <div className="space-y-2.5 pt-2 border-t border-[#E2E8F0]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="font-bold text-[#0F172A]">Per-Tenant ERP Feature Flags</p>
                         <p className="text-[11px] text-[#64748B]">
-                          Disabled modules are hidden immediately from this tenant&rsquo;s navigation sidebar. Workshop Pulse &amp; Master Settings always remain accessible.
+                          Job Cards &amp; Bays is mandatory. Enabling Invoicing &amp; IRD Tax auto-enables GL &amp; VAT Ledger; disabling it switches the tenant to Non-IRD Sales &amp; Billing mode.
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditForm((prev) => ({
-                            ...prev,
-                            enabledModules: [...DEFAULT_ENABLED_MODULES],
-                          }))
-                        }
-                        className="text-[11px] font-semibold text-[#0284C7] hover:underline shrink-0 cursor-pointer"
-                      >
-                        Enable All
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditForm((prev) => ({
+                              ...prev,
+                              enabledModules: [...ONBOARDING_DEFAULT_MODULES],
+                            }))
+                          }
+                          className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] hover:underline shrink-0 cursor-pointer"
+                        >
+                          Default Only
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditForm((prev) => ({
+                              ...prev,
+                              enabledModules: [...DEFAULT_ENABLED_MODULES],
+                            }))
+                          }
+                          className="text-[11px] font-semibold text-[#0284C7] hover:underline shrink-0 cursor-pointer"
+                        >
+                          Enable All
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                      {ALL_TENANT_MODULES.map((mod) => {
-                        const checked = (editForm.enabledModules || DEFAULT_ENABLED_MODULES).includes(
-                          mod.key
-                        );
-                        return (
-                          <label
-                            key={mod.key}
-                            className={`flex items-start space-x-2.5 p-2.5 rounded-lg border cursor-pointer transition ${
-                              checked
-                                ? 'border-[#0EA5E9] bg-sky-50/50'
-                                : 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-white'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleEditModule(mod.key)}
-                              className="mt-0.5 rounded border-[#CBD5E1] text-[#0F3D5E] focus:ring-[#0EA5E9]"
-                            />
-                            <div className="min-w-0">
-                              <p className="font-semibold text-[#0F172A] leading-tight">
-                                {mod.label}
-                              </p>
-                              <p className="text-[10px] text-[#64748B] mt-0.5">{mod.description}</p>
+                    {(() => {
+                      const activeMods = enforceModuleDependencies(
+                        editForm.enabledModules || DEFAULT_ENABLED_MODULES
+                      );
+                      const hasIrd = activeMods.includes('billing');
+                      return (
+                        <>
+                          {hasIrd ? (
+                            <div className="p-2.5 rounded-lg border border-sky-200 bg-sky-50/70 text-[11px] text-[#0F3D5E]">
+                              <strong>CBMS / IRD Tax Mode:</strong> Electronic Nepal IRD Tax Invoices &amp; GL/VAT Ledger are enabled.
                             </div>
-                          </label>
-                        );
-                      })}
-                    </div>
+                          ) : (
+                            <div className="p-2.5 rounded-lg border border-amber-200 bg-amber-50/80 text-[11px] text-[#92400E]">
+                              <strong>Non-IRD Sales &amp; Billing Mode:</strong> Not CBMS/IRD linked. Tenant uses Estimate Bills (VAT incl.), Gate Passes, Manual Invoice Register, Sales Register, Payment Collection &amp; Sales Returns.
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                            {ALL_TENANT_MODULES.map((mod) => {
+                              const checked = activeMods.includes(mod.key);
+                              const isMandatory = Boolean(mod.isMandatory);
+                              const isAutoLockedGl = mod.key === 'accounting' && hasIrd;
+                              const isLockedChecked = isMandatory || isAutoLockedGl;
+                              return (
+                                <label
+                                  key={mod.key}
+                                  className={`flex items-start space-x-2.5 p-2.5 rounded-lg border transition ${
+                                    isLockedChecked ? 'cursor-default' : 'cursor-pointer'
+                                  } ${
+                                    checked
+                                      ? 'border-[#0EA5E9] bg-sky-50/50'
+                                      : 'border-[#E2E8F0] bg-[#F8FAFC] hover:bg-white'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    disabled={isLockedChecked}
+                                    onChange={() => toggleEditModule(mod.key)}
+                                    className="mt-0.5 rounded border-[#CBD5E1] text-[#0F3D5E] focus:ring-[#0EA5E9] disabled:opacity-75"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <p className="font-semibold text-[#0F172A] leading-tight">
+                                        {mod.label}
+                                      </p>
+                                      {isMandatory ? (
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-[#0F3D5E] text-white">
+                                          Default
+                                        </span>
+                                      ) : isAutoLockedGl ? (
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-sky-100 text-[#0369A1] border border-sky-200">
+                                          Auto (IRD)
+                                        </span>
+                                      ) : (
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase bg-[#E2E8F0] text-[#475569]">
+                                          Optional
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-[10px] text-[#64748B] mt-0.5">{mod.description}</p>
+                                  </div>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               )}

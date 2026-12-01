@@ -17,7 +17,7 @@ import {
   Headphones
 } from 'lucide-react';
 import { UserRole, WorkshopProfile, UserAccount } from '../types';
-import { APP_ROOT_DOMAIN, TenantInfo } from '../services/apiClient';
+import { APP_ROOT_DOMAIN, TenantInfo, isIrdBillingMode } from '../services/apiClient';
 
 export type TabType =
   | 'dashboard'
@@ -25,6 +25,7 @@ export type TabType =
   | 'inventory'
   | 'warranty'
   | 'billing'
+  | 'sales_billing'
   | 'customers'
   | 'accounting'
   | 'analytics'
@@ -135,6 +136,14 @@ export const Navigation: React.FC<NavigationProps> = ({
       badgeClass: 'bg-[#DC2626] text-white'
     },
     {
+      id: 'sales_billing',
+      label: 'Sales & Billing',
+      icon: Receipt,
+      allowedRoles: ['Admin', 'Service Advisor', 'Cashier', 'Inventory Manager'],
+      badge: unpaidInvoicesCount,
+      badgeClass: 'bg-[#F59E0B] text-[#0F172A]'
+    },
+    {
       id: 'accounting',
       label: 'GL & VAT Ledger',
       icon: FileSpreadsheet,
@@ -162,6 +171,7 @@ export const Navigation: React.FC<NavigationProps> = ({
     }
   ];
 
+  const irdMode = isIrdBillingMode(activeTenant);
   const enabledModuleSet =
     activeTenant?.enabledModules && activeTenant.enabledModules.length > 0
       ? new Set<string>(activeTenant.enabledModules)
@@ -169,9 +179,21 @@ export const Navigation: React.FC<NavigationProps> = ({
 
   const visibleItems = navItems.filter((item) => {
     if (!item.allowedRoles.includes(userRole)) return false;
+
+    // Billing mode exclusivity:
+    // - IRD / CBMS mode shows Invoicing & IRD Tax + GL & VAT Ledger
+    // - Non-IRD mode replaces both with Sales & Billing
+    if (item.id === 'sales_billing') {
+      return !irdMode;
+    }
+    if (!irdMode && (item.id === 'billing' || item.id === 'accounting')) {
+      return false;
+    }
+
     if (!enabledModuleSet) return true;
     if (
       item.id === 'dashboard' ||
+      item.id === 'jobcards' ||
       item.id === 'support' ||
       item.id === 'admin_settings' ||
       item.id === 'admin'
