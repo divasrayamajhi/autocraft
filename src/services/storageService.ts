@@ -1747,7 +1747,7 @@ export class StorageService {
       localStorage.removeItem(ACTIVE_USER_KEY);
     }
     void clearIndexedDb();
-    this.db = this.getInitialDatabase();
+    this.db = this.normalizeDatabase(this.getInitialDatabase());
     this.saveToStorage(this.db, true);
     return { ...this.db };
   }

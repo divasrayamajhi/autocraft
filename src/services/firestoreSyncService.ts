@@ -123,6 +123,57 @@ const sanitizeForFirestore = (input: unknown): unknown => {
   return String(input);
 };
 
+/**
+ * Deterministic key-sorted JSON serializer so Firestore maps (alphabetical key order)
+ * and JavaScript object literals (insertion order) always produce identical fingerprints.
+ */
+const canonicalStringify = (value: unknown): string => {
+  if (value === null || value === undefined) return 'null';
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalStringify(item)).join(',')}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys
+    .map((k) => `${JSON.stringify(k)}:${canonicalStringify(obj[k])}`)
+    .join(',')}}`;
+};
+
+/**
+ * Evaluates whether an existing Firestore document is already in a terminal/immutable
+ * state enforced by firestore.rules so syncDatabaseDiff never submits forbidden updates/deletes.
+ */
+const classifyCloudTerminalState = (
+  colName: CollectionName,
+  raw: Record<string, unknown>
+): { irdLocked: boolean; terminalUpdate: boolean; terminalDelete: boolean } => {
+  if (colName === COLLECTIONS.invoices) {
+    const status = String(raw.status || '');
+    const isLocked = raw.isLocked === true;
+    const isPaid = status === 'Paid';
+    const isVoided = status === 'Voided';
+    return {
+      irdLocked: isLocked || isPaid || isVoided,
+      terminalUpdate: isLocked || isPaid || isVoided,
+      terminalDelete: isLocked || isPaid,
+    };
+  }
+  if (colName === COLLECTIONS.jobCards) {
+    const isClosed = raw.isClosed === true;
+    return { irdLocked: false, terminalUpdate: isClosed, terminalDelete: isClosed };
+  }
+  if (colName === COLLECTIONS.gatePasses) {
+    const isExited = String(raw.status || '') === 'Exited';
+    return { irdLocked: false, terminalUpdate: isExited, terminalDelete: isExited };
+  }
+  if (colName === COLLECTIONS.appointments) {
+    const isCancelled = String(raw.status || '') === 'Cancelled';
+    return { irdLocked: false, terminalUpdate: isCancelled, terminalDelete: false };
+  }
+  return { irdLocked: false, terminalUpdate: false, terminalDelete: false };
+};
+
 interface PreparedDoc {
   collectionName: CollectionName;
   docId: string;
@@ -136,7 +187,7 @@ const buildAllPreparedDocs = (
   state: AppDatabase,
   existingKeys: Set<string>
 ): PreparedDoc[] => {
-  const docs: PreparedDoc[] = [];
+  const docsByKey = new Map<string, PreparedDoc>();
 
   // Prefer an already-loaded legacy docId if this user already owns it; otherwise use UID-scoped docId
   const resolveDocId = (collectionName: CollectionName, prefix: string, rawId: string): string => {
@@ -154,11 +205,11 @@ const buildAllPreparedDocs = (
     isTerminal = false
   ) => {
     const sanitized = sanitizeForFirestore(fields) as Record<string, unknown>;
-    docs.push({
+    docsByKey.set(`${collectionName}/${docId}`, {
       collectionName,
       docId,
       fields: sanitized,
-      fingerprint: JSON.stringify(sanitized),
+      fingerprint: canonicalStringify(sanitized),
       isTerminal,
     });
   };
@@ -492,7 +543,7 @@ const buildAllPreparedDocs = (
     });
   });
 
-  return docs;
+  return Array.from(docsByKey.values());
 };
 
 interface RawCollectionBuckets {
@@ -653,9 +704,20 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
   return result;
 };
 
+interface PendingOp {
+  type: 'create' | 'update' | 'delete';
+  collectionName: CollectionName;
+  docId: string;
+  fields?: Record<string, unknown>;
+  fingerprint?: string;
+}
+
 class FirestoreSyncService {
   private syncedFingerprints = new Map<string, string>();
   private existingKeys = new Set<string>();
+  private cloudIrdLockedKeys = new Set<string>();
+  private cloudTerminalUpdateKeys = new Set<string>();
+  private cloudTerminalDeleteKeys = new Set<string>();
   private unsubscribers: Unsubscribe[] = [];
   private liveBuckets: RawCollectionBuckets = createEmptyBuckets();
   private activeUid: string | null = null;
@@ -665,10 +727,42 @@ class FirestoreSyncService {
     return `${collectionName}/${docId}`;
   }
 
+  private recordCloudDocState(
+    colName: CollectionName,
+    docId: string,
+    raw: Record<string, unknown>
+  ): void {
+    const key = this.docKey(colName, docId);
+    const { ownerUid: _o, createdAt: _c, updatedAt: _u, ...rest } = raw;
+    this.existingKeys.add(key);
+    this.syncedFingerprints.set(key, canonicalStringify(sanitizeForFirestore(rest)));
+
+    const terminal = classifyCloudTerminalState(colName, rest);
+    if (terminal.irdLocked) this.cloudIrdLockedKeys.add(key);
+    else this.cloudIrdLockedKeys.delete(key);
+
+    if (terminal.terminalUpdate) this.cloudTerminalUpdateKeys.add(key);
+    else this.cloudTerminalUpdateKeys.delete(key);
+
+    if (terminal.terminalDelete) this.cloudTerminalDeleteKeys.add(key);
+    else this.cloudTerminalDeleteKeys.delete(key);
+  }
+
+  private clearCloudDocState(key: string): void {
+    this.existingKeys.delete(key);
+    this.syncedFingerprints.delete(key);
+    this.cloudIrdLockedKeys.delete(key);
+    this.cloudTerminalUpdateKeys.delete(key);
+    this.cloudTerminalDeleteKeys.delete(key);
+  }
+
   public resetTracking(): void {
     this.stopRealtimeListeners();
     this.syncedFingerprints.clear();
     this.existingKeys.clear();
+    this.cloudIrdLockedKeys.clear();
+    this.cloudTerminalUpdateKeys.clear();
+    this.cloudTerminalDeleteKeys.clear();
     this.liveBuckets = createEmptyBuckets();
     this.activeUid = null;
   }
@@ -702,11 +796,7 @@ class FirestoreSyncService {
           snap.forEach((docSnap) => {
             const raw = docSnap.data() as Record<string, unknown>;
             this.liveBuckets[colName][docSnap.id] = raw;
-
-            const { ownerUid: _o, createdAt: _c, updatedAt: _u, ...rest } = raw;
-            const key = this.docKey(colName, docSnap.id);
-            this.existingKeys.add(key);
-            this.syncedFingerprints.set(key, JSON.stringify(sanitizeForFirestore(rest)));
+            this.recordCloudDocState(colName, docSnap.id, raw);
           });
         } catch (error) {
           handleFirestoreError(error, OperationType.LIST, colName);
@@ -754,11 +844,7 @@ class FirestoreSyncService {
             const raw = docSnap.data() as Record<string, unknown>;
             nextBucket[docSnap.id] = raw;
             seenDocIds.add(docSnap.id);
-
-            const { ownerUid: _o, createdAt: _c, updatedAt: _u, ...rest } = raw;
-            const key = this.docKey(colName, docSnap.id);
-            this.existingKeys.add(key);
-            this.syncedFingerprints.set(key, JSON.stringify(sanitizeForFirestore(rest)));
+            this.recordCloudDocState(colName, docSnap.id, raw);
           });
 
           // Clear tracking for remotely deleted docs in this collection
@@ -766,8 +852,7 @@ class FirestoreSyncService {
             if (existingKey.startsWith(`${colName}/`)) {
               const idPart = existingKey.slice(colName.length + 1);
               if (!seenDocIds.has(idPart)) {
-                this.existingKeys.delete(existingKey);
-                this.syncedFingerprints.delete(existingKey);
+                this.clearCloudDocState(existingKey);
               }
             }
           }
@@ -802,6 +887,67 @@ class FirestoreSyncService {
     });
   }
 
+  private applyOpToBatch(
+    batch: ReturnType<typeof writeBatch>,
+    uid: string,
+    op: PendingOp
+  ): void {
+    const docRef = doc(db, op.collectionName, op.docId);
+
+    if (op.type === 'create' && op.fields) {
+      batch.set(docRef, {
+        ...op.fields,
+        ownerUid: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else if (op.type === 'update' && op.fields) {
+      // Strip immutable base fields from update payload so affectedKeys().hasOnly(...) passes cleanly
+      const { id: _id, masterType: _mt, opType: _ot, recordType: _rt, itemType: _it, ...updatable } = op.fields;
+      // For invoices, exclude invoiceNumber, customerName & isLocked from normal update payload
+      if (op.collectionName === COLLECTIONS.invoices) {
+        delete updatable.invoiceNumber;
+        delete updatable.customerName;
+        delete updatable.isLocked;
+      } else if (op.collectionName === COLLECTIONS.gatePasses) {
+        delete updatable.passNumber;
+        delete updatable.invoiceNumber;
+        delete updatable.vehicleReg;
+      }
+      batch.update(docRef, {
+        ...updatable,
+        updatedAt: serverTimestamp(),
+      });
+    } else if (op.type === 'delete') {
+      batch.delete(docRef);
+    }
+  }
+
+  private markOpsCommitted(ops: PendingOp[]): { written: number; deleted: number } {
+    let written = 0;
+    let deleted = 0;
+    for (const op of ops) {
+      const key = this.docKey(op.collectionName, op.docId);
+      if (op.type === 'delete') {
+        this.clearCloudDocState(key);
+        deleted++;
+      } else {
+        this.existingKeys.add(key);
+        if (op.fingerprint) {
+          this.syncedFingerprints.set(key, op.fingerprint);
+        }
+        if (op.fields) {
+          const terminal = classifyCloudTerminalState(op.collectionName, op.fields);
+          if (terminal.irdLocked) this.cloudIrdLockedKeys.add(key);
+          if (terminal.terminalUpdate) this.cloudTerminalUpdateKeys.add(key);
+          if (terminal.terminalDelete) this.cloudTerminalDeleteKeys.add(key);
+        }
+        written++;
+      }
+    }
+    return { written, deleted };
+  }
+
   /**
    * Computes per-document diff against the last synced cloud snapshot and commits
    * only changed/new/deleted documents via chunked Firestore writeBatches.
@@ -809,20 +955,18 @@ class FirestoreSyncService {
   public async syncDatabaseDiff(
     uid: string,
     nextDb: AppDatabase,
-    options: { allowDeletes?: boolean; forceAll?: boolean } = {}
+    options: { allowDeletes?: boolean; forceAll?: boolean; isAdmin?: boolean } = {}
   ): Promise<{ written: number; deleted: number; timestamp: string }> {
-    const { allowDeletes = true, forceAll = false } = options;
-    const prepared = buildAllPreparedDocs(uid, nextDb, this.existingKeys);
-    const nextKeys = new Set<string>();
+    const { allowDeletes = true, forceAll = false, isAdmin = false } = options;
 
-    interface PendingOp {
-      type: 'create' | 'update' | 'delete';
-      collectionName: CollectionName;
-      docId: string;
-      fields?: Record<string, unknown>;
-      fingerprint?: string;
+    // Ensure cloud key/terminal index is populated for this uid before diffing so we never
+    // accidentally emit batch.set() (create) on already-existing documents (which fails createdAt immutability).
+    if (this.activeUid !== uid) {
+      await this.loadWorkspace(uid);
     }
 
+    const prepared = buildAllPreparedDocs(uid, nextDb, this.existingKeys);
+    const nextKeys = new Set<string>();
     const ops: PendingOp[] = [];
 
     for (const item of prepared) {
@@ -839,20 +983,37 @@ class FirestoreSyncService {
           fields: item.fields,
           fingerprint: item.fingerprint,
         });
-      } else if (prevFp !== item.fingerprint || (forceAll && !item.isTerminal)) {
-        ops.push({
-          type: 'update',
-          collectionName: item.collectionName,
-          docId: item.docId,
-          fields: item.fields,
-          fingerprint: item.fingerprint,
-        });
+      } else {
+        // Statutory Nepal IRD Audit Lock: Paid/Voided/Locked invoices are strictly immutable in Firestore
+        if (this.cloudIrdLockedKeys.has(key)) {
+          continue;
+        }
+        // Terminal state locks (Closed job cards, Exited gate passes, Cancelled appointments) cannot be updated by non-admins
+        if (!isAdmin && this.cloudTerminalUpdateKeys.has(key)) {
+          continue;
+        }
+        if (prevFp !== item.fingerprint || (forceAll && !item.isTerminal)) {
+          ops.push({
+            type: 'update',
+            collectionName: item.collectionName,
+            docId: item.docId,
+            fields: item.fields,
+            fingerprint: item.fingerprint,
+          });
+        }
       }
     }
 
     if (allowDeletes) {
       for (const existingKey of Array.from(this.existingKeys)) {
         if (!nextKeys.has(existingKey)) {
+          // Never attempt to delete IRD-locked/Paid invoices or terminal docs locked for non-admins
+          if (this.cloudIrdLockedKeys.has(existingKey)) {
+            continue;
+          }
+          if (!isAdmin && this.cloudTerminalDeleteKeys.has(existingKey)) {
+            continue;
+          }
           const slashIdx = existingKey.indexOf('/');
           const colName = existingKey.slice(0, slashIdx) as CollectionName;
           const docId = existingKey.slice(slashIdx + 1);
@@ -878,59 +1039,82 @@ class FirestoreSyncService {
       for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
         const chunk = ops.slice(i, i + CHUNK_SIZE);
         const batch = writeBatch(db);
-        let batchPath: string = chunk[0].collectionName;
 
         for (const op of chunk) {
-          const docRef = doc(db, op.collectionName, op.docId);
-          batchPath = `${op.collectionName}/${op.docId}`;
-
-          if (op.type === 'create' && op.fields) {
-            batch.set(docRef, {
-              ...op.fields,
-              ownerUid: uid,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          } else if (op.type === 'update' && op.fields) {
-            // Strip immutable base fields from update payload so affectedKeys().hasOnly(...) passes cleanly
-            const { id: _id, masterType: _mt, opType: _ot, recordType: _rt, itemType: _it, ...updatable } = op.fields;
-            // For invoices, exclude invoiceNumber & isLocked from normal update payload
-            if (op.collectionName === COLLECTIONS.invoices) {
-              delete updatable.invoiceNumber;
-              delete updatable.customerName;
-              delete updatable.isLocked;
-            } else if (op.collectionName === COLLECTIONS.gatePasses) {
-              delete updatable.passNumber;
-              delete updatable.invoiceNumber;
-              delete updatable.vehicleReg;
-            }
-            batch.update(docRef, {
-              ...updatable,
-              updatedAt: serverTimestamp(),
-            });
-          } else if (op.type === 'delete') {
-            batch.delete(docRef);
-          }
+          this.applyOpToBatch(batch, uid, op);
         }
 
         try {
           await batch.commit();
+          const stats = this.markOpsCommitted(chunk);
+          written += stats.written;
+          deleted += stats.deleted;
         } catch (error) {
-          handleFirestoreError(error, OperationType.WRITE, batchPath);
-        }
+          // If a multi-op batch fails, isolate per-operation so valid docs still persist
+          // and any genuinely rejected document reports its exact path (never misattributing to the last doc in the batch).
+          if (chunk.length > 1) {
+            let firstFailure: { error: unknown; op: PendingOp } | null = null;
+            for (const op of chunk) {
+              const singleBatch = writeBatch(db);
+              this.applyOpToBatch(singleBatch, uid, op);
+              try {
+                await singleBatch.commit();
+                const stats = this.markOpsCommitted([op]);
+                written += stats.written;
+                deleted += stats.deleted;
+              } catch (singleErr) {
+                // Skip non-fatal terminal-lock rejections on legacy docs whose cloud status changed remotely
+                const errMsg = singleErr instanceof Error ? singleErr.message : String(singleErr);
+                const isPermissionErr =
+                  errMsg.toLowerCase().includes('permission') ||
+                  (typeof singleErr === 'object' &&
+                    singleErr !== null &&
+                    'code' in singleErr &&
+                    String((singleErr as { code?: string }).code) === 'permission-denied');
+                const isProtectedCollection =
+                  op.collectionName === COLLECTIONS.invoices ||
+                  op.collectionName === COLLECTIONS.gatePasses ||
+                  op.collectionName === COLLECTIONS.jobCards ||
+                  op.collectionName === COLLECTIONS.appointments;
 
-        for (const op of chunk) {
-          const key = this.docKey(op.collectionName, op.docId);
-          if (op.type === 'delete') {
-            this.existingKeys.delete(key);
-            this.syncedFingerprints.delete(key);
-            deleted++;
-          } else {
-            this.existingKeys.add(key);
-            if (op.fingerprint) {
-              this.syncedFingerprints.set(key, op.fingerprint);
+                if (isPermissionErr && op.type !== 'create' && isProtectedCollection) {
+                  const protectedKey = this.docKey(op.collectionName, op.docId);
+                  this.cloudTerminalUpdateKeys.add(protectedKey);
+                  if (op.collectionName === COLLECTIONS.invoices) {
+                    this.cloudIrdLockedKeys.add(protectedKey);
+                  }
+                  console.warn(
+                    `Skipped immutable/terminal cloud record ${protectedKey} (${op.type}) during sync.`
+                  );
+                  continue;
+                }
+                if (!firstFailure) {
+                  firstFailure = { error: singleErr, op };
+                }
+              }
             }
-            written++;
+            if (firstFailure) {
+              const opType =
+                firstFailure.op.type === 'create'
+                  ? OperationType.CREATE
+                  : firstFailure.op.type === 'update'
+                    ? OperationType.UPDATE
+                    : OperationType.DELETE;
+              handleFirestoreError(
+                firstFailure.error,
+                opType,
+                `${firstFailure.op.collectionName}/${firstFailure.op.docId}`
+              );
+            }
+          } else {
+            const single = chunk[0];
+            const opType =
+              single.type === 'create'
+                ? OperationType.CREATE
+                : single.type === 'update'
+                  ? OperationType.UPDATE
+                  : OperationType.DELETE;
+            handleFirestoreError(error, opType, `${single.collectionName}/${single.docId}`);
           }
         }
       }

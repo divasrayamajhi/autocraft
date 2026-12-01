@@ -233,6 +233,8 @@ export default function App() {
   const manualAuthFlowRef = useRef<boolean>(false);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [isCloudHydrating, setIsCloudHydrating] = useState<boolean>(false);
+  const isCloudHydratingRef = useRef<boolean>(false);
+  const isDeveloperSessionRef = useRef<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [fatalSyncError, setFatalSyncError] = useState<Error | null>(null);
   const cloudSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -276,14 +278,19 @@ export default function App() {
 
   // Schedule debounced diff-sync to Firestore whenever workshop state changes
   const scheduleCloudSync = useCallback((ownerUid: string, allowDeletes = true) => {
+    if (isCloudHydratingRef.current) return;
     if (cloudSyncTimerRef.current) {
       clearTimeout(cloudSyncTimerRef.current);
     }
     cloudSyncTimerRef.current = setTimeout(() => {
       cloudSyncTimerRef.current = null;
+      if (isCloudHydratingRef.current) return;
       const snapshot = storage.getDatabase();
       void firestoreSync
-        .syncDatabaseDiff(ownerUid, snapshot, { allowDeletes })
+        .syncDatabaseDiff(ownerUid, snapshot, {
+          allowDeletes,
+          isAdmin: isDeveloperSessionRef.current,
+        })
         .then((res) => {
           storage.saveDatabase({
             lastCloudSync: res.timestamp,
@@ -315,86 +322,92 @@ export default function App() {
       isActiveRef?: () => boolean
     ) => {
       const stillActive = () => (isActiveRef ? isActiveRef() : true);
-      firestoreSync.stopRealtimeListeners();
-      firestoreSync.resetTracking();
-      setActiveTenantSubdomain(tenant.subdomain);
-      setActiveTenant(tenant);
-      activeTenantRef.current = tenant;
-      setActiveWorkspaceOwnerUid(tenant.ownerUid);
+      isCloudHydratingRef.current = true;
+      try {
+        firestoreSync.stopRealtimeListeners();
+        firestoreSync.resetTracking();
+        setActiveTenantSubdomain(tenant.subdomain);
+        setActiveTenant(tenant);
+        activeTenantRef.current = tenant;
+        setActiveWorkspaceOwnerUid(tenant.ownerUid);
 
-      const loaded = await firestoreSync.loadWorkspace(tenant.ownerUid);
-      if (!stillActive()) return;
-
-      if (loaded.exists && loaded.partialDb) {
-        storage.applyRemoteDatabase(loaded.partialDb);
-        storage.bindAuthenticatedUser(fbUser.email, fbUser.displayName);
-        const syncedState = storage.getDatabase();
-        const patchedProfile = {
-          ...syncedState.profile,
-          name: syncedState.profile.name || tenant.companyName,
-          panVatNumber: syncedState.profile.panVatNumber || tenant.panVatNumber || syncedState.profile.panVatNumber,
-          website: `https://${tenant.subdomain}.${APP_ROOT_DOMAIN}`,
-        };
-        storage.saveDatabase({ profile: patchedProfile });
-        const finalState = storage.getDatabase();
-        setDb(finalState);
-        const bytes = new TextEncoder().encode(JSON.stringify(finalState)).length;
-        void apiClient.recordTenantNetworkActivity(tenant.subdomain, {
-          bytesTransferred: bytes,
-          reads: 12,
-          storageUsedBytes: bytes,
-          activeUsersCount: (finalState.users || []).filter((u) => u.isActive !== false).length || 1,
-        });
-      } else {
-        storage.resetToDemo();
-        const freshBase = storage.getDatabase();
-        const tenantProfile = {
-          ...freshBase.profile,
-          name: tenant.companyName,
-          legalEntityName: `${tenant.companyName} Pvt. Ltd.`,
-          panVatNumber: tenant.panVatNumber || freshBase.profile.panVatNumber,
-          city: tenant.city || freshBase.profile.city,
-          address: tenant.address || `${tenant.city || 'Kathmandu'}, Nepal`,
-          contactNumber: tenant.contactNumber || freshBase.profile.contactNumber,
-          email: tenant.adminEmail || fbUser.email || freshBase.profile.email,
-          website: `https://${tenant.subdomain}.${APP_ROOT_DOMAIN}`,
-          fiscalYear: tenant.fiscalYear || freshBase.profile.fiscalYear,
-        };
-        storage.saveDatabase({ profile: tenantProfile });
-        storage.bindAuthenticatedUser(fbUser.email, fbUser.displayName);
-        const initialState = storage.getDatabase();
-        const seeded = await firestoreSync.syncDatabaseDiff(tenant.ownerUid, initialState, {
-          allowDeletes: false,
-        });
+        const loaded = await firestoreSync.loadWorkspace(tenant.ownerUid);
         if (!stillActive()) return;
-        storage.saveDatabase({
-          lastCloudSync: seeded.timestamp,
-          isCloudSynced: true,
-        });
-        const finalState = storage.getDatabase();
-        setDb(finalState);
-        const bytes = new TextEncoder().encode(JSON.stringify(finalState)).length;
-        void apiClient.recordTenantNetworkActivity(tenant.subdomain, {
-          bytesTransferred: bytes,
-          writes: seeded.written,
-          storageUsedBytes: bytes,
-          docCount: seeded.written,
-          activeUsersCount: (finalState.users || []).filter((u) => u.isActive !== false).length || 1,
-        });
-      }
 
-      firestoreSync.startRealtimeListeners(
-        tenant.ownerUid,
-        (remotePartial) => {
+        if (loaded.exists && loaded.partialDb) {
+          storage.applyRemoteDatabase(loaded.partialDb);
+          storage.bindAuthenticatedUser(fbUser.email, fbUser.displayName);
+          const syncedState = storage.getDatabase();
+          const patchedProfile = {
+            ...syncedState.profile,
+            name: syncedState.profile.name || tenant.companyName,
+            panVatNumber: syncedState.profile.panVatNumber || tenant.panVatNumber || syncedState.profile.panVatNumber,
+            website: `https://${tenant.subdomain}.${APP_ROOT_DOMAIN}`,
+          };
+          storage.saveDatabase({ profile: patchedProfile });
+          const finalState = storage.getDatabase();
+          setDb(finalState);
+          const bytes = new TextEncoder().encode(JSON.stringify(finalState)).length;
+          void apiClient.recordTenantNetworkActivity(tenant.subdomain, {
+            bytesTransferred: bytes,
+            reads: 12,
+            storageUsedBytes: bytes,
+            activeUsersCount: (finalState.users || []).filter((u) => u.isActive !== false).length || 1,
+          });
+        } else {
+          storage.resetToDemo();
+          const freshBase = storage.getDatabase();
+          const tenantProfile = {
+            ...freshBase.profile,
+            name: tenant.companyName,
+            legalEntityName: `${tenant.companyName} Pvt. Ltd.`,
+            panVatNumber: tenant.panVatNumber || freshBase.profile.panVatNumber,
+            city: tenant.city || freshBase.profile.city,
+            address: tenant.address || `${tenant.city || 'Kathmandu'}, Nepal`,
+            contactNumber: tenant.contactNumber || freshBase.profile.contactNumber,
+            email: tenant.adminEmail || fbUser.email || freshBase.profile.email,
+            website: `https://${tenant.subdomain}.${APP_ROOT_DOMAIN}`,
+            fiscalYear: tenant.fiscalYear || freshBase.profile.fiscalYear,
+          };
+          storage.saveDatabase({ profile: tenantProfile });
+          storage.bindAuthenticatedUser(fbUser.email, fbUser.displayName);
+          const initialState = storage.getDatabase();
+          const seeded = await firestoreSync.syncDatabaseDiff(tenant.ownerUid, initialState, {
+            allowDeletes: false,
+            isAdmin: isDeveloperSessionRef.current,
+          });
           if (!stillActive()) return;
-          const merged = storage.applyRemoteDatabase(remotePartial);
-          setDb(merged);
-        },
-        (err) => {
-          if (!stillActive()) return;
-          setFatalSyncError(err);
+          storage.saveDatabase({
+            lastCloudSync: seeded.timestamp,
+            isCloudSynced: true,
+          });
+          const finalState = storage.getDatabase();
+          setDb(finalState);
+          const bytes = new TextEncoder().encode(JSON.stringify(finalState)).length;
+          void apiClient.recordTenantNetworkActivity(tenant.subdomain, {
+            bytesTransferred: bytes,
+            writes: seeded.written,
+            storageUsedBytes: bytes,
+            docCount: seeded.written,
+            activeUsersCount: (finalState.users || []).filter((u) => u.isActive !== false).length || 1,
+          });
         }
-      );
+
+        firestoreSync.startRealtimeListeners(
+          tenant.ownerUid,
+          (remotePartial) => {
+            if (!stillActive()) return;
+            const merged = storage.applyRemoteDatabase(remotePartial);
+            setDb(merged);
+          },
+          (err) => {
+            if (!stillActive()) return;
+            setFatalSyncError(err);
+          }
+        );
+      } finally {
+        isCloudHydratingRef.current = false;
+      }
     },
     []
   );
@@ -418,6 +431,7 @@ export default function App() {
 
       if (!fbUser) {
         firestoreSync.resetTracking();
+        isDeveloperSessionRef.current = false;
         setFirebaseUser(null);
         setIsCloudHydrating(false);
 
@@ -481,11 +495,22 @@ export default function App() {
       await waitForOnboardingIfActive();
       if (!active || !auth.currentUser) return;
 
+      try {
+        await fbUser.reload();
+        if (fbUser.emailVerified) {
+          await fbUser.getIdToken(true);
+        }
+      } catch {
+        // Continue with current auth state if token refresh is transiently unavailable
+      }
+      if (!active || !auth.currentUser) return;
+
       if (!fbUser.emailVerified) {
         setAuthError(
           'Please verify your email address before signing in. Check your inbox or click Resend Verification Email below.'
         );
         firestoreSync.resetTracking();
+        isDeveloperSessionRef.current = false;
         setFirebaseUser(null);
         setAllTenants([]);
         setActiveTenant(null);
@@ -506,6 +531,7 @@ export default function App() {
 
       try {
         const developerFlag = await checkIsPlatformDeveloper(fbUser.uid, fbUser.email);
+        isDeveloperSessionRef.current = developerFlag;
         if (!active) return;
 
         const savedSurface = (() => {
@@ -988,6 +1014,14 @@ export default function App() {
         }
 
         if (fbUser) {
+          try {
+            await fbUser.reload();
+            if (fbUser.emailVerified) {
+              await fbUser.getIdToken(true);
+            }
+          } catch {
+            // Continue with fresh sign-in credentials
+          }
           if (!fbUser.emailVerified) {
             await signOut(auth).catch(() => {});
             throw new Error(
@@ -998,6 +1032,7 @@ export default function App() {
           setDemoSessionMode(null);
           setIsDemoMode(false);
           const developerFlag = await checkIsPlatformDeveloper(fbUser.uid, fbUser.email);
+          isDeveloperSessionRef.current = developerFlag;
           const wsResult = await apiClient.resolveTenantForWorkspaceLogin(
             companyName,
             fbUser.uid,
@@ -1185,6 +1220,7 @@ export default function App() {
       cloudSyncTimerRef.current = null;
     }
     firestoreSync.resetTracking();
+    isDeveloperSessionRef.current = false;
     setDemoSessionMode(null);
     setIsDemoMode(false);
     setActiveTenant(null);
@@ -1208,6 +1244,7 @@ export default function App() {
       cloudSyncTimerRef.current = null;
     }
     firestoreSync.resetTracking();
+    isDeveloperSessionRef.current = false;
     setDemoSessionMode(null);
     setIsDemoMode(false);
     setAllTenants([]);
@@ -2894,7 +2931,11 @@ export default function App() {
       const syncRes = await firestoreSync.syncDatabaseDiff(
         effectiveOwnerUid,
         storage.getDatabase(),
-        { allowDeletes: true, forceAll: true }
+        {
+          allowDeletes: true,
+          forceAll: true,
+          isAdmin: isDeveloperSessionRef.current,
+        }
       );
       storage.saveDatabase({
         lastCloudSync: syncRes.timestamp,
