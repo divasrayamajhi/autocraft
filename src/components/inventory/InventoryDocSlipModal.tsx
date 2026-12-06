@@ -57,7 +57,7 @@ export const InventoryDocSlipModal: React.FC<InventoryDocSlipModalProps> = ({
           <div className="flex items-center space-x-1.5">
             <button
               onClick={handlePrint}
-              className="px-3 py-1.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white font-semibold rounded-lg flex items-center space-x-1 transition"
+              className="px-3 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold rounded-lg flex items-center space-x-1 transition"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF</span>

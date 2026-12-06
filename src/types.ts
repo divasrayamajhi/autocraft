@@ -8,6 +8,11 @@ export type UserRole =
   | 'Inventory Manager' 
   | 'Cashier';
 
+export type StaffVerificationStatus =
+  | 'Verified'
+  | 'Pending Developer Approval'
+  | 'Rejected';
+
 export interface UserAccount {
   id: string;
   name: string;
@@ -18,6 +23,12 @@ export interface UserAccount {
   password?: string;
   avatarUrl?: string;
   isActive: boolean;
+  verificationStatus?: StaffVerificationStatus;
+  requestedBy?: string;
+  requestedAt?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  rejectionReason?: string;
   permissions: {
     canEditMasters: boolean;
     canCreateJobCard: boolean;
@@ -112,6 +123,7 @@ export interface WorkshopProfile {
   currencySymbol: string; // 'Rs.'
   currencyCode: string; // 'NPR'
   defaultVatRate: number; // 13%
+  subdomain?: string;
 }
 
 export type NepalPaymentMethod = 
@@ -185,10 +197,12 @@ export interface Vehicle {
   lastJobCardNumber?: string;
   nextServiceDueDate?: string;
   nextServiceDueKm?: number;
+  photoUrl?: string;
 }
 
 export interface Customer {
   id: string;
+  customerUid?: string;
   name: string;
   phone: string;
   email: string;
@@ -749,19 +763,42 @@ export interface GLJournalLine {
   credit: number;
 }
 
+export type AccountingDocumentSource =
+  | 'manual_invoice'
+  | 'ird_invoice'
+  | 'ird_credit_note'
+  | 'purchase_order'
+  | 'purchase_return'
+  | 'sales_return'
+  | 'payment_receipt'
+  | 'cashier_voucher'
+  | 'bank_voucher'
+  | 'expense'
+  | 'inventory_adjustment'
+  | 'manual_journal';
+
 export interface GLJournalEntry {
   id: string;
   entryNumber: string;
   date: string;
   sourceDocument: string; // e.g. Invoice #, Payment #, Purchase Order #
+  documentSource?: AccountingDocumentSource;
+  postingKey?: string; // Idempotency key to prevent duplicate accounting entries
+  voucherType?: 'Journal' | 'Cash Receipt' | 'Cash Payment' | 'Bank Receipt' | 'Bank Payment' | 'Sales' | 'Purchase' | 'Credit Note' | 'Debit Note';
   narration: string;
+  journalNote?: string;
   lines: GLJournalLine[];
   totalAmount: number;
+  isLocked?: boolean;
+  auditorLocked?: boolean;
+  createdBy?: string;
+  createdAt?: string;
 }
 
 export interface VatLedgerEntry {
   id: string;
   invoiceNumber: string;
+  documentSource?: 'manual_invoice' | 'ird_invoice' | 'purchase_order' | 'purchase_return' | 'sales_return';
   date: string;
   bsDate: string;
   partyName: string;
@@ -966,5 +1003,280 @@ export interface ManualSalesReturnRecord {
   recordedBy: string;
   createdAt: string;
 }
+
+// --- EXTENDED SALES & PURCHASE TYPES ---
+export interface DeliveryChallan {
+  id: string;
+  challanNumber: string; // e.g. "DC-81-0001"
+  date: string;
+  partyType: 'Customer' | 'Supplier';
+  partyName: string;
+  partyPhone?: string;
+  referenceOrderNumber?: string;
+  vehicleNumber?: string;
+  areaName?: string;
+  agentName?: string;
+  items: Array<{
+    partId?: string;
+    sku?: string;
+    description: string;
+    quantity: number;
+    unitPrice: number;
+    total: number;
+  }>;
+  totalAmount: number;
+  status: 'Open' | 'Dispatched' | 'Delivered' | 'Converted to Invoice';
+  remarks?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface PurchaseReturnRecord {
+  id: string;
+  debitNoteNumber: string; // e.g. "PR-DN-81-0001"
+  originalPoNumber: string;
+  supplierName: string;
+  supplierPanVat?: string;
+  date: string;
+  reason: string;
+  subtotal: number;
+  vatRate: number;
+  vatAmount: number;
+  totalAmount: number;
+  deductStock: boolean;
+  items: Array<{
+    partId?: string;
+    sku?: string;
+    description: string;
+    quantity: number;
+    unitCost: number;
+    total: number;
+  }>;
+  status: 'Approved' | 'Completed';
+  recordedBy: string;
+  createdAt: string;
+}
+
+export interface AreaAgentRecord {
+  id: string;
+  code: string;
+  name: string;
+  type: 'Area' | 'Sales Agent';
+  region: string;
+  contactPhone?: string;
+  commissionRatePct?: number;
+  assignedCustomersCount: number;
+  active: boolean;
+}
+
+// --- EXTENDED FINANCIAL ACCOUNTING TYPES ---
+export interface BankReconciliationEntry {
+  id: string;
+  bankAccountCode: string; // e.g. "1020"
+  bankAccountName: string;
+  statementDate: string;
+  journalEntryId?: string;
+  referenceNumber: string;
+  description: string;
+  bookAmount: number;
+  bankAmount: number;
+  reconciled: boolean;
+  reconciledAt?: string;
+  reconciledBy?: string;
+}
+
+// --- SECURITY, AUDIT & VAT TYPES ---
+export interface VoucherLockConfig {
+  voucherLockedBeforeDate?: string; // YYYY-MM-DD — prevents editing/creating vouchers on or before this date
+  auditorLocked: boolean;
+  auditorLockedAt?: string;
+  auditorLockedBy?: string;
+  fiscalYearSealed?: string;
+  requireMakerCheckerForVouchers?: boolean;
+}
+
+export interface TenantAuditLogEntry {
+  id: string;
+  timestamp: string;
+  actorName: string;
+  actorRole: string;
+  module: string;
+  action: string;
+  entityType: string;
+  entityRef: string;
+  details: string;
+  severity: 'Info' | 'Warning' | 'Critical';
+}
+
+// --- TRADE & REPORTS TYPES ---
+export interface PostDatedCheque {
+  id: string;
+  chequeNumber: string;
+  type: 'Receivable' | 'Payable';
+  partyName: string;
+  bankName: string;
+  issueDate: string;
+  maturityDate: string;
+  amount: number;
+  referenceDoc?: string;
+  status: 'Pending' | 'Deposited' | 'Cleared' | 'Bounced' | 'Cancelled';
+  clearedDate?: string;
+  remarks?: string;
+  createdAt: string;
+}
+
+export interface LetterOfCredit {
+  id: string;
+  lcNumber: string;
+  supplierName: string;
+  issuingBank: string;
+  currency: 'USD' | 'INR' | 'EUR' | 'CNY' | 'NPR';
+  foreignAmount: number;
+  exchangeRate: number;
+  nprEquivalent: number;
+  openDate: string;
+  expiryDate: string;
+  status: 'Draft' | 'Opened' | 'Shipped' | 'Cleared' | 'Closed';
+  remarks?: string;
+}
+
+export interface ImportCostingRecord {
+  id: string;
+  referenceNumber: string;
+  lcNumber?: string;
+  supplierName: string;
+  date: string;
+  fobValueNpr: number;
+  freightAndInsuranceNpr: number;
+  customsDutyNpr: number;
+  exciseAndHandlingNpr: number;
+  clearingChargesNpr: number;
+  vatAtCustomsNpr: number;
+  totalLandedCostNpr: number;
+  totalQuantity: number;
+  unitLandedCostNpr: number;
+  notes?: string;
+}
+
+export interface BillingTemplateConfig {
+  headerTitle: string;
+  footerNote: string;
+  showLogo: boolean;
+  showTerms: boolean;
+  termsText: string;
+  paperSize: 'A4' | 'A5' | 'Thermal-80mm';
+  posQuickPrintEnabled: boolean;
+}
+
+// --- INVOICING & IRD TAX CBMS LOGS ---
+export interface CbmsSubmissionLog {
+  id: string;
+  timestamp: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  documentType: 'Tax Invoice' | 'Credit Note';
+  action: 'Submit' | 'Verify' | 'Sync' | 'Reconcile';
+  status: 'Success' | 'Failed' | 'Pending Retry';
+  cbmsAckNumber?: string;
+  httpStatus?: number;
+  errorCode?: string;
+  message: string;
+}
+
+// --- ENCRYPTED TENANT BACKUP & ZERO-LOSS MIGRATION TYPES ---
+export type TenantBillingMode = 'non_ird' | 'ird_integrated';
+
+export type BackupTriggerType =
+  | 'automatic_pre_migration'
+  | 'automatic_module_change'
+  | 'scheduled'
+  | 'manual';
+
+export interface TenantBackupPolicy {
+  autoBackupBeforeMigration: boolean;
+  autoBackupBeforeModuleChange: boolean;
+  scheduledFrequency: 'Daily' | 'Weekly' | 'Off';
+  retentionDays: number;
+  lastScheduledRunAt?: string;
+}
+
+export interface TenantBackupRecord {
+  id: string;
+  tenantId: string;
+  tenantSubdomain: string;
+  tenantName: string;
+  backupType: BackupTriggerType;
+  status: 'Completed' | 'Failed' | 'Restored';
+  verificationStatus: 'Verified' | 'Pending' | 'Corrupted';
+  encryptionAlgorithm: 'AES-256-GCM';
+  checksumSha256: string;
+  sizeBytes: number;
+  createdBy: string;
+  createdAt: string;
+  retentionUntil: string;
+  restoreAvailable: boolean;
+  billingModeAtBackup: TenantBillingMode;
+  enabledModulesAtBackup: string[];
+  recordCounts: {
+    customers: number;
+    jobCards: number;
+    parts: number;
+    manualInvoices: number;
+    irdInvoices: number;
+    journalEntries: number;
+    purchaseOrders: number;
+  };
+  notes?: string;
+}
+
+export interface TenantBackupLog {
+  id: string;
+  tenantId: string;
+  tenantSubdomain: string;
+  backupId: string;
+  action: 'CREATED' | 'VERIFIED' | 'RESTORE_STARTED' | 'RESTORE_COMPLETED' | 'RESTORE_FAILED' | 'VERIFY_FAILED';
+  status: 'Success' | 'Failed';
+  actorEmail: string;
+  timestamp: string;
+  details: string;
+}
+
+export interface TenantModuleHistoryRecord {
+  id: string;
+  tenantId: string;
+  tenantSubdomain: string;
+  tenantName: string;
+  previousBillingMode: TenantBillingMode;
+  newBillingMode: TenantBillingMode;
+  previousModules: string[];
+  newModules: string[];
+  backupId?: string;
+  performedBy: string;
+  performedAt: string;
+  reason: string;
+}
+
+export interface TenantBillingMigrationRecord {
+  id: string;
+  tenantId: string;
+  tenantSubdomain: string;
+  tenantName: string;
+  previousConfig: TenantBillingMode;
+  newConfig: TenantBillingMode;
+  previousModules: string[];
+  newModules: string[];
+  migrationDate: string;
+  backupId: string;
+  status: 'Completed' | 'Failed' | 'Rolled Back';
+  performedBy: string;
+  irdPanNumber?: string;
+  irdInvoicePrefix?: string;
+  irdStartingSequence?: number;
+  preservedManualInvoicesCount: number;
+  preservedJournalEntriesCount: number;
+  errorLogs: string[];
+  rollbackStatus: 'Not Required' | 'Rolled Back Cleanly' | 'Rollback Failed';
+}
+
 
 

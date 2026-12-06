@@ -16,12 +16,16 @@ import {
   clearBrowserPortalParams,
   getDemoSessionMode,
   getUrlSubdomainIfPresent,
+  hasTenantModule,
   isDemoSessionActive,
   isDeveloperSubdomainHost,
   isIrdBillingMode,
+  TenantModuleKey,
   loadDemoTenantWorkspaceSnapshot,
+  matchesTenantCompanyInput,
   normalizeCompanySlug,
   readDemoDevelopers,
+  readLiveTenantsMirror,
   saveDemoTenantWorkspaceSnapshot,
   setActiveTenantSubdomain,
   setDemoSessionMode,
@@ -39,6 +43,7 @@ import {
   TabType, 
   Navigation 
 } from './components/Navigation';
+import { ensureCustomerUid, generatePassengerUid } from './utils/customerUid';
 import { Navbar } from './components/Navbar';
 import { WorkshopOverview } from './components/dashboard/WorkshopOverview';
 import { InventoryManagement } from './components/inventory/InventoryManagement';
@@ -48,6 +53,8 @@ import { BillingManagement } from './components/billing/BillingManagement';
 import { SalesBillingModule } from './components/billing/SalesBillingModule';
 import { PrintEstimateBillModal, EstimateBillData } from './components/billing/PrintEstimateBillModal';
 import { AccountingReports } from './components/accounting/AccountingReports';
+import { SecurityAuditVatModule } from './components/security/SecurityAuditVatModule';
+import { TradeReportsModule } from './components/trade/TradeReportsModule';
 import { WarrantyManagement } from './components/warranty/WarrantyManagement';
 import { AdminMasterSettings } from './components/admin/AdminMasterSettings';
 import { AnalyticsDashboard } from './components/analytics/AnalyticsDashboard';
@@ -63,6 +70,7 @@ import { CloudSyncModal } from './components/common/CloudSyncModal';
 import { PrintInvoiceModal } from './components/common/PrintInvoiceModal';
 import { PrintGatePassModal } from './components/common/PrintGatePassModal';
 import { KeyboardShortcutsModal } from './components/common/KeyboardShortcutsModal';
+import { BrandLogo } from './components/common/BrandLogo';
 import { AuthScreen, AuthScreenMode } from './components/auth/AuthScreen';
 import {
   ensureGlobalEscapeListener,
@@ -95,7 +103,18 @@ import {
   ReadyNotificationLog,
   ManualInvoiceRecord,
   SalesPaymentReceipt,
-  ManualSalesReturnRecord
+  ManualSalesReturnRecord,
+  DeliveryChallan,
+  PurchaseReturnRecord,
+  AreaAgentRecord,
+  BankReconciliationEntry,
+  VoucherLockConfig,
+  TenantAuditLogEntry,
+  PostDatedCheque,
+  LetterOfCredit,
+  ImportCostingRecord,
+  BillingTemplateConfig,
+  CbmsSubmissionLog
 } from './types';
 import { TaxInvoiceGenerationOptions } from './components/billing/GenerateTaxInvoiceModal';
 import {
@@ -103,12 +122,17 @@ import {
   buildCashierVoucherJournalEntry,
   buildCreditNoteJournalEntry,
   buildInvoiceJournalEntry,
+  buildManualInvoiceJournalEntry,
+  buildManualPaymentJournalEntry,
+  buildManualSalesReturnJournalEntry,
   buildPaymentJournalEntry,
   buildPurchaseReceiptJournalEntry,
+  buildPurchaseReturnJournalEntry,
   generateUniqueId,
   getNepalFiscalYear,
   getNextSequentialDocNumber,
   isCreditNoteInvoice,
+  postJournalEntryIdempotent,
   recomputeGlBalancesFromJournal,
   round2,
   toNepalBsDate,
@@ -226,7 +250,7 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [developerIdentity, setDeveloperIdentity] = useState<{ name: string; email: string }>({
     name: 'Platform Developer',
-    email: 'dev@autocraftpro.com.np',
+    email: `dev@${APP_ROOT_DOMAIN}`,
   });
   const [isDemoMode, setIsDemoMode] = useState<boolean>(() => isDemoSessionActive());
   const [allTenants, setAllTenants] = useState<TenantRecord[]>([]);
@@ -246,7 +270,18 @@ export default function App() {
   const cloudSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+  const [activeSubTabs, setActiveSubTabs] = useState<Partial<Record<TabType, string>>>({});
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+
+  const handleSelectSidebarSubTab = useCallback((tab: TabType, subTab: string) => {
+    setActiveTab(tab);
+    setActiveSubTabs((prev) => ({ ...prev, [tab]: subTab }));
+    setIsMobileNavOpen(false);
+  }, []);
+
+  const handleModuleSubTabChange = useCallback((tab: TabType, subTab: string) => {
+    setActiveSubTabs((prev) => (prev[tab] === subTab ? prev : { ...prev, [tab]: subTab }));
+  }, []);
   const [isCloudModalOpen, setIsCloudModalOpen] = useState(false);
   const [printInvoice, setPrintInvoice] = useState<Invoice | null>(null);
   const [printGatePass, setPrintGatePass] = useState<GatePass | null>(null);
@@ -589,7 +624,7 @@ export default function App() {
 
           setDeveloperIdentity({
             name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Platform Developer',
-            email: fbUser.email || 'developer@autocraftpro.com.np',
+            email: fbUser.email || `developer@${APP_ROOT_DOMAIN}`,
           });
           setAllTenants(resolved.allTenants);
           setActiveTenant(null);
@@ -680,7 +715,7 @@ export default function App() {
         if (developerFlag) {
           setDeveloperIdentity({
             name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Platform Developer',
-            email: fbUser.email || 'developer@autocraftpro.com.np',
+            email: fbUser.email || `developer@${APP_ROOT_DOMAIN}`,
           });
           setAllTenants(resolved.allTenants);
           setSurfaceMode('developer_portal');
@@ -740,12 +775,9 @@ export default function App() {
     };
 
     const isModuleEnabled = (tab: TabType): boolean => {
-      if (tab === 'dashboard' || tab === 'jobcards' || tab === 'admin_settings' || tab === 'admin') return true;
-      if (tab === 'sales_billing') return !isIrdMode;
-      if (!isIrdMode && (tab === 'billing' || tab === 'accounting')) return false;
-      const mods = activeTenant?.enabledModules;
-      if (!mods || mods.length === 0) return true;
-      return (mods as string[]).includes(tab);
+      if (tab === 'dashboard' || tab === 'jobcards' || tab === 'admin_settings' || tab === 'admin' || tab === 'support') return true;
+      if (tab === 'billing') return isIrdMode;
+      return hasTenantModule(activeTenant, tab as TenantModuleKey);
     };
 
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
@@ -806,18 +838,12 @@ export default function App() {
     ) {
       return;
     }
-    if (!isIrdMode && (activeTab === 'billing' || activeTab === 'accounting')) {
+    if (!isIrdMode && activeTab === 'billing') {
       setActiveTab('sales_billing');
       return;
     }
-    if (isIrdMode && activeTab === 'sales_billing') {
-      setActiveTab('billing');
-      return;
-    }
-    if (activeTab === 'sales_billing') return;
 
-    const mods = activeTenant?.enabledModules;
-    if (mods && mods.length > 0 && !(mods as string[]).includes(activeTab)) {
+    if (!hasTenantModule(activeTenant, activeTab as TenantModuleKey)) {
       setActiveTab('dashboard');
     }
   }, [activeTab, activeTenant, isIrdMode]);
@@ -1030,7 +1056,6 @@ export default function App() {
     async (companyName: string, email: string, password: string) => {
       setAuthError(null);
       const normalizedEmail = email.trim().toLowerCase();
-      const slug = normalizeCompanySlug(companyName);
       manualAuthFlowRef.current = true;
       loginIntentRef.current = { type: 'workspace', companyName };
 
@@ -1120,19 +1145,38 @@ export default function App() {
           password.length >= 6 &&
           (errCode === 'auth/operation-not-allowed' ||
             errCode === 'auth/invalid-credential' ||
+            errCode === 'auth/wrong-password' ||
             errCode === 'auth/user-not-found')
         ) {
           setDemoSessionMode('workspace');
           const demoTenants = await apiClient.listAllTenants();
-          const matchedTenant = demoTenants.find(
-            (t) =>
-              t.subdomain.toLowerCase() === slug ||
-              t.companyName.toLowerCase() === companyName.trim().toLowerCase() ||
-              normalizeCompanySlug(t.companyName) === slug
+          const matchedDemoTenant = demoTenants.find((t) =>
+            matchesTenantCompanyInput(t, companyName)
           );
+          const matchedLiveMirrorTenant = readLiveTenantsMirror().find((t) =>
+            matchesTenantCompanyInput(t, companyName)
+          );
+
+          const matchedTenant =
+            matchedDemoTenant ||
+            (matchedLiveMirrorTenant &&
+            (errCode === 'auth/operation-not-allowed' ||
+              matchedLiveMirrorTenant.authProvisionStatus?.authCreated === false)
+              ? matchedLiveMirrorTenant
+              : undefined);
 
           if (!matchedTenant) {
             setDemoSessionMode(null);
+            if (matchedLiveMirrorTenant) {
+              throw new Error(
+                `Invalid email or password for "${matchedLiveMirrorTenant.companyName}". Check your credentials, sign in with Google, or click Forgot Password.`
+              );
+            }
+            if (errCode !== 'auth/operation-not-allowed') {
+              throw new Error(
+                `Invalid email or password for "${companyName}". Verify your work email and password, use "Sign in with Google", or click "Forgot Password".`
+              );
+            }
             throw new Error(`No provisioned company workspace found for "${companyName}".`);
           }
 
@@ -1323,6 +1367,14 @@ export default function App() {
 
   // --- USER SWITCHER ---
   const handleSwitchUser = (userId: string) => {
+    const target = (db.users || []).find((u) => u.id === userId);
+    if (
+      target &&
+      (target.verificationStatus === 'Pending Developer Approval' ||
+        target.verificationStatus === 'Rejected')
+    ) {
+      return;
+    }
     storage.setCurrentUser(userId);
     setDb(storage.getDatabase());
   };
@@ -1425,19 +1477,20 @@ export default function App() {
         }
       }
 
-      return {
+      return ensureCustomerUid({
         ...cust,
         phone: cleanPhone || cust.phone,
         name: cleanName || cust.name,
         lastVisit: visitDate || cust.lastVisit,
         vehicles: existingVehicles,
-      };
+      });
     });
 
     if (!matchedExisting && (cleanName || cleanPhone)) {
       const vehicleSnap = buildVehicleSnapshot();
       const createdCustomer: Customer = {
         id: jc.customerId || generateUniqueId('CUST'),
+        customerUid: generatePassengerUid(updatedList),
         name: cleanName || `Customer (${cleanPhone})`,
         phone: cleanPhone,
         email: cleanName ? `${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@nepalmail.com` : '',
@@ -2922,12 +2975,20 @@ export default function App() {
   };
 
   const handleAddJournalEntry = (newEntry: GLJournalEntry) => {
-    const updatedEntries = [newEntry, ...(db.journalEntries || [])];
-    const updatedAccounts = applyJournalEntryToAccounts(db.glAccounts || [], newEntry);
+    const lockCfg = db.voucherLockConfig;
+    if (lockCfg?.auditorLocked) return;
+    if (lockCfg?.voucherLockedBeforeDate && newEntry.date <= lockCfg.voucherLockedBeforeDate) return;
+
+    const result = postJournalEntryIdempotent(
+      db.journalEntries || [],
+      db.glAccounts || [],
+      newEntry
+    );
+    if (!result.posted) return;
 
     updateDb({
-      journalEntries: updatedEntries,
-      glAccounts: updatedAccounts
+      journalEntries: result.journalEntries,
+      glAccounts: result.glAccounts
     });
   };
 
@@ -2979,7 +3040,7 @@ export default function App() {
       return o;
     });
 
-    // NON-IRD MODE: Sync return directly to Sales & Billing (ManualSalesReturnRecord) — NO IRD Credit Note / GL entry
+    // NON-IRD MODE: Sync return directly to Sales & Purchase (ManualSalesReturnRecord) AND post idempotently into Shared Financial Accounting!
     if (!isIrdMode) {
       const subAdj = round2(returnData.totalRefundAmount / 1.13);
       const vatAdj = round2(returnData.totalRefundAmount - subAdj);
@@ -3014,12 +3075,17 @@ export default function App() {
         createdAt: new Date().toISOString()
       };
 
+      const retJv = buildManualSalesReturnJournalEntry(manualReturn, (db.journalEntries || []).length);
+      const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], retJv);
+
       updateDb({
         partsSalesReturns: updatedReturns,
         manualSalesReturns: [manualReturn, ...(db.manualSalesReturns || [])],
         parts: updatedParts,
         customers: updatedCustomers,
-        partsSalesOrders: updatedSalesOrders
+        partsSalesOrders: updatedSalesOrders,
+        journalEntries: posted.journalEntries,
+        glAccounts: posted.glAccounts
       });
       return;
     }
@@ -3259,11 +3325,17 @@ export default function App() {
   };
 
   const handleAddManualInvoice = (inv: ManualInvoiceRecord, initialReceipt?: SalesPaymentReceipt) => {
+    // Post Manual Invoice into Shared Double-Entry Accounting Engine idempotently (works for Non-IRD & IRD tenants!)
+    const invJv = buildManualInvoiceJournalEntry(inv, (db.journalEntries || []).length);
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], invJv);
+
     updateDb({
       manualInvoices: [inv, ...(db.manualInvoices || [])],
       manualSalesPayments: initialReceipt
         ? [initialReceipt, ...(db.manualSalesPayments || [])]
-        : db.manualSalesPayments || []
+        : db.manualSalesPayments || [],
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts
     });
   };
 
@@ -3296,9 +3368,15 @@ export default function App() {
         updatedAt: new Date().toISOString()
       };
     });
+
+    const payJv = buildManualPaymentJournalEntry(receipt, (db.journalEntries || []).length);
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], payJv);
+
     updateDb({
       manualSalesPayments: nextReceipts,
-      manualInvoices: nextInvoices
+      manualInvoices: nextInvoices,
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts
     });
   };
 
@@ -3311,9 +3389,86 @@ export default function App() {
         return { ...p, currentStock: p.currentStock + hit.quantity };
       });
     }
+
+    const retJv = buildManualSalesReturnJournalEntry(ret, (db.journalEntries || []).length);
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], retJv);
+
     updateDb({
       manualSalesReturns: [ret, ...(db.manualSalesReturns || [])],
-      parts: nextParts
+      parts: nextParts,
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts
+    });
+  };
+
+  // --- EXTENDED SALES & PURCHASE, ACCOUNTING, SECURITY/AUDIT/VAT & TRADE HANDLERS ---
+  const handleAddDeliveryChallan = (challan: DeliveryChallan) => {
+    updateDb({ deliveryChallans: [challan, ...(db.deliveryChallans || [])] });
+  };
+
+  const handleAddPurchaseReturn = (ret: PurchaseReturnRecord) => {
+    const prJv = buildPurchaseReturnJournalEntry(ret, (db.journalEntries || []).length);
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], prJv);
+    updateDb({
+      purchaseReturns: [ret, ...(db.purchaseReturns || [])],
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts
+    });
+  };
+
+  const handleAddAreaAgent = (record: AreaAgentRecord) => {
+    updateDb({ areaAgents: [record, ...(db.areaAgents || [])] });
+  };
+
+  const handleUpsertBankRecon = (entry: BankReconciliationEntry) => {
+    const existing = db.bankReconciliations || [];
+    const next = existing.some((r) => r.id === entry.id)
+      ? existing.map((r) => (r.id === entry.id ? entry : r))
+      : [entry, ...existing];
+    updateDb({ bankReconciliations: next });
+  };
+
+  const handleUpdateVoucherLockConfig = (config: VoucherLockConfig) => {
+    updateDb({ voucherLockConfig: config });
+  };
+
+  const handleAppendAuditLog = (log: Omit<TenantAuditLogEntry, 'id' | 'timestamp'>) => {
+    const entry: TenantAuditLogEntry = {
+      ...log,
+      id: generateUniqueId('AUD'),
+      timestamp: new Date().toISOString()
+    };
+    updateDb({ tenantAuditLogs: [entry, ...(db.tenantAuditLogs || [])].slice(0, 500) });
+  };
+
+  const handleAddPdc = (pdc: PostDatedCheque) => {
+    updateDb({ postDatedCheques: [pdc, ...(db.postDatedCheques || [])] });
+  };
+
+  const handleUpdatePdcStatus = (id: string, status: PostDatedCheque['status']) => {
+    updateDb({
+      postDatedCheques: (db.postDatedCheques || []).map((p) =>
+        p.id === id ? { ...p, status, clearedDate: status === 'Cleared' ? new Date().toISOString().slice(0, 10) : p.clearedDate } : p
+      )
+    });
+  };
+
+  const handleAddLc = (lc: LetterOfCredit) => {
+    updateDb({ lettersOfCredit: [lc, ...(db.lettersOfCredit || [])] });
+  };
+
+  const handleAddImportCosting = (rec: ImportCostingRecord) => {
+    updateDb({ importCostings: [rec, ...(db.importCostings || [])] });
+  };
+
+  const handleSaveBillingTemplate = (cfg: BillingTemplateConfig) => {
+    updateDb({ billingTemplateConfig: cfg });
+  };
+
+  const handleVerifyAndSyncCbms = (updatedInv: Invoice, log: CbmsSubmissionLog) => {
+    updateDb({
+      invoices: (db.invoices || []).map((i) => (i.id === updatedInv.id ? updatedInv : i)),
+      cbmsLogs: [log, ...(db.cbmsLogs || [])].slice(0, 300)
     });
   };
 
@@ -3386,18 +3541,22 @@ export default function App() {
   const handleAddCustomer = (customer: Customer) => {
     const liveDb = storage.getDatabase();
     const existing = liveDb.customers || [];
-    const updated = existing.some((c) => c.id === customer.id)
-      ? existing.map((c) => (c.id === customer.id ? customer : c))
-      : [customer, ...existing];
+    const normalizedCustomer: Customer = customer.customerUid
+      ? customer
+      : { ...customer, customerUid: generatePassengerUid(existing) };
+    const updated = existing.some((c) => c.id === normalizedCustomer.id)
+      ? existing.map((c) => (c.id === normalizedCustomer.id ? normalizedCustomer : c))
+      : [normalizedCustomer, ...existing];
     updateDb({ customers: updated });
   };
 
   const handleUpdateCustomer = (customer: Customer) => {
     const liveDb = storage.getDatabase();
     const existing = liveDb.customers || [];
-    const updated = existing.some((c) => c.id === customer.id)
-      ? existing.map((c) => (c.id === customer.id ? customer : c))
-      : [customer, ...existing];
+    const normalizedCustomer = ensureCustomerUid(customer);
+    const updated = existing.some((c) => c.id === normalizedCustomer.id)
+      ? existing.map((c) => (c.id === normalizedCustomer.id ? normalizedCustomer : c))
+      : [normalizedCustomer, ...existing];
     updateDb({ customers: updated });
   };
 
@@ -3533,24 +3692,21 @@ export default function App() {
 
   if (!authReady || isCloudHydrating) {
     return (
-      <div className="min-h-screen bg-[#F1F5F9] flex items-center justify-center p-6 font-sans text-[#0F172A]">
-        <div className="bg-white rounded-2xl shadow-lg border border-[#E2E8F0] px-8 py-7 max-w-sm w-full text-center space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-[#0F3D5E] text-white flex items-center justify-center mx-auto shadow-sm">
-            <Wrench className="w-5 h-5 text-[#0EA5E9]" />
+      <div className="min-h-screen bg-[#F4F6F9] flex items-center justify-center p-6 font-sans text-[#0F172A]">
+        <div className="bg-[#FFFFFF] rounded-xl shadow-sm border border-[#E2E8F0] px-8 py-7 max-w-sm w-full text-center space-y-4">
+          <div className="flex justify-center">
+            <BrandLogo size="lg" />
           </div>
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-[#0F172A] tracking-tight">AutoCraft Pro</h2>
-            <p className="text-xs text-[#64748B]">
-              {isCloudHydrating ? 'Loading your workshop workspace...' : 'Verifying session...'}
-            </p>
-          </div>
-          <Loader2 className="w-5 h-5 animate-spin text-[#0EA5E9] mx-auto" />
+          <p className="text-xs text-[#64748B]">
+            {isCloudHydrating ? 'Loading your workshop workspace...' : 'Verifying session...'}
+          </p>
+          <Loader2 className="w-5 h-5 animate-spin text-[#2450e6] mx-auto" />
         </div>
       </div>
     );
   }
 
-  // Surface 1: Full-Fledged Public Website (autocraftpro.com.np)
+  // Surface 1: Full-Fledged Public Website (autocraftpro.net)
   if (surfaceMode === 'public_site') {
     return (
       <PublicWebsite
@@ -3613,9 +3769,9 @@ export default function App() {
     );
   }
 
-  // Surface 3 (Authenticated): Isolated Tenant Workshop Workspace (<company>.autocraftpro.com.np)
+  // Surface 3 (Authenticated): Isolated Tenant Workshop Workspace (<company>.autocraftpro.net)
   return (
-    <div className="min-h-screen bg-[#F1F5F9] text-[#0F172A] font-sans">
+    <div className="min-h-screen bg-[#F4F6F9] text-[#0F172A] font-sans">
       {/* Fixed Responsive Left Sidebar (Pure Tenant Workshop ERP — Zero Developer Controls) */}
       <Navigation
         activeTab={activeTab}
@@ -3623,6 +3779,8 @@ export default function App() {
           setActiveTab(tab);
           setIsMobileNavOpen(false);
         }}
+        activeSubTabs={activeSubTabs}
+        onSelectSubTab={handleSelectSidebarSubTab}
         userRole={currentUser.role}
         activeTenant={activeTenant}
         badges={{
@@ -3643,7 +3801,7 @@ export default function App() {
 
       {/* Main Content Area (Offset on desktop screens by fixed left sidebar) */}
       <div id="app-main-shell" className="lg:pl-64 xl:pl-72 flex flex-col min-h-screen min-w-0 w-full transition-[padding] duration-200">
-        {/* Top Universal Navbar (Shows Company Name, <company>.autocraftpro.com.np, FY & PAN/VAT strictly post-login) */}
+        {/* Top Universal Navbar (Shows Company Name, <company>.autocraftpro.net, FY & PAN/VAT strictly post-login) */}
         <Navbar
           profile={db.profile}
           activeTenant={activeTenant}
@@ -3720,6 +3878,8 @@ export default function App() {
               onGenerateOtcInvoice={handleGenerateOtcInvoice}
               isIrdMode={isIrdMode}
               onOpenOtcEstimateBill={handleOpenOtcEstimateBill}
+              externalSubTab={activeSubTabs.inventory}
+              onSubTabChange={(sub) => handleModuleSubTabChange('inventory', sub)}
             />
           )}
 
@@ -3757,10 +3917,12 @@ export default function App() {
               openIntakeTrigger={quickIntakeTrigger}
               initialOpenJobCardRef={pendingOpenJobCardRef}
               onConsumeInitialOpenJobCard={() => setPendingOpenJobCardRef(null)}
+              externalSubTab={activeSubTabs.jobcards}
+              onSubTabChange={(sub) => handleModuleSubTabChange('jobcards', sub)}
             />
           )}
 
-          {/* TAB 4A: Billing & Invoicing (IRD / CBMS Mode) */}
+          {/* TAB 4A: Invoicing & IRD Tax (Optional Integration — IRD-Integrated Tenants Only) */}
           {activeTab === 'billing' && isIrdMode && (
             <BillingManagement
               invoices={db.invoices}
@@ -3768,6 +3930,7 @@ export default function App() {
               customers={db.customers}
               availableParts={db.parts}
               cashierVouchers={db.cashierVouchers || []}
+              cbmsLogs={db.cbmsLogs || []}
               userRole={currentUser.role}
               gatePasses={db.gatePasses || []}
               profile={effectiveProfile}
@@ -3778,24 +3941,32 @@ export default function App() {
               onRecordPayment={handleRecordPayment}
               onCreateCreditNote={handleCreateCreditNote}
               onAddCashierVoucher={handleAddCashierVoucher}
+              onVerifyAndSyncCbms={handleVerifyAndSyncCbms}
               onViewGatePass={(gp) => setPrintGatePass(gp)}
+              externalSubTab={activeSubTabs.billing}
+              onSubTabChange={(sub) => handleModuleSubTabChange('billing', sub)}
             />
           )}
 
-          {/* TAB 4B: Sales & Billing (Non-IRD / Non-CBMS Manual Register & Estimate Mode) */}
-          {activeTab === 'sales_billing' && !isIrdMode && (
+          {/* TAB 4B: Sales & Purchase (Shared Core Module — Available to BOTH Non-IRD and IRD Tenants) */}
+          {activeTab === 'sales_billing' && hasTenantModule(activeTenant, 'sales_billing') && (
             <SalesBillingModule
               profile={effectiveProfile}
               currentUser={currentUser}
+              isIrdMode={isIrdMode}
               customers={db.customers || []}
               vehicles={(db.customers || []).flatMap((c) => c.vehicles || [])}
               jobCards={db.jobCards || []}
               parts={db.parts || []}
               quotations={db.partsQuotations || []}
               salesOrders={db.partsSalesOrders || []}
+              purchaseOrders={db.purchaseOrders || []}
               manualInvoices={db.manualInvoices || []}
               paymentReceipts={db.manualSalesPayments || []}
               salesReturns={db.manualSalesReturns || []}
+              deliveryChallans={db.deliveryChallans || []}
+              purchaseReturns={db.purchaseReturns || []}
+              areaAgents={db.areaAgents || []}
               gatePasses={db.gatePasses || []}
               onCreateQuotation={handleCreateQuotation}
               onUpdateQuotation={handleUpdateQuotation}
@@ -3804,9 +3975,14 @@ export default function App() {
               onDeleteManualInvoice={handleDeleteManualInvoice}
               onRecordPayment={handleRecordManualPayment}
               onAddSalesReturn={handleAddManualSalesReturn}
+              onAddChallan={handleAddDeliveryChallan}
+              onAddPurchaseReturn={handleAddPurchaseReturn}
+              onAddAreaAgent={handleAddAreaAgent}
               onPrintEstimateBill={(data) => setPrintEstimateBill(data)}
               onIssueGatePassForManualSale={handleIssueGatePassForManualSale}
               onOpenGatePass={(gp) => setPrintGatePass(gp)}
+              externalSubTab={activeSubTabs.sales_billing}
+              onSubTabChange={(sub) => handleModuleSubTabChange('sales_billing', sub)}
             />
           )}
 
@@ -3818,6 +3994,8 @@ export default function App() {
               jobCards={db.jobCards || []}
               customers={db.customers || []}
               userRole={currentUser.role}
+              externalSubTab={activeSubTabs.warranty}
+              onSubTabChange={(sub) => handleModuleSubTabChange('warranty', sub)}
               onAddWarrantyRecord={handleAddWarrantyRecord}
               onCreateWarrantyClaim={handleAddWarrantyClaim}
               onUpdateWarrantyClaim={handleUpdateWarrantyClaim}
@@ -3836,21 +4014,87 @@ export default function App() {
               onAddCustomer={handleAddCustomer}
               onUpdateCustomer={handleUpdateCustomer}
               onViewJobCard={() => setActiveTab('jobcards')}
+              externalSubTab={activeSubTabs.customers}
+              onSubTabChange={(sub) => handleModuleSubTabChange('customers', sub)}
             />
           )}
 
-          {/* TAB 8: Complete Accounting, Nepal VAT & P&L */}
-          {activeTab === 'accounting' && (
+          {/* TAB 8: Shared Financial Accounting Engine (Available to BOTH Non-IRD and IRD Tenants) */}
+          {activeTab === 'accounting' && hasTenantModule(activeTenant, 'accounting') && (
             <AccountingReports
               invoices={db.invoices || []}
+              manualInvoices={db.manualInvoices || []}
+              bankReconciliations={db.bankReconciliations || []}
               parts={db.parts || []}
-              profile={db.profile}
+              profile={effectiveProfile}
               glAccounts={db.glAccounts || []}
               journalEntries={db.journalEntries || []}
               purchaseOrders={db.purchaseOrders || []}
+              currentUserName={currentUser.name}
+              isIrdMode={isIrdMode}
               onAddJournalEntry={handleAddJournalEntry}
               onAddGLAccount={handleAddGLAccount}
+              onUpsertBankRecon={handleUpsertBankRecon}
               userRole={currentUser.role}
+              externalSubTab={activeSubTabs.accounting}
+              onSubTabChange={(sub) => handleModuleSubTabChange('accounting', sub)}
+            />
+          )}
+
+          {/* TAB 8B: Security, Audit & VAT Compliance (Shared Core Module) */}
+          {activeTab === 'security_audit_vat' && hasTenantModule(activeTenant, 'security_audit_vat') && (
+            <SecurityAuditVatModule
+              profile={effectiveProfile}
+              users={db.users || []}
+              currentUser={currentUser}
+              activeTenant={activeTenant}
+              isIrdMode={isIrdMode}
+              dbSnapshot={db}
+              invoices={db.invoices || []}
+              manualInvoices={db.manualInvoices || []}
+              manualSalesReturns={db.manualSalesReturns || []}
+              purchaseOrders={db.purchaseOrders || []}
+              purchaseReturns={db.purchaseReturns || []}
+              journalEntries={db.journalEntries || []}
+              voucherLockConfig={db.voucherLockConfig || { auditorLocked: false }}
+              auditLogs={db.tenantAuditLogs || []}
+              onUpdateVoucherLockConfig={handleUpdateVoucherLockConfig}
+              onAppendAuditLog={handleAppendAuditLog}
+              activeSubTab={activeSubTabs.security_audit_vat}
+              onSubTabChange={(sub) => handleModuleSubTabChange('security_audit_vat', sub)}
+            />
+          )}
+
+          {/* TAB 8C: Trade & Reports (Shared Core Module) */}
+          {activeTab === 'trade_reports' && hasTenantModule(activeTenant, 'trade_reports') && (
+            <TradeReportsModule
+              profile={effectiveProfile}
+              isIrdMode={isIrdMode}
+              postDatedCheques={db.postDatedCheques || []}
+              lettersOfCredit={db.lettersOfCredit || []}
+              importCostings={db.importCostings || []}
+              billingTemplateConfig={
+                db.billingTemplateConfig || {
+                  headerTitle: effectiveProfile.name,
+                  footerNote: 'Thank you for your business.',
+                  showLogo: true,
+                  showTerms: true,
+                  termsText: 'Standard warranty terms apply.',
+                  paperSize: 'A4',
+                  posQuickPrintEnabled: true,
+                }
+              }
+              partsSalesOrders={db.partsSalesOrders || []}
+              purchaseOrders={db.purchaseOrders || []}
+              manualInvoices={db.manualInvoices || []}
+              invoices={db.invoices || []}
+              onAddPdc={handleAddPdc}
+              onUpdatePdcStatus={handleUpdatePdcStatus}
+              onAddLc={handleAddLc}
+              onAddImportCosting={handleAddImportCosting}
+              onSaveBillingTemplate={handleSaveBillingTemplate}
+              activeSubTab={activeSubTabs.trade_reports}
+              onSubTabChange={(sub) => handleModuleSubTabChange('trade_reports', sub)}
             />
           )}
 
@@ -3867,6 +4111,8 @@ export default function App() {
               profile={db.profile}
               userRole={currentUser.role}
               onNavigateTab={(tab) => setActiveTab(tab)}
+              externalSubTab={activeSubTabs.analytics}
+              onSubTabChange={(sub) => handleModuleSubTabChange('analytics', sub)}
             />
           )}
 
@@ -3879,10 +4125,12 @@ export default function App() {
               userRole={currentUser.role}
               isCloudSynced={db.isCloudSynced}
               ownerUid={activeWorkspaceOwnerUid || firebaseUser?.uid || undefined}
+              externalSubTab={activeSubTabs.support}
+              onSubTabChange={(sub) => handleModuleSubTabChange('support', sub)}
             />
           )}
 
-          {/* TAB 10: Admin Master Settings (Staff, Rates, Bays, IRD) */}
+          {/* TAB 10: Admin Master Settings (Staff, Rates, Bays, Profile) */}
           {(activeTab === 'admin_settings' || activeTab === 'admin') && (
             <AdminMasterSettings
               profile={db.profile}
@@ -3893,6 +4141,9 @@ export default function App() {
               bays={db.bays || []}
               technicians={db.technicians || []}
               userRole={currentUser.role}
+              currentUser={currentUser}
+              externalSubTab={activeSubTabs.admin_settings}
+              onSubTabChange={(sub) => handleModuleSubTabChange('admin_settings', sub)}
               targetOwnerUid={activeWorkspaceOwnerUid || undefined}
               onSwitchUser={handleSwitchUser}
               onUpdateProfile={handleUpdateProfile}
@@ -3996,7 +4247,7 @@ export default function App() {
         >
           <div
             className={`px-4 py-2.5 flex items-center justify-between text-white ${
-              lifecycleToast.variant === 'locked' ? 'bg-[#0F3D5E]' : 'bg-[#16A34A]'
+              lifecycleToast.variant === 'locked' ? 'bg-[#2450e6]' : 'bg-[#16A34A]'
             }`}
           >
             <div className="flex items-center space-x-2">
@@ -4025,15 +4276,15 @@ export default function App() {
       {/* Non-Blocking Vehicle Ready & Pickup SMS Notification Banner */}
       {activeReadyToast && (
         <div className="fixed bottom-4 right-4 z-[60] max-w-md w-[calc(100%-2rem)] bg-white border border-[#16A34A] rounded-xl shadow-2xl overflow-hidden">
-          <div className="bg-[#0F3D5E] text-white px-4 py-2.5 flex items-center justify-between">
+          <div className="bg-[#2450e6] text-white px-4 py-2.5 flex items-center justify-between">
             <div className="flex items-center space-x-2">
-              <Bell className="w-4 h-4 text-[#0EA5E9]" />
+              <Bell className="w-4 h-4 text-white" />
               <span className="text-xs font-bold">Vehicle Ready for Pickup — SMS Alert</span>
             </div>
             <button
               type="button"
               onClick={() => setActiveReadyToast(null)}
-              className="text-slate-300 hover:text-white p-0.5"
+              className="text-white/80 hover:text-white p-0.5"
               aria-label="Close notification"
             >
               <X className="w-4 h-4" />
@@ -4044,7 +4295,7 @@ export default function App() {
               <span className="font-mono font-bold text-[#0F172A]">
                 {activeReadyToast.vehicleReg} · {activeReadyToast.jobCardNumber}
               </span>
-              <span className="text-[10px] font-mono text-[#0284C7] font-semibold">
+              <span className="text-[10px] font-mono text-[#2450e6] font-semibold">
                 B.S. {activeReadyToast.bsDate}
               </span>
             </div>
@@ -4052,7 +4303,7 @@ export default function App() {
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <a
                 href={`sms:${(activeReadyToast.recipientPhone || '').replace(/[^0-9+]/g, '')}?body=${encodeURIComponent(activeReadyToast.message)}`}
-                className="px-3 py-1.5 bg-[#0F3D5E] hover:bg-[#0c314c] text-white rounded-lg text-[11px] font-bold inline-flex items-center space-x-1.5 transition shadow-sm"
+                className="px-3 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-[11px] font-bold inline-flex items-center space-x-1.5 transition shadow-sm"
               >
                 <Send className="w-3 h-3" />
                 <span>SMS Customer ({activeReadyToast.recipientPhone})</span>

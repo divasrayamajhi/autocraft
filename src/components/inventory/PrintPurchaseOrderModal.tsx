@@ -37,7 +37,7 @@ export const PrintPurchaseOrderModal: React.FC<PrintPurchaseOrderModalProps> = (
         {/* Modal Toolbar (hidden in print) */}
         <div className="print:hidden flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-[#E2E8F0] bg-[#FFFFFF]">
           <div className="flex items-center space-x-2.5">
-            <span className="px-2.5 py-1 text-[11px] font-bold rounded-md bg-sky-50 text-[#0F3D5E] border border-sky-200 uppercase tracking-wide">
+            <span className="px-2.5 py-1 text-[11px] font-bold rounded-md bg-sky-50 text-[#2450e6] border border-sky-200 uppercase tracking-wide">
               Purchase Order
             </span>
             <h2 className="text-sm font-bold text-[#0F172A] font-mono">
@@ -57,7 +57,7 @@ export const PrintPurchaseOrderModal: React.FC<PrintPurchaseOrderModalProps> = (
           <div className="flex items-center space-x-2">
             <button
               onClick={handlePrint}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white text-xs font-semibold rounded-lg transition"
+              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-lg transition"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print A4 / Save PDF</span>

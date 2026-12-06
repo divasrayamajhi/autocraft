@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BrandLogo } from '../common/BrandLogo';
 import {
   Activity,
   AlertTriangle,
@@ -44,6 +45,7 @@ import {
   Sparkles,
   ToggleRight,
   Trash2,
+  UserCheck,
   UserPlus,
   Users,
   Wrench,
@@ -78,6 +80,7 @@ import {
 } from '../../services/apiClient';
 import {
   DeveloperPortalOpsState,
+  listLocalDemoStaffApprovals,
   loadDeveloperPortalOps,
   MigrationHistoryRecord,
   mutateDeveloperPortalOps,
@@ -86,7 +89,12 @@ import {
   SupportTicket,
   subscribeDeveloperPortalOps,
   TenantOnboardingProfile,
+  TenantStaffApprovalEntry,
+  updateLocalDemoStaffVerificationStatus,
 } from '../../services/developerPortalStore';
+import { firestoreSync } from '../../services/firestoreSyncService';
+import { auth } from '../../firebase';
+import { StaffVerificationStatus, UserAccount } from '../../types';
 import {
   subscribeSupportCloudForDeveloper,
   syncRemoteSessionLogToCloud,
@@ -94,6 +102,7 @@ import {
   syncSupportTicketToCloud,
 } from '../../services/supportRealtimeService';
 import { DataMigrationCentre } from './DataMigrationCentre';
+import { TenantBackupMigrationPanel } from './TenantBackupMigrationPanel';
 import { TenantOnboardingWizard } from './TenantOnboardingWizard';
 import { LiveSupportDesk } from './LiveSupportDesk';
 import { ApiIntegrationHub } from './ApiIntegrationHub';
@@ -103,11 +112,20 @@ import {
   KnowledgeBaseView,
   ReleaseManagementView,
 } from './ReleaseAndKnowledgeHub';
+import {
+  createTenantBackup,
+  listTenantBackups,
+  recordModuleHistory,
+} from '../../services/tenantBackupMigrationService';
+import { getTenantBillingMode, loadDemoTenantWorkspaceSnapshot } from '../../services/apiClient';
+import { storage } from '../../services/storageService';
 import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
 
 export type DeveloperPortalSection =
   | 'overview'
   | 'tenants'
+  | 'backup_migration'
+  | 'staff_approvals'
   | 'feature_flags'
   | 'migration'
   | 'support'
@@ -118,7 +136,7 @@ export type DeveloperPortalSection =
   | 'developers'
   | 'audit';
 
-type ManageTenantTab = 'identity' | 'onboarding' | 'security' | 'modules' | 'telemetry';
+type ManageTenantTab = 'identity' | 'users' | 'onboarding' | 'security' | 'modules' | 'telemetry';
 
 interface DeveloperConsoleProps {
   developerEmail: string;
@@ -374,9 +392,17 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
   const [isLoadingAudit, setIsLoadingAudit] = useState(false);
   const [auditFilter, setAuditFilter] = useState<'all' | 'tenant' | 'developer'>('all');
 
-  const hasAutoMeasuredRef = useRef(false);
+  // Tenant Staff Verification / Approval Queue State
+  const [staffApprovalEntries, setStaffApprovalEntries] = useState<TenantStaffApprovalEntry[]>([]);
+  const [isLoadingStaffApprovals, setIsLoadingStaffApprovals] = useState(false);
+  const [staffApprovalFilter, setStaffApprovalFilter] = useState<'pending' | 'verified' | 'rejected' | 'all'>('pending');
+  const [processingStaffKey, setProcessingStaffKey] = useState<string | null>(null);
 
-  useEscapeKey(isCreateOpen, () => setIsCreateOpen(false));
+  const hasAutoMeasuredRef = useRef(false);
+  const deletedTenantKeysRef = useRef<Set<string>>(new Set());
+
+  // Intentionally do NOT attach Escape auto-close to TenantOnboardingWizard (isCreateOpen)
+  // so pressing Escape while interacting with inputs/autofill/selects never closes onboarding mid-flow.
   useEscapeKey(Boolean(editingTenant), () => setEditingTenant(null));
   useEscapeKey(Boolean(deletingTenant), () => setDeletingTenant(null));
   useEscapeKey(isAddDevOpen, () => setIsAddDevOpen(false));
@@ -414,10 +440,264 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     }
   }, []);
 
+  const loadStaffApprovalEntries = useCallback(async () => {
+    setIsLoadingStaffApprovals(true);
+    try {
+      const localEntries = listLocalDemoStaffApprovals(tenants);
+      const mergedByIdentity = new Map<string, TenantStaffApprovalEntry>();
+      localEntries.forEach((entry) => {
+        mergedByIdentity.set(`${entry.ownerUid || entry.tenantSubdomain}:${entry.user.id}`, entry);
+      });
+
+      if (auth.currentUser) {
+        const cloudStaff = await firestoreSync.listAllStaffAccountsForDeveloper();
+        cloudStaff.forEach((item) => {
+          const matchedTenant = tenants.find((t) => t.ownerUid === item.ownerUid);
+          const tenantSub = matchedTenant?.subdomain || item.ownerUid.slice(0, 12);
+          const tenantName = matchedTenant?.companyName || `Workshop (${item.ownerUid.slice(0, 8)})`;
+          mergedByIdentity.set(`${item.ownerUid}:${item.user.id}`, {
+            key: `cloud:${item.docId}`,
+            docId: item.docId,
+            ownerUid: item.ownerUid,
+            tenantSubdomain: tenantSub,
+            tenantName,
+            source: 'cloud',
+            user: item.user,
+          });
+        });
+      }
+
+      const sorted = Array.from(mergedByIdentity.values()).sort((a, b) => {
+        const rank = (s?: StaffVerificationStatus) =>
+          s === 'Pending Developer Approval' ? 0 : s === 'Rejected' ? 1 : 2;
+        return rank(a.user.verificationStatus) - rank(b.user.verificationStatus);
+      });
+      setStaffApprovalEntries(sorted);
+    } catch {
+      // Non-blocking approval list fetch
+    } finally {
+      setIsLoadingStaffApprovals(false);
+    }
+  }, [tenants]);
+
   useEffect(() => {
     void loadDeveloperAccounts();
     void loadAuditLogs();
   }, [loadDeveloperAccounts, loadAuditLogs]);
+
+  useEffect(() => {
+    void loadStaffApprovalEntries();
+  }, [loadStaffApprovalEntries]);
+
+  const getTenantUsersDirectory = useCallback(
+    (tenant: TenantRecord): Array<{
+      id: string;
+      name: string;
+      username: string;
+      email: string;
+      phone: string;
+      role: UserAccount['role'];
+      isActive: boolean;
+      isPrimaryAdmin: boolean;
+      verificationStatus: StaffVerificationStatus;
+      requestedBy?: string;
+      requestedAt?: string;
+      approvedBy?: string;
+      approvedAt?: string;
+      rejectionReason?: string;
+      permissions?: UserAccount['permissions'];
+      source: 'cloud' | 'local' | 'tenant_admin';
+      approvalEntry?: TenantStaffApprovalEntry;
+    }> => {
+      const resultMap = new Map<
+        string,
+        {
+          id: string;
+          name: string;
+          username: string;
+          email: string;
+          phone: string;
+          role: UserAccount['role'];
+          isActive: boolean;
+          isPrimaryAdmin: boolean;
+          verificationStatus: StaffVerificationStatus;
+          requestedBy?: string;
+          requestedAt?: string;
+          approvedBy?: string;
+          approvedAt?: string;
+          rejectionReason?: string;
+          permissions?: UserAccount['permissions'];
+          source: 'cloud' | 'local' | 'tenant_admin';
+          approvalEntry?: TenantStaffApprovalEntry;
+        }
+      >();
+
+      const normalizedAdminEmail = (tenant.adminEmail || '').trim().toLowerCase();
+
+      // 1. Always seed the Primary Tenant Admin from the provisioned tenant record
+      if (normalizedAdminEmail) {
+        resultMap.set(`email:${normalizedAdminEmail}`, {
+          id: 'USR-01',
+          name: `${tenant.companyName} Admin`,
+          username: normalizedAdminEmail.split('@')[0] || 'admin',
+          email: tenant.adminEmail || normalizedAdminEmail,
+          phone: tenant.contactNumber || '—',
+          role: 'Admin',
+          isActive: tenant.isActive,
+          isPrimaryAdmin: true,
+          verificationStatus:
+            tenant.adminEmailVerified === false ? 'Pending Developer Approval' : 'Verified',
+          permissions: {
+            canEditMasters: true,
+            canCreateJobCard: true,
+            canEditJobCard: true,
+            canIssueBill: true,
+            canManageInventory: true,
+            canViewFinancials: true,
+            canManageWarranty: true,
+          },
+          source: 'tenant_admin',
+        });
+      }
+
+      // 2. Include local workspace snapshot users (covers sandbox/demo & local records)
+      try {
+        const snapshot = loadDemoTenantWorkspaceSnapshot(tenant);
+        (snapshot.users || []).forEach((u) => {
+          const emailKey = (u.email || '').trim().toLowerCase();
+          const mapKey = emailKey ? `email:${emailKey}` : `id:${u.id}`;
+          const isPrimary = u.id === 'USR-01' || (Boolean(normalizedAdminEmail) && emailKey === normalizedAdminEmail);
+          resultMap.set(mapKey, {
+            id: u.id,
+            name: u.name,
+            username: u.username,
+            email: u.email || '—',
+            phone: u.phone || '—',
+            role: u.role,
+            isActive: u.isActive,
+            isPrimaryAdmin: isPrimary,
+            verificationStatus:
+              u.verificationStatus ||
+              (isPrimary && tenant.adminEmailVerified === false
+                ? 'Pending Developer Approval'
+                : 'Verified'),
+            requestedBy: u.requestedBy,
+            requestedAt: u.requestedAt,
+            approvedBy: u.approvedBy,
+            approvedAt: u.approvedAt,
+            rejectionReason: u.rejectionReason,
+            permissions: u.permissions,
+            source: 'local',
+          });
+        });
+      } catch {
+        // Ignore snapshot read issues
+      }
+
+      // 3. Merge authoritative Cloud Firestore + Staff Approval records for this tenant
+      staffApprovalEntries
+        .filter(
+          (entry) =>
+            entry.tenantSubdomain.toLowerCase() === tenant.subdomain.toLowerCase() ||
+            (Boolean(tenant.ownerUid) && entry.ownerUid === tenant.ownerUid)
+        )
+        .forEach((entry) => {
+          const u = entry.user;
+          const emailKey = (u.email || '').trim().toLowerCase();
+          const mapKey = emailKey ? `email:${emailKey}` : `id:${u.id}`;
+          const isPrimary = u.id === 'USR-01' || (Boolean(normalizedAdminEmail) && emailKey === normalizedAdminEmail);
+          resultMap.set(mapKey, {
+            id: u.id,
+            name: u.name,
+            username: u.username,
+            email: u.email || '—',
+            phone: u.phone || '—',
+            role: u.role,
+            isActive: u.isActive,
+            isPrimaryAdmin: isPrimary,
+            verificationStatus: u.verificationStatus || 'Verified',
+            requestedBy: u.requestedBy,
+            requestedAt: u.requestedAt,
+            approvedBy: u.approvedBy,
+            approvedAt: u.approvedAt,
+            rejectionReason: u.rejectionReason,
+            permissions: u.permissions,
+            source: entry.source,
+            approvalEntry: entry,
+          });
+        });
+
+      return Array.from(resultMap.values()).sort((a, b) => {
+        if (a.isPrimaryAdmin !== b.isPrimaryAdmin) return a.isPrimaryAdmin ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+    },
+    [staffApprovalEntries]
+  );
+
+  const handleStaffVerificationDecision = useCallback(
+    async (
+      entry: TenantStaffApprovalEntry,
+      status: StaffVerificationStatus,
+      rejectionReason?: string
+    ) => {
+      setProcessingStaffKey(entry.key);
+      try {
+        if (entry.source === 'cloud' && entry.docId && auth.currentUser) {
+          await firestoreSync.updateStaffVerificationStatus({
+            docId: entry.docId,
+            user: entry.user,
+            status,
+            actorEmail: developerEmail,
+            rejectionReason,
+          });
+        }
+        const matchedTenant = tenants.find(
+          (t) => t.ownerUid === entry.ownerUid || t.subdomain === entry.tenantSubdomain
+        );
+        if (matchedTenant) {
+          updateLocalDemoStaffVerificationStatus({
+            tenant: matchedTenant,
+            userId: entry.user.id,
+            status,
+            actorEmail: developerEmail,
+            rejectionReason,
+          });
+        }
+        setStaffApprovalEntries((prev) =>
+          prev.map((item) =>
+            item.key === entry.key
+              ? {
+                  ...item,
+                  user: {
+                    ...item.user,
+                    verificationStatus: status,
+                    isActive: status === 'Verified',
+                    approvedBy: developerEmail,
+                    approvedAt: new Date().toISOString(),
+                    rejectionReason: status === 'Rejected' ? rejectionReason : undefined,
+                  },
+                }
+              : item
+          )
+        );
+        notify(
+          'success',
+          status === 'Verified'
+            ? `Approved & verified ${entry.user.name} (${entry.user.role}) for ${entry.tenantName}.`
+            : `Marked ${entry.user.name} (${entry.tenantName}) as ${status}.`
+        );
+      } catch (err) {
+        notify(
+          'error',
+          err instanceof Error ? err.message : 'Unable to update staff verification status.'
+        );
+      } finally {
+        setProcessingStaffKey(null);
+      }
+    },
+    [developerEmail, notify, tenants]
+  );
 
   // Measure live telemetry automatically once when unmeasured tenants first arrive
   useEffect(() => {
@@ -428,7 +708,13 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       void Promise.all(
         tenants.map((t) => apiClient.measureTenantTelemetry(t).catch(() => t))
       ).then((measured) => {
-        if (active) onTenantsChange(measured);
+        if (!active) return;
+        const filtered = measured.filter(
+          (t) =>
+            !deletedTenantKeysRef.current.has(t.id) &&
+            !deletedTenantKeysRef.current.has(t.subdomain.toLowerCase())
+        );
+        onTenantsChange(filtered);
       });
       return () => {
         active = false;
@@ -440,8 +726,13 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     setIsRefreshingAll(true);
     try {
       const freshList = await apiClient.listAllTenants();
+      const nonDeleted = freshList.filter(
+        (t) =>
+          !deletedTenantKeysRef.current.has(t.id) &&
+          !deletedTenantKeysRef.current.has(t.subdomain.toLowerCase())
+      );
       const measured = await Promise.all(
-        freshList.map((tenant) => apiClient.measureTenantTelemetry(tenant).catch(() => tenant))
+        nonDeleted.map((tenant) => apiClient.measureTenantTelemetry(tenant).catch(() => tenant))
       );
       onTenantsChange(measured);
       void loadAuditLogs();
@@ -501,6 +792,8 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     setIsSaving(true);
     try {
       const created = await apiClient.createTenantAsDeveloper(payload);
+      deletedTenantKeysRef.current.delete(created.id);
+      deletedTenantKeysRef.current.delete(created.subdomain.toLowerCase());
       const measured = await apiClient.measureTenantTelemetry(created).catch(() => created);
       const finalRecord: TenantRecord = {
         ...measured,
@@ -553,6 +846,18 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
   const handleSaveFeatureFlags = async (tenant: TenantRecord, nextModules: TenantModuleKey[]) => {
     try {
+      // Automatic encrypted pre-module-change backup before modifying tenant entitlements
+      const prevMode = getTenantBillingMode(tenant);
+      const nextMode = nextModules.includes('billing') ? 'ird_integrated' : 'non_ird';
+      const dbSnap = loadDemoTenantWorkspaceSnapshot(tenant) || storage.getDatabase();
+      const backup = await createTenantBackup({
+        tenant,
+        databaseSnapshot: dbSnap,
+        backupType: 'automatic_module_change',
+        createdBy: developerEmail,
+        notes: `Automatic encrypted backup before module change (${prevMode} -> ${nextMode})`,
+      });
+
       const updated = await apiClient.updateTenantAsDeveloper(tenant.subdomain, {
         enabledModules: nextModules,
       });
@@ -561,11 +866,23 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
         ...updated,
         collectionBreakdown: tenant.collectionBreakdown,
       };
+      recordModuleHistory({
+        tenantId: tenant.id,
+        tenantSubdomain: tenant.subdomain,
+        tenantName: tenant.companyName,
+        previousBillingMode: prevMode,
+        newBillingMode: nextMode,
+        previousModules: tenant.enabledModules || [],
+        newModules: nextModules,
+        backupId: backup.id,
+        performedBy: developerEmail,
+        reason: 'Updated module entitlements via Developer Portal Feature Flags',
+      });
       onTenantsChange(tenants.map((t) => (t.id === merged.id ? merged : t)));
       void loadAuditLogs();
       notify(
         'success',
-        `Updated feature flags for "${tenant.companyName}" (${nextModules.length} active modules).`
+        `Auto-backed up (${backup.id}) & updated modules for "${tenant.companyName}" (${nextModules.length} active modules, ${nextMode === 'ird_integrated' ? 'IRD-Integrated' : 'Non-IRD'}).`
       );
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to update tenant feature flags.');
@@ -798,20 +1115,31 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
   const handleConfirmDeleteTenant = async () => {
     if (!deletingTenant) return;
+    const targetTenant = deletingTenant;
     setIsSaving(true);
     try {
-      await apiClient.deleteTenantAsDeveloper(deletingTenant.subdomain);
-      onTenantsChange(tenants.filter((t) => t.id !== deletingTenant.id));
-      if (inspectedTenantId === deletingTenant.id) {
+      deletedTenantKeysRef.current.add(targetTenant.id);
+      deletedTenantKeysRef.current.add(targetTenant.subdomain.toLowerCase());
+      await apiClient.deleteTenantAsDeveloper(targetTenant.subdomain, targetTenant.id);
+      onTenantsChange(
+        tenants.filter(
+          (t) =>
+            t.id !== targetTenant.id &&
+            t.subdomain.toLowerCase() !== targetTenant.subdomain.toLowerCase()
+        )
+      );
+      if (inspectedTenantId === targetTenant.id) {
         setInspectedTenantId(null);
       }
-      if (editingTenant?.id === deletingTenant.id) {
+      if (editingTenant?.id === targetTenant.id) {
         setEditingTenant(null);
       }
       void loadAuditLogs();
-      notify('success', `Removed tenant "${deletingTenant.companyName}" from the platform registry.`);
+      notify('success', `Removed tenant "${targetTenant.companyName}" from the platform registry.`);
       setDeletingTenant(null);
     } catch (err) {
+      deletedTenantKeysRef.current.delete(targetTenant.id);
+      deletedTenantKeysRef.current.delete(targetTenant.subdomain.toLowerCase());
       notify('error', err instanceof Error ? err.message : 'Failed to delete tenant.');
     } finally {
       setIsSaving(false);
@@ -1043,6 +1371,10 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     (t) => t.status !== 'Resolved' && t.status !== 'Closed'
   ).length;
 
+  const pendingStaffApprovalCount = staffApprovalEntries.filter(
+    (entry) => entry.user.verificationStatus === 'Pending Developer Approval'
+  ).length;
+
   const navGroups: Array<{
     groupLabel: string;
     items: Array<{
@@ -1057,6 +1389,8 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       items: [
         { id: 'overview', label: 'Overview & Telemetry', icon: BarChart3 },
         { id: 'tenants', label: 'Tenants & Onboarding', icon: Building2, count: tenants.length },
+        { id: 'backup_migration', label: 'Backup & Migration', icon: HardDrive, count: listTenantBackups().length },
+        { id: 'staff_approvals', label: 'Staff Approvals', icon: UserCheck, count: pendingStaffApprovalCount },
         { id: 'feature_flags', label: 'Feature Flags', icon: ToggleRight },
         { id: 'migration', label: 'Data Migration Centre', icon: FileSpreadsheet, count: opsState.migrationHistory.length },
       ],
@@ -1087,11 +1421,19 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     },
     tenants: {
       title: 'Client Tenants & Workshop Onboarding',
-      subtitle: 'Provision workshops, brands, branches, financial settings, onboarding checklists & recovery',
+      subtitle: 'Provision workshops, brands, financial settings, onboarding checklists & recovery',
+    },
+    backup_migration: {
+      title: 'Tenant Backup Vault & Zero-Loss Migration',
+      subtitle: 'AES-256-GCM encrypted per-tenant backups, SHA-256 verification, verified restore & Non-IRD ↔ IRD transitions',
+    },
+    staff_approvals: {
+      title: 'Tenant Staff Verification & Approvals',
+      subtitle: 'Review and verify new workshop staff accounts submitted by tenant admins & co-admins',
     },
     feature_flags: {
       title: 'Feature Flag & Module Management',
-      subtitle: 'Enable or disable ERP modules per workshop tenant with one-click bundle presets',
+      subtitle: 'Enable or disable ERP modules per workshop tenant with automatic pre-change encrypted backup',
     },
     migration: {
       title: 'Data Migration Centre',
@@ -1128,51 +1470,44 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F1F5F9] text-[#0F172A] font-sans">
+    <div className="min-h-screen bg-[#F4F6F9] text-[#0F172A] font-sans">
       {/* Mobile Sidebar Backdrop */}
       {isMobileSidebarOpen && (
         <div
-          className="fixed inset-0 bg-[#0F172A]/60 backdrop-blur-xs z-40 lg:hidden"
+          className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-xs z-40 lg:hidden"
           onClick={() => setIsMobileSidebarOpen(false)}
           aria-hidden="true"
         />
       )}
 
-      {/* Standalone Developer Portal Left Sidebar */}
+      {/* Standalone Developer Portal Left Sidebar — Pure White Surface for Logo Clarity */}
       <aside
-        className={`fixed top-0 left-0 bottom-0 z-40 w-64 bg-[#0F3D5E] text-white border-r border-white/10 flex flex-col transition-transform duration-200 ${
+        className={`fixed top-0 left-0 bottom-0 z-40 w-64 bg-[#FFFFFF] text-[#0F172A] border-r border-[#E2E8F0] flex flex-col transition-transform duration-200 ${
           isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="px-4 py-4 border-b border-white/10 flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-[#0EA5E9] text-white flex items-center justify-center shrink-0">
-              <Server className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-sm font-bold tracking-tight truncate leading-tight">
-                Developer Portal
-              </h1>
-              <p className="text-[11px] font-mono text-sky-200/80 truncate mt-0.5">
-                {APP_ROOT_DOMAIN}
-              </p>
-            </div>
+        <div className="px-4 py-4 border-b border-[#E2E8F0] flex items-start justify-between shrink-0 gap-2 bg-[#FFFFFF]">
+          <div className="min-w-0">
+            <BrandLogo size="sm" />
+            <p className="text-[11px] font-semibold text-[#2450e6] uppercase tracking-wider truncate mt-2">
+              Developer Portal
+            </p>
           </div>
 
           <button
             type="button"
             onClick={() => setIsMobileSidebarOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-sky-200 hover:text-white hover:bg-white/10"
+            className="lg:hidden p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]"
             aria-label="Close sidebar"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <nav className="flex-1 px-3 py-3 space-y-4 overflow-y-auto">
+        <nav className="flex-1 px-3 py-3.5 space-y-4 overflow-y-auto scrollbar-clean">
           {navGroups.map((group) => (
             <div key={group.groupLabel} className="space-y-1">
-              <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-sky-200/60">
+              <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
                 {group.groupLabel}
               </p>
               {group.items.map((item) => {
@@ -1187,18 +1522,28 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       setActiveSection(item.id);
                       setIsMobileSidebarOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13px] transition-colors cursor-pointer ${
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13px] transition-colors cursor-pointer group ${
                       active
-                        ? 'bg-[#0EA5E9] text-white font-semibold'
-                        : 'text-slate-200/90 hover:text-white hover:bg-white/10 font-medium'
+                        ? 'bg-[#2450e6] text-white font-semibold shadow-xs'
+                        : 'text-[#334155] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
                     }`}
                   >
                     <div className="flex items-center space-x-2.5 min-w-0">
-                      <Icon className="w-4 h-4 shrink-0" />
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          active ? 'text-white' : 'text-[#64748B] group-hover:text-[#2450e6]'
+                        }`}
+                      />
                       <span className="truncate">{item.label}</span>
                     </div>
                     {typeof item.count === 'number' && (
-                      <span className="text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-white/15">
+                      <span
+                        className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded font-semibold ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : 'bg-[#EEF2FF] text-[#2450e6] border border-[#C7D2FE]'
+                        }`}
+                      >
                         {item.count}
                       </span>
                     )}
@@ -1210,25 +1555,25 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
         </nav>
 
         {/* Strict Isolation Notice */}
-        <div className="mx-3 mb-3 p-3 rounded-xl bg-white/[0.06] border border-white/10 text-[11px] text-sky-100/80 leading-relaxed">
-          <p className="font-semibold text-white mb-1 flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-[#0EA5E9]" />
+        <div className="mx-3 mb-3 p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] text-[#475569] leading-relaxed">
+          <p className="font-semibold text-[#0F172A] mb-1 flex items-center gap-1.5">
+            <KeyRound className="w-3.5 h-3.5 text-[#2450e6]" />
             <span>Isolated Boundary</span>
           </p>
-          Tenant workspaces are strictly separated. To access a tenant system, authenticate with your Developer ID &amp; Password on the Workspace Sign-In page.
+          Tenant workspaces are strictly separated. Authenticate on the Workspace Sign-In page to enter a client tenant.
         </div>
 
         {/* Developer Account Footer */}
-        <div className="p-3 border-t border-white/10 bg-[#082236]/90 space-y-2">
-          <div className="flex items-center justify-between p-2 rounded-lg bg-white/[0.06] border border-white/10">
+        <div className="p-3 border-t border-[#E2E8F0] bg-[#F8FAFC] space-y-2">
+          <div className="flex items-center justify-between p-2 rounded-lg bg-[#FFFFFF] border border-[#E2E8F0]">
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-white truncate">{developerName}</p>
-              <p className="text-[11px] text-sky-200/75 truncate">{developerEmail}</p>
+              <p className="text-xs font-semibold text-[#0F172A] truncate">{developerName}</p>
+              <p className="text-[11px] text-[#64748B] truncate">{developerEmail}</p>
             </div>
             <button
               type="button"
               onClick={onLogout}
-              className="p-1.5 text-sky-200 hover:text-white hover:bg-[#DC2626]/80 rounded-md transition cursor-pointer shrink-0"
+              className="p-1.5 text-[#64748B] hover:text-[#DC2626] hover:bg-red-50 rounded-md transition cursor-pointer shrink-0"
               title="Log Out of Developer Portal"
             >
               <LogOut className="w-4 h-4" />
@@ -1239,30 +1584,33 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
       {/* Main Standalone Developer Shell */}
       <div className="lg:pl-64 flex flex-col min-h-screen min-w-0 w-full">
-        {/* Top Portal Header */}
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+        {/* Top Portal Header — Pure White SAP/Salesforce Breadcrumb Bar */}
+        <header className="sticky top-0 z-20 bg-[#FFFFFF] border-b border-[#E2E8F0] h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(true)}
-              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F1F5F9] shrink-0"
+              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F4F6F9] shrink-0"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
+            <BrandLogo size="xs" className="lg:hidden" />
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-bold text-[#0F172A] tracking-tight truncate">
+              <div className="hidden sm:flex items-center space-x-1.5 text-[11px] text-[#64748B]">
+                <span className="font-semibold text-[#2450e6]">Developer Console</span>
+                <span className="text-[#CBD5E1]">/</span>
+                <span className="truncate">{sectionTitles[activeSection].title}</span>
+              </div>
+              <h2 className="text-sm sm:text-base font-semibold text-[#0F172A] tracking-tight truncate">
                 {sectionTitles[activeSection].title}
               </h2>
-              <p className="text-xs text-[#64748B] truncate hidden sm:block">
-                {sectionTitles[activeSection].subtitle}
-              </p>
             </div>
           </div>
 
           <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
             {isDemoMode && (
-              <span className="hidden xl:inline-block text-[11px] font-mono text-[#0284C7] font-semibold px-2.5 py-1 rounded-md bg-sky-50 border border-sky-200">
+              <span className="hidden xl:inline-block text-[11px] font-mono text-[#2450e6] font-semibold px-2.5 py-1 rounded-md bg-[#EEF2FF] border border-[#C7D2FE]">
                 Sandbox
               </span>
             )}
@@ -1271,19 +1619,19 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               type="button"
               onClick={handleRefreshAllTelemetry}
               disabled={isRefreshingAll}
-              className="min-h-[38px] inline-flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A] transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+              className="min-h-[36px] inline-flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] hover:bg-[#F8FAFC] text-xs font-medium text-[#0F172A] transition cursor-pointer whitespace-nowrap disabled:opacity-60"
               title="Refresh Live Telemetry"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-[#0284C7] ${isRefreshingAll ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 text-[#2450e6] ${isRefreshingAll ? 'animate-spin' : ''}`} />
               <span className="hidden md:inline">{isRefreshingAll ? 'Measuring...' : 'Refresh Telemetry'}</span>
             </button>
 
             <button
               type="button"
               onClick={onGoToPublicWebsite}
-              className="hidden sm:inline-flex min-h-[38px] items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#475569] hover:text-[#0F172A] transition cursor-pointer whitespace-nowrap"
+              className="hidden sm:inline-flex min-h-[36px] items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] hover:bg-[#F8FAFC] text-xs font-medium text-[#475569] hover:text-[#0F172A] transition cursor-pointer whitespace-nowrap"
             >
-              <Globe className="w-3.5 h-3.5 text-[#0284C7]" />
+              <Globe className="w-3.5 h-3.5 text-[#2450e6]" />
               <span className="hidden md:inline">Website</span>
             </button>
 
@@ -1291,7 +1639,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               id="dev-btn-logout"
               type="button"
               onClick={onLogout}
-              className="min-h-[38px] inline-flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-red-50 text-xs font-semibold text-[#DC2626] transition cursor-pointer whitespace-nowrap"
+              className="min-h-[36px] inline-flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#FFFFFF] hover:bg-red-50 text-xs font-medium text-[#DC2626] transition cursor-pointer whitespace-nowrap"
               title="Logout"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -1327,12 +1675,15 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               SECTION 1: OVERVIEW & TELEMETRY
               ================================================================= */}
           {activeSection === 'overview' && (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {/* Top Action Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs text-[#64748B]">
-                  Live metrics aggregated across <strong className="text-[#0F172A]">{tenants.length}</strong> client workspaces and{' '}
-                  <strong className="text-[#0F172A]">{developerAccounts.filter((d) => d.isActive).length}</strong> active developer accounts.
+              <div className="bg-[#FFFFFF] rounded-xl border border-[#E2E8F0] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-[#0F172A]">Platform Fleet Operations</p>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Live metrics aggregated across <strong className="text-[#0F172A] font-mono tabular-nums">{tenants.length}</strong> client workspaces and{' '}
+                    <strong className="text-[#0F172A] font-mono tabular-nums">{developerAccounts.filter((d) => d.isActive).length}</strong> active developer accounts.
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -1348,17 +1699,17 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         }
                       )
                     }
-                    className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-medium transition cursor-pointer whitespace-nowrap"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#0284C7]" />
+                    <Download className="w-3.5 h-3.5 text-[#2450e6]" />
                     <span>Export Fleet JSON</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleOpenCreateTenantModal}
-                    className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap shadow-xs"
                   >
-                    <Plus className="w-4 h-4 text-[#0EA5E9]" />
+                    <Plus className="w-4 h-4 text-white" />
                     <span>Onboard New Tenant</span>
                   </button>
                 </div>
@@ -1369,7 +1720,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 space-y-2">
                   <div className="flex items-center justify-between text-xs text-[#64748B]">
                     <span className="font-medium">Provisioned Tenants</span>
-                    <Building2 className="w-4 h-4 text-[#0284C7]" />
+                    <Building2 className="w-4 h-4 text-[#2450e6]" />
                   </div>
                   <div className="flex items-baseline gap-2">
                     <span className="text-2xl font-bold text-[#0F172A] font-mono tabular-nums">
@@ -1392,7 +1743,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 space-y-2">
                   <div className="flex items-center justify-between text-xs text-[#64748B]">
                     <span className="font-medium">Total Storage Used</span>
-                    <HardDrive className="w-4 h-4 text-[#0284C7]" />
+                    <HardDrive className="w-4 h-4 text-[#2450e6]" />
                   </div>
                   <div className="flex items-baseline gap-2">
                     <span className="text-2xl font-bold text-[#0F172A] font-mono tabular-nums">
@@ -1425,7 +1776,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                   </div>
                   <div className="w-full h-1.5 bg-[#F1F5F9] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#0F3D5E] rounded-full"
+                      className="h-full bg-[#2450e6] rounded-full"
                       style={{ width: `${Math.max(2, fleetTotals.bandwidthPct)}%` }}
                     />
                   </div>
@@ -1474,7 +1825,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         />
                         <Legend wrapperStyle={{ fontSize: '11px' }} />
                         <Bar dataKey="storageKb" name="Storage (KB)" fill="#0EA5E9" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="bandwidthMb" name="Bandwidth (MB)" fill="#0F3D5E" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="bandwidthMb" name="Bandwidth (MB)" fill="#2450e6" radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -1523,7 +1874,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveSection('migration')}
-                    className="px-3.5 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap"
+                    className="px-3.5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap"
                   >
                     Open Migration
                   </button>
@@ -1588,7 +1939,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search company, subdomain, admin..."
-                        className="pl-8 pr-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] w-56"
+                        className="pl-8 pr-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6] w-56"
                       />
                     </div>
 
@@ -1613,7 +1964,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       id="btn-dev-onboard-tenant"
                       type="button"
                       onClick={handleOpenCreateTenantModal}
-                      className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
                     >
                       <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
                       <span>Onboard New Tenant</span>
@@ -1801,7 +2152,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                 </div>
                                 <div className="w-28 ml-auto h-1 bg-[#E2E8F0] rounded-full overflow-hidden mt-1">
                                   <div
-                                    className="h-full bg-[#0F3D5E] rounded-full"
+                                    className="h-full bg-[#2450e6] rounded-full"
                                     style={{ width: `${Math.max(2, bandwidthPct)}%` }}
                                   />
                                 </div>
@@ -1811,9 +2162,29 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                 <div className="font-semibold text-[#0F172A]">
                                   {formatNumber(tenant.docCount)} docs
                                 </div>
-                                <div className="text-[11px] text-[#64748B] mt-0.5">
-                                  {tenant.activeUsersCount || 1} / {tenant.maxStaffUsers || 25} staff
-                                </div>
+                                {(() => {
+                                  const tenantUsers = getTenantUsersDirectory(tenant);
+                                  const pendingUsers = tenantUsers.filter(
+                                    (u) => u.verificationStatus === 'Pending Developer Approval'
+                                  ).length;
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => openManageModal(tenant, 'users')}
+                                      className="text-[11px] text-[#2450e6] hover:underline mt-0.5 inline-flex items-center gap-1 cursor-pointer"
+                                      title="View all user accounts in this tenant"
+                                    >
+                                      <span>
+                                        {Math.max(tenant.activeUsersCount || 1, tenantUsers.length)} / {tenant.maxStaffUsers || 25} users
+                                      </span>
+                                      {pendingUsers > 0 && (
+                                        <span className="px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">
+                                          {pendingUsers} pending
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })()}
                               </td>
 
                               <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -1822,10 +2193,20 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                     type="button"
                                     onClick={() => onOpenTenantSignIn(tenant.subdomain)}
                                     title="Open Workspace Login for this tenant (requires Developer credentials)"
-                                    className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-[11px] font-semibold transition cursor-pointer"
+                                    className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-[11px] font-semibold transition cursor-pointer"
                                   >
                                     <span>Workspace Login</span>
                                     <ExternalLink className="w-3 h-3 text-[#0EA5E9]" />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => openManageModal(tenant, 'users')}
+                                    title="Inspect all user accounts & details for this tenant"
+                                    className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#EEF2FF] text-[#2450e6] text-[11px] font-semibold transition cursor-pointer"
+                                  >
+                                    <Users className="w-3.5 h-3.5" />
+                                    <span>Users ({getTenantUsersDirectory(tenant).length})</span>
                                   </button>
 
                                   <button
@@ -1857,7 +2238,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                     onClick={() => handleMeasureSingle(tenant)}
                                     disabled={measuringTenantId === tenant.id}
                                     title="Inspect Live Per-Collection Storage"
-                                    className="p-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#F1F5F9] text-[#0F3D5E] transition cursor-pointer disabled:opacity-50"
+                                    className="p-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#F1F5F9] text-[#2450e6] transition cursor-pointer disabled:opacity-50"
                                   >
                                     {measuringTenantId === tenant.id ? (
                                       <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0284C7]" />
@@ -1951,7 +2332,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         >
                           <p className="text-xs font-semibold text-[#0F172A] truncate">{item.label}</p>
                           <div className="flex items-baseline justify-between mt-1.5 font-mono tabular-nums">
-                            <span className="text-sm font-bold text-[#0F3D5E]">
+                            <span className="text-sm font-bold text-[#2450e6]">
                               {formatBytes(item.bytes)}
                             </span>
                             <span className="text-[11px] text-[#64748B]">{item.docs} docs</span>
@@ -1989,7 +2370,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     id="btn-dev-add-account"
                     type="button"
                     onClick={handleOpenAddDevModal}
-                    className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap"
                   >
                     <UserPlus className="w-3.5 h-3.5 text-[#0EA5E9]" />
                     <span>Add Developer Account</span>
@@ -2072,14 +2453,14 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
                               <td className="py-3.5 px-4">
                                 {dev.isBootstrapped ? (
-                                  <span className="font-semibold text-[#0F3D5E]">{dev.role}</span>
+                                  <span className="font-semibold text-[#2450e6]">{dev.role}</span>
                                 ) : (
                                   <select
                                     value={dev.role}
                                     onChange={(e) =>
                                       handleUpdateDeveloperRole(dev, e.target.value as DeveloperRole)
                                     }
-                                    className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                                    className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                                   >
                                     <option value="Super Developer">Super Developer</option>
                                     <option value="Platform Engineer">Platform Engineer</option>
@@ -2253,7 +2634,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                             {formatShortTimestamp(log.createdAt)}
                           </td>
                           <td className="py-3 px-4 whitespace-nowrap">
-                            <span className="font-mono text-[11px] font-semibold text-[#0F3D5E] bg-sky-50 border border-sky-200/70 px-2 py-0.5 rounded">
+                            <span className="font-mono text-[11px] font-semibold text-[#2450e6] bg-sky-50 border border-sky-200/70 px-2 py-0.5 rounded">
                               {log.action}
                             </span>
                           </td>
@@ -2271,6 +2652,21 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 </div>
               )}
             </div>
+          )}
+
+          {activeSection === 'backup_migration' && (
+            <TenantBackupMigrationPanel
+              tenants={tenants}
+              developerEmail={developerEmail}
+              onRefreshTenants={async () => {
+                try {
+                  const refreshed = await apiClient.listAllTenants();
+                  onTenantsChange(refreshed);
+                } catch {
+                  // Retain current list if offline
+                }
+              }}
+            />
           )}
 
           {/* =================================================================
@@ -2408,6 +2804,211 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               onSaveTenantModules={handleSaveFeatureFlags}
             />
           )}
+
+          {/* =================================================================
+              SECTION 12: TENANT STAFF VERIFICATION & APPROVALS
+              ================================================================= */}
+          {activeSection === 'staff_approvals' && (
+            <div className="space-y-5">
+              <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
+                    <UserCheck className="w-5 h-5 text-[#2450e6]" />
+                    <span>Tenant Staff Approval Queue</span>
+                  </h2>
+                  <p className="text-xs text-[#64748B] mt-1">
+                    Users added by tenant co-admins remain <strong>Unverified</strong> on the workshop side until approved here by a Platform Developer.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      { id: 'pending', label: `Pending (${pendingStaffApprovalCount})` },
+                      {
+                        id: 'verified',
+                        label: `Verified (${staffApprovalEntries.filter((e) => (e.user.verificationStatus || 'Verified') === 'Verified').length})`,
+                      },
+                      {
+                        id: 'rejected',
+                        label: `Rejected (${staffApprovalEntries.filter((e) => e.user.verificationStatus === 'Rejected').length})`,
+                      },
+                      { id: 'all', label: `All (${staffApprovalEntries.length})` },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setStaffApprovalFilter(f.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                        staffApprovalFilter === f.id
+                          ? 'bg-[#2450e6] text-white border-[#2450e6]'
+                          : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F8FAFC]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => void loadStaffApprovalEntries()}
+                    disabled={isLoadingStaffApprovals}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isLoadingStaffApprovals ? 'animate-spin' : ''}`} />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl border border-[#E2E8F0] overflow-hidden">
+                {(() => {
+                  const visibleEntries = staffApprovalEntries.filter((entry) => {
+                    const st = entry.user.verificationStatus || 'Verified';
+                    if (staffApprovalFilter === 'pending') return st === 'Pending Developer Approval';
+                    if (staffApprovalFilter === 'verified') return st === 'Verified';
+                    if (staffApprovalFilter === 'rejected') return st === 'Rejected';
+                    return true;
+                  });
+                  if (isLoadingStaffApprovals && visibleEntries.length === 0) {
+                    return (
+                      <div className="p-10 text-center text-xs text-[#64748B] flex items-center justify-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#2450e6]" />
+                        <span>Loading tenant staff accounts...</span>
+                      </div>
+                    );
+                  }
+                  if (visibleEntries.length === 0) {
+                    return (
+                      <div className="p-10 text-center">
+                        <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                        <p className="text-sm font-semibold text-[#0F172A]">
+                          {staffApprovalFilter === 'pending'
+                            ? 'No pending staff approvals'
+                            : 'No staff accounts match this filter'}
+                        </p>
+                        <p className="text-xs text-[#64748B] mt-1">
+                          When a tenant co-admin adds a new staff user in Master Settings, it will appear here immediately for developer verification.
+                        </p>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B] uppercase tracking-wider text-[10px]">
+                            <th className="py-3 px-4 font-semibold">Tenant Workshop</th>
+                            <th className="py-3 px-4 font-semibold">Staff User</th>
+                            <th className="py-3 px-4 font-semibold">Role</th>
+                            <th className="py-3 px-4 font-semibold">Requested By</th>
+                            <th className="py-3 px-4 font-semibold">Status</th>
+                            <th className="py-3 px-4 font-semibold text-right">Developer Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#E2E8F0]">
+                          {visibleEntries.map((entry) => {
+                            const status = entry.user.verificationStatus || 'Verified';
+                            const isPending = status === 'Pending Developer Approval';
+                            const isRejected = status === 'Rejected';
+                            const isBusy = processingStaffKey === entry.key;
+                            return (
+                              <tr key={entry.key} className="hover:bg-[#F8FAFC]">
+                                <td className="py-3.5 px-4">
+                                  <div className="font-semibold text-[#0F172A]">{entry.tenantName}</div>
+                                  <div className="text-[11px] font-mono text-[#64748B]">
+                                    {entry.tenantSubdomain}.{APP_ROOT_DOMAIN}
+                                  </div>
+                                </td>
+                                <td className="py-3.5 px-4">
+                                  <div className="font-semibold text-[#0F172A]">{entry.user.name}</div>
+                                  <div className="text-[11px] text-[#64748B]">
+                                    @{entry.user.username} · {entry.user.email}
+                                  </div>
+                                </td>
+                                <td className="py-3.5 px-4">
+                                  <span className="inline-flex px-2 py-0.5 rounded bg-slate-100 text-[#0F172A] font-medium">
+                                    {entry.user.role}
+                                  </span>
+                                </td>
+                                <td className="py-3.5 px-4 text-[#475569]">
+                                  <div>{entry.user.requestedBy || 'Initial / Admin'}</div>
+                                  {entry.user.requestedAt && (
+                                    <div className="text-[10px] text-[#64748B] font-mono">
+                                      {new Date(entry.user.requestedAt).toLocaleString()}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-3.5 px-4">
+                                  {isPending ? (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px]">
+                                      Unverified · Pending Approval
+                                    </span>
+                                  ) : isRejected ? (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 font-semibold text-[11px]">
+                                      Rejected
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[11px]">
+                                      Verified &amp; Active
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-3.5 px-4 text-right">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    {(isPending || isRejected) && (
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() =>
+                                          void handleStaffVerificationDecision(entry, 'Verified')
+                                        }
+                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold cursor-pointer disabled:opacity-50"
+                                      >
+                                        {isBusy ? (
+                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                          <Check className="w-3.5 h-3.5" />
+                                        )}
+                                        <span>Approve &amp; Verify</span>
+                                      </button>
+                                    )}
+                                    {!isRejected && isPending && (
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() =>
+                                          void handleStaffVerificationDecision(
+                                            entry,
+                                            'Rejected',
+                                            'Rejected by Platform Developer'
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-700 font-semibold cursor-pointer disabled:opacity-50"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                        <span>Reject</span>
+                                      </button>
+                                    )}
+                                    {!isPending && !isRejected && (
+                                      <span className="text-[11px] text-[#64748B]">
+                                        {entry.user.approvedBy
+                                          ? `Verified by ${entry.user.approvedBy}`
+                                          : 'Verified'}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
         </main>
       </div>
 
@@ -2428,7 +3029,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       {editingTenant && (
         <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="bg-[#0F3D5E] text-white px-5 py-4 flex items-center justify-between shrink-0">
+            <div className="bg-[#2450e6] text-white px-5 py-4 flex items-center justify-between shrink-0">
               <div className="flex items-center space-x-2.5 min-w-0">
                 <SlidersHorizontal className="w-4 h-4 text-[#0EA5E9] shrink-0" />
                 <div className="min-w-0">
@@ -2455,6 +3056,11 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               {(
                 [
                   { id: 'identity', label: 'Identity & Contact', icon: Building2 },
+                  {
+                    id: 'users',
+                    label: `Tenant Users (${getTenantUsersDirectory(editingTenant).length})`,
+                    icon: Users,
+                  },
                   { id: 'onboarding', label: 'Onboarding & Checklist', icon: ListChecks },
                   { id: 'security', label: 'Security & Recovery', icon: KeyRound },
                   { id: 'modules', label: 'Modules & Quotas', icon: Layers },
@@ -2470,7 +3076,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     onClick={() => setManageTab(tab.id)}
                     className={`inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition whitespace-nowrap cursor-pointer ${
                       isActive
-                        ? 'border-[#0EA5E9] text-[#0F3D5E]'
+                        ? 'border-[#0EA5E9] text-[#2450e6]'
                         : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
                     }`}
                   >
@@ -2485,6 +3091,192 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               onSubmit={handleSaveEditTenant}
               className="p-5 space-y-4 text-xs overflow-y-auto flex-1"
             >
+              {/* TAB 1A: TENANT USERS DIRECTORY */}
+              {manageTab === 'users' && (() => {
+                const tenantUsers = getTenantUsersDirectory(editingTenant);
+                const verifiedCount = tenantUsers.filter(
+                  (u) => u.verificationStatus === 'Verified'
+                ).length;
+                const pendingCount = tenantUsers.filter(
+                  (u) => u.verificationStatus === 'Pending Developer Approval'
+                ).length;
+
+                return (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-3.5">
+                      <div>
+                        <h4 className="text-sm font-bold text-[#0F172A]">
+                          Tenant User Accounts — {editingTenant.companyName}
+                        </h4>
+                        <p className="text-[11px] text-[#64748B] mt-0.5">
+                          {tenantUsers.length} total user{tenantUsers.length === 1 ? '' : 's'} ({verifiedCount} verified, {pendingCount} pending) · Quota: {tenantUsers.length} / {editingTenant.maxStaffUsers || 25} seats
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void loadStaffApprovalEntries()}
+                        disabled={isLoadingStaffApprovals}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#0F172A] text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 text-[#2450e6] ${
+                            isLoadingStaffApprovals ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>Refresh Users</span>
+                      </button>
+                    </div>
+
+                    {tenantUsers.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-[#64748B] bg-[#F8FAFC] rounded-xl border border-dashed border-[#CBD5E1]">
+                        No tenant user accounts found for this workspace yet.
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {tenantUsers.map((u) => {
+                          const perms = u.permissions;
+                          const permList = perms
+                            ? [
+                                perms.canEditMasters ? 'Masters & RBAC' : null,
+                                perms.canCreateJobCard ? 'Job Cards' : null,
+                                perms.canIssueBill ? 'Billing & Invoices' : null,
+                                perms.canManageInventory ? 'Inventory' : null,
+                                perms.canViewFinancials ? 'Financials' : null,
+                                perms.canManageWarranty ? 'Warranty' : null,
+                              ].filter(Boolean)
+                            : [];
+
+                          return (
+                            <div
+                              key={`${u.id}-${u.email}`}
+                              className="bg-white rounded-xl border border-[#E2E8F0] p-4 space-y-3"
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="flex items-start gap-3 min-w-0">
+                                  <div className="w-9 h-9 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center font-bold text-xs uppercase shrink-0">
+                                    {(u.name || u.username || 'U').slice(0, 2)}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-bold text-sm text-[#0F172A]">
+                                        {u.name}
+                                      </span>
+                                      <span className="font-mono text-[11px] text-[#64748B]">
+                                        @{u.username}
+                                      </span>
+                                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F1F5F9] text-[#475569]">
+                                        {u.id}
+                                      </span>
+                                      {u.isPrimaryAdmin && (
+                                        <span className="px-2 py-0.5 rounded bg-[#EEF2FF] text-[#2450e6] border border-[#C7D2FE] text-[10px] font-bold">
+                                          Primary Tenant Admin
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#475569]">
+                                      <span>
+                                        Email:{' '}
+                                        <strong className="font-mono text-[#0F172A]">
+                                          {u.email}
+                                        </strong>
+                                      </span>
+                                      <span>
+                                        Phone:{' '}
+                                        <strong className="font-mono text-[#0F172A]">
+                                          {u.phone}
+                                        </strong>
+                                      </span>
+                                      <span>
+                                        Role:{' '}
+                                        <strong className="text-[#2450e6]">{u.role}</strong>
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                      u.verificationStatus === 'Verified'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : u.verificationStatus === 'Rejected'
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                    }`}
+                                  >
+                                    {u.verificationStatus}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                      u.isActive
+                                        ? 'bg-blue-50 text-[#2450e6] border-blue-200'
+                                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                                    }`}
+                                  >
+                                    {u.isActive ? 'Active' : 'Inactive'}
+                                  </span>
+                                  {u.approvalEntry &&
+                                    u.verificationStatus === 'Pending Developer Approval' && (
+                                      <button
+                                        type="button"
+                                        disabled={processingStaffKey === u.approvalEntry.key}
+                                        onClick={() =>
+                                          void handleStaffVerificationDecision(
+                                            u.approvalEntry!,
+                                            'Verified'
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#16A34A] hover:bg-emerald-700 text-white text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                                      >
+                                        <UserCheck className="w-3 h-3" />
+                                        <span>Approve &amp; Verify</span>
+                                      </button>
+                                    )}
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[#F1F5F9] text-[11px] text-[#64748B]">
+                                <div>
+                                  <span className="font-semibold text-[#475569]">Access Rights: </span>
+                                  <span>
+                                    {permList.length > 0 ? permList.join(' · ') : 'Standard Role Scope'}
+                                  </span>
+                                </div>
+                                <div className="sm:text-right">
+                                  {u.requestedBy && (
+                                    <span>
+                                      Requested by <strong className="text-[#0F172A]">{u.requestedBy}</strong>
+                                      {u.requestedAt ? ` (${formatShortTimestamp(u.requestedAt)})` : ''}
+                                    </span>
+                                  )}
+                                  {u.approvedBy && (
+                                    <span className="ml-2">
+                                      · Approved by <strong className="text-[#0F172A]">{u.approvedBy}</strong>
+                                    </span>
+                                  )}
+                                  {!u.requestedBy && !u.approvedBy && (
+                                    <span>
+                                      Source:{' '}
+                                      <strong className="text-[#0F172A]">
+                                        {u.source === 'cloud'
+                                          ? 'Firestore Staff Directory'
+                                          : u.source === 'tenant_admin'
+                                          ? 'Provisioned Tenant Registry'
+                                          : 'Workspace Directory'}
+                                      </strong>
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               {/* TAB 1: IDENTITY & CONTACT */}
               {manageTab === 'identity' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -2497,7 +3289,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       onChange={(e) =>
                         setEditForm((prev) => ({ ...prev, companyName: e.target.value }))
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                     />
                   </div>
 
@@ -2511,7 +3303,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       onChange={(e) =>
                         setEditForm((prev) => ({ ...prev, adminEmail: e.target.value }))
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                     />
                   </div>
 
@@ -2525,7 +3317,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       onChange={(e) =>
                         setEditForm((prev) => ({ ...prev, panVatNumber: e.target.value }))
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                     />
                   </div>
 
@@ -2535,7 +3327,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       type="text"
                       value={editForm.city || ''}
                       onChange={(e) => setEditForm((prev) => ({ ...prev, city: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                     />
                   </div>
 
@@ -2547,7 +3339,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       onChange={(e) =>
                         setEditForm((prev) => ({ ...prev, contactNumber: e.target.value }))
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                     />
                   </div>
 
@@ -2559,7 +3351,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       onChange={(e) =>
                         setEditForm((prev) => ({ ...prev, address: e.target.value }))
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                     />
                   </div>
 
@@ -2571,7 +3363,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       onChange={(e) =>
                         setEditForm((prev) => ({ ...prev, fiscalYear: e.target.value }))
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                     />
                   </div>
 
@@ -2584,7 +3376,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       value={editForm.notes || ''}
                       onChange={(e) => setEditForm((prev) => ({ ...prev, notes: e.target.value }))}
                       placeholder="Account notes visible only to platform developers..."
-                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                     />
                   </div>
                 </div>
@@ -2707,7 +3499,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         type="button"
                         onClick={() => handleSendTenantPasswordReset(editingTenant)}
                         disabled={resettingEmailId === `tenant:${editingTenant.id}`}
-                        className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-60"
+                        className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-60"
                       >
                         {resettingEmailId === `tenant:${editingTenant.id}` ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0EA5E9]" />
@@ -2748,7 +3540,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       )}
                     </div>
                     {isDemoMode && (
-                      <label className="inline-flex items-center space-x-2 text-[11px] text-[#0F3D5E] font-medium pt-1 cursor-pointer">
+                      <label className="inline-flex items-center space-x-2 text-[11px] text-[#2450e6] font-medium pt-1 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={editForm.adminEmailVerified !== false}
@@ -2780,7 +3572,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         onChange={(e) =>
                           setEditForm((prev) => ({ ...prev, isActive: e.target.checked }))
                         }
-                        className="w-4 h-4 rounded border-[#CBD5E1] text-[#0F3D5E] focus:ring-[#0EA5E9]"
+                        className="w-4 h-4 rounded border-[#CBD5E1] text-[#2450e6] focus:ring-[#2450e6]"
                       />
                     </label>
                   </div>
@@ -2849,7 +3641,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                             storageQuotaMb: Number(e.target.value) || 2048,
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                        className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                       />
                     </div>
 
@@ -2868,7 +3660,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                             bandwidthQuotaGb: Number(e.target.value) || 100,
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                        className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                       />
                     </div>
 
@@ -2887,7 +3679,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                             maxStaffUsers: Number(e.target.value) || 25,
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                        className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                       />
                     </div>
                   </div>
@@ -2936,7 +3728,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       return (
                         <>
                           {hasIrd ? (
-                            <div className="p-2.5 rounded-lg border border-sky-200 bg-sky-50/70 text-[11px] text-[#0F3D5E]">
+                            <div className="p-2.5 rounded-lg border border-sky-200 bg-sky-50/70 text-[11px] text-[#2450e6]">
                               <strong>CBMS / IRD Tax Mode:</strong> Electronic Nepal IRD Tax Invoices &amp; GL/VAT Ledger are enabled.
                             </div>
                           ) : (
@@ -2967,7 +3759,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                     checked={checked}
                                     disabled={isLockedChecked}
                                     onChange={() => toggleEditModule(mod.key)}
-                                    className="mt-0.5 rounded border-[#CBD5E1] text-[#0F3D5E] focus:ring-[#0EA5E9] disabled:opacity-75"
+                                    className="mt-0.5 rounded border-[#CBD5E1] text-[#2450e6] focus:ring-[#2450e6] disabled:opacity-75"
                                   />
                                   <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-1.5">
@@ -2975,7 +3767,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                         {mod.label}
                                       </p>
                                       {isMandatory ? (
-                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-[#0F3D5E] text-white">
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-[#2450e6] text-white">
                                           Default
                                         </span>
                                       ) : isAutoLockedGl ? (
@@ -3107,7 +3899,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
                 >
                   {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0EA5E9]" />}
                   <span>Save Tenant Configuration</span>
@@ -3124,7 +3916,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
       {isAddDevOpen && (
         <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="bg-[#0F3D5E] text-white px-5 py-4 flex items-center justify-between shrink-0">
+            <div className="bg-[#2450e6] text-white px-5 py-4 flex items-center justify-between shrink-0">
               <div className="flex items-center space-x-2.5">
                 <UserPlus className="w-4 h-4 text-[#0EA5E9]" />
                 <div>
@@ -3148,7 +3940,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               onSubmit={handleAddDeveloperSubmit}
               className="p-5 space-y-3.5 text-xs overflow-y-auto"
             >
-              <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[#0F3D5E] flex items-start space-x-2">
+              <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[#2450e6] flex items-start space-x-2">
                 <MailCheck className="w-4 h-4 text-[#0284C7] shrink-0 mt-0.5" />
                 <p className="text-[11px] leading-relaxed">
                   An <strong>Email Verification</strong> link will be sent automatically. The developer must verify their email before signing into the Developer Portal.
@@ -3163,7 +3955,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                   value={newDevForm.name}
                   onChange={(e) => setNewDevForm((prev) => ({ ...prev, name: e.target.value }))}
                   placeholder="e.g. Aarav Shrestha"
-                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                 />
               </div>
 
@@ -3176,8 +3968,8 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                   required
                   value={newDevForm.email}
                   onChange={(e) => setNewDevForm((prev) => ({ ...prev, email: e.target.value }))}
-                  placeholder="aarav@autocraftpro.com.np"
-                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  placeholder="aarav@autocraftpro.net"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                 />
               </div>
 
@@ -3192,7 +3984,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       setDevConfirmPassword(pwd);
                       setShowDevPassword(true);
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:text-[#0F3D5E] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:text-[#2450e6] cursor-pointer"
                   >
                     <Sparkles className="w-3 h-3" />
                     <span>Generate Strong Password</span>
@@ -3209,7 +4001,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     }
                     placeholder="Minimum 8 characters"
                     autoComplete="new-password"
-                    className="w-full px-3 pr-9 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                    className="w-full px-3 pr-9 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                   />
                   <button
                     type="button"
@@ -3234,7 +4026,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                   onChange={(e) => setDevConfirmPassword(e.target.value)}
                   placeholder="Re-enter password"
                   autoComplete="new-password"
-                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                 />
               </div>
 
@@ -3245,7 +4037,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                   onChange={(e) =>
                     setNewDevForm((prev) => ({ ...prev, role: e.target.value as DeveloperRole }))
                   }
-                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                 >
                   <option value="Super Developer">Super Developer</option>
                   <option value="Platform Engineer">Platform Engineer</option>
@@ -3257,7 +4049,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAdvancedDevUid((v) => !v)}
-                  className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F3D5E] cursor-pointer"
+                  className="text-[11px] font-semibold text-[#64748B] hover:text-[#2450e6] cursor-pointer"
                 >
                   {showAdvancedDevUid
                     ? 'Hide Advanced Firebase UID Override'
@@ -3270,7 +4062,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       value={newDevForm.uid || ''}
                       onChange={(e) => setNewDevForm((prev) => ({ ...prev, uid: e.target.value }))}
                       placeholder="Auto-bound from newly created Auth user if left blank"
-                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                     />
                   </div>
                 )}
@@ -3287,7 +4079,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
                 >
                   {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0EA5E9]" />}
                   <span>Create Account &amp; Send Verification</span>

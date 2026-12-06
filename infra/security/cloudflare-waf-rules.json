@@ -21,8 +21,8 @@
       "id": "rule_strict_subdomain_host_header",
       "priority": 1,
       "action": "block",
-      "description": "Drop requests with spoofed Host headers or invalid tenant subdomains outside *.autocraftpro.com.np and *.autocraft.com",
-      "expression": "not (http.host matches \"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\\\.)?(autocraftpro\\\\.com\\\\.np|autocraft\\\\.com)$\")"
+      "description": "Drop requests with spoofed Host headers or invalid tenant subdomains outside *.autocraftpro.net",
+      "expression": "not (http.host matches \"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\\\.)?(autocraftpro\\\\.net)$\")"
     },
     {
       "id": "rule_payment_webhook_ip_allowlist_esewa",

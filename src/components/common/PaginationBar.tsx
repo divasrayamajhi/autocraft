@@ -80,7 +80,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
             <span>Prev</span>
           </button>
 
-          <span className="px-2.5 py-1 font-mono font-semibold text-[#0F3D5E]">
+          <span className="px-2.5 py-1 font-mono font-semibold text-[#2450e6]">
             Page {safePage.toLocaleString()} / {totalPages.toLocaleString()}
           </span>
 

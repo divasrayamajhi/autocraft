@@ -61,7 +61,7 @@ export const PrintQuotationModal: React.FC<PrintQuotationModalProps> = ({
         {/* Modal Toolbar (hidden in print) */}
         <div className="print:hidden flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-[#E2E8F0] bg-[#FFFFFF]">
           <div className="flex items-center space-x-2.5">
-            <span className="px-2.5 py-1 text-[11px] font-bold rounded-md bg-sky-50 text-[#0F3D5E] border border-sky-200 uppercase tracking-wide flex items-center space-x-1">
+            <span className="px-2.5 py-1 text-[11px] font-bold rounded-md bg-sky-50 text-[#2450e6] border border-sky-200 uppercase tracking-wide flex items-center space-x-1">
               <FileSpreadsheet className="w-3.5 h-3.5 text-[#0EA5E9]" />
               <span>Repair Quotation</span>
             </span>
@@ -81,7 +81,7 @@ export const PrintQuotationModal: React.FC<PrintQuotationModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white text-xs font-semibold rounded-lg transition"
+              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-lg transition"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF</span>
@@ -100,7 +100,7 @@ export const PrintQuotationModal: React.FC<PrintQuotationModalProps> = ({
         <div className="overflow-y-auto flex-1 bg-[#F1F5F9] p-4 sm:p-6">
           <div ref={printAreaRef} className="a4-sheet p-6 sm:p-8 print:p-0 text-[#0F172A] text-xs bg-[#FFFFFF] border border-[#E2E8F0] print:border-0">
             {/* Workshop Header */}
-            <div className="text-center pb-4 border-b-2 border-[#0F3D5E]">
+            <div className="text-center pb-4 border-b-2 border-[#2450e6]">
               <h1 className="text-xl font-black text-[#0F172A] tracking-wide uppercase">
                 {legalEntity}
               </h1>
@@ -113,9 +113,9 @@ export const PrintQuotationModal: React.FC<PrintQuotationModalProps> = ({
                 {workshopAddress} | Phone: {workshopPhone}
               </p>
               <p className="text-xs font-mono font-bold text-[#0F172A] mt-0.5">
-                PAN / VAT Registration No.: <span className="text-[#0F3D5E] font-extrabold text-sm">{workshopPan}</span>
+                PAN / VAT Registration No.: <span className="text-[#2450e6] font-extrabold text-sm">{workshopPan}</span>
               </p>
-              <div className="inline-block mt-3 px-6 py-1.5 border-2 border-[#0F3D5E] rounded font-black text-sm uppercase tracking-wider bg-[#F1F5F9] text-[#0F3D5E]">
+              <div className="inline-block mt-3 px-6 py-1.5 border-2 border-[#2450e6] rounded font-black text-sm uppercase tracking-wider bg-[#F1F5F9] text-[#2450e6]">
                 VEHICLE REPAIR ESTIMATE &amp; QUOTATION
               </div>
               <p className="text-[10px] text-[#64748B] mt-1">
@@ -130,7 +130,7 @@ export const PrintQuotationModal: React.FC<PrintQuotationModalProps> = ({
                 <p><strong className="text-[#64748B]">Quotation Date:</strong> <span className="font-mono">{quotation.date}</span></p>
               </div>
               <div className="text-right">
-                <p><strong className="text-[#64748B]">Job Card Reference:</strong> <span className="font-mono font-bold text-[#0F3D5E]">{quotation.jobCardNumber || 'N/A'}</span></p>
+                <p><strong className="text-[#64748B]">Job Card Reference:</strong> <span className="font-mono font-bold text-[#2450e6]">{quotation.jobCardNumber || 'N/A'}</span></p>
                 <p><strong className="text-[#64748B]">Status:</strong> <span className="font-semibold text-[#0F172A]">{quotation.status}</span></p>
               </div>
             </div>
@@ -234,9 +234,9 @@ export const PrintQuotationModal: React.FC<PrintQuotationModalProps> = ({
                   <span>Nepal 13% VAT:</span>
                   <span className="font-mono">Rs. {quotation.vatAmount.toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between text-[#0F172A] font-black text-sm border-t-2 border-[#0F3D5E] pt-1.5">
+                <div className="flex justify-between text-[#0F172A] font-black text-sm border-t-2 border-[#2450e6] pt-1.5">
                   <span>Gross Quotation Total:</span>
-                  <span className="font-mono text-[#0F3D5E]">Rs. {grandTotal.toLocaleString()}</span>
+                  <span className="font-mono text-[#2450e6]">Rs. {grandTotal.toLocaleString()}</span>
                 </div>
               </div>
             </div>

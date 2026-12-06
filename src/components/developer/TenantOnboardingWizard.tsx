@@ -66,7 +66,7 @@ function generateStrongPassword(length = 14): string {
 
 const WIZARD_STEPS = [
   { id: 1, label: '1. Workshop & Tenant' },
-  { id: 2, label: '2. Brands & Branches' },
+  { id: 2, label: '2. Automotive Brands' },
   { id: 3, label: '3. Users & Roles' },
   { id: 4, label: '4. Financial Settings' },
   { id: 5, label: '5. Modules & Checklist' },
@@ -93,21 +93,24 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
   const [address, setAddress] = useState('');
   const [contactNumber, setContactNumber] = useState('');
 
-  // Step 2: Automotive Brands & Branches
+  // Step 2: Automotive Brands (default single main workshop retained silently for schema compatibility)
   const [assignedBrands, setAssignedBrands] = useState<string[]>([
     'Hyundai',
     'Toyota',
     'Multi-Brand Universal',
   ]);
-  const [branches, setBranches] = useState<TenantOnboardingProfile['branches']>([
-    {
-      id: 'br_main',
-      name: 'Main Service Centre',
-      city: 'Kathmandu',
-      bayCount: 8,
-      managerName: 'Workshop Manager',
-    },
-  ]);
+  const defaultBranches = useMemo<TenantOnboardingProfile['branches']>(
+    () => [
+      {
+        id: 'br_main',
+        name: 'Main Service Centre',
+        city: city.trim() || 'Kathmandu',
+        bayCount: 8,
+        managerName: 'Workshop Manager',
+      },
+    ],
+    [city]
+  );
 
   // Step 3: Users & Permissions
   const [maxStaffUsers, setMaxStaffUsers] = useState<number>(25);
@@ -150,7 +153,6 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
     const hasAdminCreds =
       adminEmail.includes('@') && adminPassword.length >= 8 && adminPassword === confirmPassword;
     const hasBrands = assignedBrands.length > 0;
-    const hasBranches = branches.length > 0 && branches.every((b) => b.name.trim().length > 0);
     const hasFinancials = fiscalYear.trim().length > 0 && defaultVatRate >= 0;
     const hasModules = enabledModules.length > 0;
 
@@ -158,7 +160,6 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
       { id: 'chk_1', label: 'Register new workshop legal identity & contact details', completed: hasWorkshop },
       { id: 'chk_2', label: 'Create isolated workshop tenant subdomain & credentials', completed: hasWorkshop && hasAdminCreds },
       { id: 'chk_3', label: 'Assign automotive brands for service & spare parts catalog', completed: hasBrands },
-      { id: 'chk_4', label: 'Configure workshop branches & service bay capacity', completed: hasBranches },
       { id: 'chk_5', label: 'Set up Tenant Admin, staff roster & RBAC permissions', completed: hasAdminCreds && maxStaffUsers >= 1 },
       { id: 'chk_6', label: 'Configure financial settings (PAN/VAT, Nepal 13% VAT, Fiscal Year, CoA)', completed: hasFinancials },
       { id: 'chk_7', label: 'Activate tenant ERP modules & feature flags', completed: hasModules },
@@ -171,7 +172,6 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
     adminPassword,
     confirmPassword,
     assignedBrands,
-    branches,
     maxStaffUsers,
     fiscalYear,
     defaultVatRate,
@@ -219,6 +219,12 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Prevent accidental submission/closing when user is still on steps 1–4
+    if (step < 5) {
+      if (step === 1 && !validateStep1()) return;
+      setStep((s) => Math.min(5, s + 1));
+      return;
+    }
     if (!validateStep1()) {
       setStep(1);
       return;
@@ -229,7 +235,6 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
     const summaryNote = [
       notes.trim(),
       `Brands: ${assignedBrands.slice(0, 6).join(', ')}`,
-      `Branches: ${branches.map((b) => `${b.name} (${b.bayCount} bays)`).join('; ')}`,
       `CoA: ${coaPreset} | Prefix: ${invoicePrefix} | VAT: ${defaultVatRate}%`,
     ]
       .filter(Boolean)
@@ -256,7 +261,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
     const onboardingProfile: TenantOnboardingProfile = {
       subdomain: cleanSub,
       assignedBrands,
-      branches,
+      branches: defaultBranches,
       initialStaff: [
         {
           id: 'st_admin_primary',
@@ -287,22 +292,26 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden max-h-[92vh] flex flex-col">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden max-h-[92vh] flex flex-col"
+      >
         {/* Header */}
-        <div className="bg-[#0F3D5E] text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div className="bg-[#2450e6] text-white px-5 py-4 flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-2.5">
             <Building2 className="w-4 h-4 text-[#0EA5E9]" />
             <div>
               <h3 className="text-sm font-bold">New Workshop Onboarding &amp; Tenant Provisioning</h3>
               <p className="text-[11px] text-sky-200/90">
-                End-to-end launch wizard — subdomain, brands, branches, staff roles, financial rules &amp; module flags
+                End-to-end launch wizard — subdomain, brands, staff roles, financial rules &amp; module flags
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-sky-200 hover:text-white p-1 cursor-pointer"
+            disabled={isSaving}
+            className="text-sky-200 hover:text-white p-1 cursor-pointer disabled:opacity-40"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -319,7 +328,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                 onClick={() => setStep(s.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
                   step === s.id
-                    ? 'bg-[#0F3D5E] text-white'
+                    ? 'bg-[#2450e6] text-white'
                     : 'bg-white border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
@@ -333,11 +342,23 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
         </div>
 
         {/* Body */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-5 text-xs overflow-y-auto flex-1">
+        <form
+          onSubmit={handleSubmit}
+          onKeyDown={(e) => {
+            // Never accidentally submit or close the wizard when pressing Enter inside inputs on steps 1–4
+            if (e.key === 'Enter' && step < 5) {
+              const tag = (e.target as HTMLElement)?.tagName;
+              if (tag === 'INPUT' || tag === 'SELECT') {
+                e.preventDefault();
+              }
+            }
+          }}
+          className="p-5 space-y-5 text-xs overflow-y-auto flex-1"
+        >
           {/* STEP 1: REGISTER NEW WORKSHOP & CREATE TENANT */}
           {step === 1 && (
             <div className="space-y-4">
-              <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[#0F3D5E] flex items-start space-x-2.5">
+              <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[#2450e6] flex items-start space-x-2.5">
                 <MailCheck className="w-4 h-4 text-[#0284C7] shrink-0 mt-0.5" />
                 <p className="text-[11px] leading-relaxed">
                   Provisions an isolated tenant workspace on <strong>.{APP_ROOT_DOMAIN}</strong> with a password-protected Tenant Admin account and automatic email verification dispatch.
@@ -361,7 +382,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                       }
                     }}
                     placeholder="e.g. Pokhara EV Service Centre"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                   />
                 </div>
 
@@ -397,7 +418,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                     value={adminEmail}
                     onChange={(e) => setAdminEmail(e.target.value)}
                     placeholder="admin@pokharaev.com.np"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                   />
                 </div>
 
@@ -414,7 +435,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                         setConfirmPassword(pwd);
                         setShowPassword(true);
                       }}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:text-[#0F3D5E] cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:text-[#2450e6] cursor-pointer"
                     >
                       <Sparkles className="w-3 h-3" />
                       <span>Generate</span>
@@ -429,7 +450,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                       onChange={(e) => setAdminPassword(e.target.value)}
                       placeholder="Minimum 8 characters"
                       autoComplete="new-password"
-                      className="w-full px-3 pr-9 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                      className="w-full px-3 pr-9 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                     />
                     <button
                       type="button"
@@ -453,7 +474,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter password"
                     autoComplete="new-password"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                   />
                 </div>
 
@@ -464,7 +485,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     placeholder="Kathmandu"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                   />
                 </div>
 
@@ -475,7 +496,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                     value={contactNumber}
                     onChange={(e) => setContactNumber(e.target.value)}
                     placeholder="+977-1-4378912"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                   />
                 </div>
 
@@ -486,7 +507,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder="Ring Road, Sukedhara-04"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                   />
                 </div>
               </div>
@@ -519,7 +540,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                         onClick={() => toggleBrand(brand)}
                         className={`px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition cursor-pointer truncate ${
                           active
-                            ? 'bg-[#0F3D5E] text-white border-[#0F3D5E]'
+                            ? 'bg-[#2450e6] text-white border-[#2450e6]'
                             : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-white'
                         }`}
                       >
@@ -527,122 +548,6 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                       </button>
                     );
                   })}
-                </div>
-              </div>
-
-              <div className="space-y-3 pt-3 border-t border-[#E2E8F0]">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-[#0F172A]">
-                    Configure Workshop Branches ({branches.length})
-                  </h4>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setBranches((prev) => [
-                        ...prev,
-                        {
-                          id: `br_${Date.now()}`,
-                          name: `Branch ${prev.length + 1}`,
-                          city: city || 'Kathmandu',
-                          bayCount: 6,
-                          managerName: '',
-                        },
-                      ])
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[11px] font-semibold text-[#0F3D5E] cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Branch</span>
-                  </button>
-                </div>
-
-                <div className="space-y-2.5">
-                  {branches.map((br, idx) => (
-                    <div
-                      key={br.id}
-                      className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
-                    >
-                      <div className="sm:col-span-4">
-                        <label className="block text-[10px] font-semibold text-[#64748B] mb-1">
-                          Branch Name
-                        </label>
-                        <input
-                          type="text"
-                          value={br.name}
-                          onChange={(e) =>
-                            setBranches((prev) =>
-                              prev.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x))
-                            )
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-md border border-[#CBD5E1] bg-white"
-                        />
-                      </div>
-                      <div className="sm:col-span-3">
-                        <label className="block text-[10px] font-semibold text-[#64748B] mb-1">
-                          City
-                        </label>
-                        <input
-                          type="text"
-                          value={br.city}
-                          onChange={(e) =>
-                            setBranches((prev) =>
-                              prev.map((x, i) => (i === idx ? { ...x, city: e.target.value } : x))
-                            )
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-md border border-[#CBD5E1] bg-white"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="block text-[10px] font-semibold text-[#64748B] mb-1">
-                          Service Bays
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={100}
-                          value={br.bayCount}
-                          onChange={(e) =>
-                            setBranches((prev) =>
-                              prev.map((x, i) =>
-                                i === idx ? { ...x, bayCount: Math.max(1, Number(e.target.value) || 1) } : x
-                              )
-                            )
-                          }
-                          className="w-full px-2.5 py-1.5 rounded-md border border-[#CBD5E1] bg-white font-mono"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="block text-[10px] font-semibold text-[#64748B] mb-1">
-                          Manager
-                        </label>
-                        <input
-                          type="text"
-                          value={br.managerName}
-                          onChange={(e) =>
-                            setBranches((prev) =>
-                              prev.map((x, i) =>
-                                i === idx ? { ...x, managerName: e.target.value } : x
-                              )
-                            )
-                          }
-                          placeholder="Name"
-                          className="w-full px-2.5 py-1.5 rounded-md border border-[#CBD5E1] bg-white"
-                        />
-                      </div>
-                      <div className="sm:col-span-1 flex items-end justify-end">
-                        {branches.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => setBranches((prev) => prev.filter((_, i) => i !== idx))}
-                            className="p-1.5 rounded-md text-[#DC2626] hover:bg-red-50 cursor-pointer"
-                            title="Remove branch"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
                 </div>
               </div>
             </div>
@@ -780,7 +685,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                       },
                     ])
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-dashed border-[#CBD5E1] text-xs font-semibold text-[#0F3D5E] hover:bg-[#F8FAFC] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-dashed border-[#CBD5E1] text-xs font-semibold text-[#2450e6] hover:bg-[#F8FAFC] cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Initial Staff Account</span>
@@ -925,81 +830,123 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                       onClick={() => setEnabledModules([...ONBOARDING_DEFAULT_MODULES])}
                       className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] hover:underline cursor-pointer"
                     >
-                      Default Only
+                      Non-IRD Full Core (9)
                     </button>
                     <button
                       type="button"
                       onClick={() => setEnabledModules([...DEFAULT_ENABLED_MODULES])}
-                      className="text-[11px] font-semibold text-[#0284C7] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#2450e6] hover:underline cursor-pointer"
                     >
-                      Enable All
+                      Enable All + IRD (10)
                     </button>
                   </div>
                 </div>
 
                 {/* Live Billing Architecture Indicator */}
                 {enabledModules.includes('billing') ? (
-                  <div className="p-3 rounded-lg border border-sky-200 bg-sky-50/80 text-[11px] text-[#0F3D5E]">
-                    <p className="font-bold">CBMS / IRD Tax Invoicing + GL &amp; VAT Ledger Mode</p>
-                    <p className="text-[#475569] mt-0.5">
-                      Electronic 13% Nepal VAT IRD Tax Invoices, CBMS sync, and GL &amp; VAT Ledger are active for this tenant.
+                  <div className="p-3 rounded-lg border border-emerald-200 bg-emerald-50/80 text-[11px] text-emerald-900">
+                    <p className="font-bold">IRD-Integrated Tenant Configuration</p>
+                    <p className="text-emerald-800/90 mt-0.5">
+                      Includes all selected Core Business &amp; Shared Financial Accounting modules PLUS the separate <strong>Invoicing &amp; IRD Tax</strong> module (Electronic Tax Invoices, IRD Credit Notes, CBMS Submission/Verification/Sync &amp; Cashier Day Book).
                     </p>
                   </div>
                 ) : (
-                  <div className="p-3 rounded-lg border border-amber-200 bg-amber-50/80 text-[11px] text-[#92400E]">
-                    <p className="font-bold">Non-IRD Mode · Sales &amp; Billing Module Activated Automatically</p>
+                  <div className="p-3 rounded-lg border border-blue-200 bg-blue-50/70 text-[11px] text-slate-800">
+                    <p className="font-bold text-[#2450e6]">Non-IRD Tenant Configuration (Complete ERP + Shared Accounting)</p>
                     <p className="mt-0.5">
-                      Not CBMS/IRD linked. Job Cards &amp; Spare Parts OTC will issue <strong>VAT-included Estimate Bills &amp; Gate Passes</strong> (no unapproved electronic tax invoices), and the tenant receives the <strong>Sales &amp; Billing</strong> module (Estimates, Manual Invoice Register, Sales Register, Payment Collection &amp; Sales Returns).
+                      Not CBMS/IRD linked. Tenant gets full <strong>Sales &amp; Purchase</strong> (Estimates, Challans, Manual Invoice Register), <strong>Financial Accounting</strong> (CoA, Vouchers, Ledgers, Trial Balance, P&amp;L, Balance Sheet, Cash Flow), <strong>Security, Audit &amp; VAT</strong>, and <strong>Trade &amp; Reports</strong> without generating unapproved electronic IRD tax invoices. Can upgrade to IRD later with zero data loss.
                     </p>
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {ALL_TENANT_MODULES.map((mod) => {
-                    const checked = enabledModules.includes(mod.key);
-                    const isMandatory = Boolean(mod.isMandatory);
-                    const isAutoLockedGl =
-                      mod.key === 'accounting' && enabledModules.includes('billing');
-                    const isLockedChecked = isMandatory || isAutoLockedGl;
+                <div className="space-y-3">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                      Core Business &amp; Shared Accounting Modules (Available to Non-IRD &amp; IRD Tenants)
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {ALL_TENANT_MODULES.filter((m) => m.category === 'core').map((mod) => {
+                        const checked = enabledModules.includes(mod.key);
+                        const isMandatory = Boolean(mod.isMandatory);
+                        const isAutoLockedGl =
+                          mod.key === 'accounting' && enabledModules.includes('billing');
+                        const isLockedChecked = isMandatory || isAutoLockedGl;
 
-                    return (
-                      <label
-                        key={mod.key}
-                        className={`flex items-start space-x-2.5 p-2.5 rounded-lg border transition ${
-                          isLockedChecked ? 'cursor-default' : 'cursor-pointer'
-                        } ${
-                          checked ? 'border-[#0EA5E9] bg-sky-50/50' : 'border-[#E2E8F0] bg-[#F8FAFC]'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={isLockedChecked}
-                          onChange={() => toggleModule(mod.key)}
-                          className="mt-0.5 rounded border-[#CBD5E1] disabled:opacity-75"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="font-semibold text-[#0F172A]">{mod.label}</p>
-                            {isMandatory ? (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-[#0F3D5E] text-white">
-                                Default · Mandatory
-                              </span>
-                            ) : isAutoLockedGl ? (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-sky-100 text-[#0369A1] border border-sky-200">
-                                Auto-Enabled (IRD)
-                              </span>
-                            ) : (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider bg-[#E2E8F0] text-[#475569]">
-                                Optional
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[10px] text-[#64748B] mt-0.5">{mod.description}</p>
-                        </div>
-                      </label>
-                    );
-                  })}
+                        return (
+                          <label
+                            key={mod.key}
+                            className={`flex items-start space-x-2.5 p-2.5 rounded-lg border transition ${
+                              isLockedChecked ? 'cursor-default' : 'cursor-pointer'
+                            } ${
+                              checked ? 'border-[#2450e6]/50 bg-blue-50/40' : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={isLockedChecked}
+                              onChange={() => toggleModule(mod.key)}
+                              className="mt-0.5 rounded border-[#CBD5E1] disabled:opacity-75 accent-[#2450e6]"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="font-semibold text-[#0F172A]">{mod.label}</p>
+                                {isMandatory ? (
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-[#2450e6] text-white">
+                                    Mandatory
+                                  </span>
+                                ) : isAutoLockedGl ? (
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-blue-100 text-[#2450e6]">
+                                    Required for IRD
+                                  </span>
+                                ) : (
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider bg-slate-200/80 text-slate-600">
+                                    Core Module
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[10px] text-[#64748B] mt-0.5">{mod.description}</p>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1.5">
+                      Optional Statutory Integration Module
+                    </p>
+                    <div className="grid grid-cols-1 gap-2">
+                      {ALL_TENANT_MODULES.filter((m) => m.category === 'integration').map((mod) => {
+                        const checked = enabledModules.includes(mod.key);
+                        return (
+                          <label
+                            key={mod.key}
+                            className={`flex items-start space-x-2.5 p-3 rounded-lg border transition cursor-pointer ${
+                              checked ? 'border-emerald-500 bg-emerald-50/50' : 'border-slate-200 bg-slate-50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleModule(mod.key)}
+                              className="mt-0.5 rounded border-[#CBD5E1] accent-emerald-600"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="font-semibold text-[#0F172A]">{mod.label}</p>
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800">
+                                  Optional IRD / CBMS Add-On
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-[#64748B] mt-0.5">{mod.description}</p>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -1009,7 +956,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                   <span className="font-bold text-[#0F172A]">
                     Onboarding Checklist &amp; Launch Readiness
                   </span>
-                  <span className="font-mono font-bold text-[#0F3D5E] tabular-nums">
+                  <span className="font-mono font-bold text-[#2450e6] tabular-nums">
                     {completedChecklistCount} / {checklistItems.length} ({readinessPct}%)
                   </span>
                 </div>
@@ -1081,7 +1028,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                     if (step === 1 && !validateStep1()) return;
                     setStep((s) => Math.min(5, s + 1));
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold cursor-pointer"
                 >
                   <span>Next Step</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1090,7 +1037,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
                 >
                   {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0EA5E9]" />}
                   <span>Provision Tenant &amp; Send Verification</span>

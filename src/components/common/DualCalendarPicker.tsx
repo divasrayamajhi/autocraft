@@ -54,7 +54,7 @@ export const DualCalendarPicker: React.FC<DualCalendarPickerProps> = ({
               onClick={() => setCalendarMode('BS')}
               className={`px-2 py-0.5 rounded transition ${
                 calendarMode === 'BS'
-                  ? 'bg-[#0F3D5E] text-white'
+                  ? 'bg-[#2450e6] text-white'
                   : 'text-[#64748B] hover:text-[#0F172A]'
               }`}
             >
@@ -65,7 +65,7 @@ export const DualCalendarPicker: React.FC<DualCalendarPickerProps> = ({
               onClick={() => setCalendarMode('AD')}
               className={`px-2 py-0.5 rounded transition ${
                 calendarMode === 'AD'
-                  ? 'bg-[#0EA5E9] text-white'
+                  ? 'bg-[#2450e6] text-white'
                   : 'text-[#64748B] hover:text-[#0F172A]'
               }`}
             >
@@ -82,7 +82,7 @@ export const DualCalendarPicker: React.FC<DualCalendarPickerProps> = ({
             onClick={() => setCalendarMode('BS')}
             className={`px-2 py-0.5 rounded text-[10px] font-bold border transition ${
               calendarMode === 'BS'
-                ? 'bg-[#0F3D5E] text-white border-[#0F3D5E]'
+                ? 'bg-[#2450e6] text-white border-[#2450e6]'
                 : 'bg-[#FFFFFF] text-[#64748B] border-[#E2E8F0]'
             }`}
           >
@@ -93,7 +93,7 @@ export const DualCalendarPicker: React.FC<DualCalendarPickerProps> = ({
             onClick={() => setCalendarMode('AD')}
             className={`px-2 py-0.5 rounded text-[10px] font-bold border transition ${
               calendarMode === 'AD'
-                ? 'bg-[#0EA5E9] text-white border-[#0EA5E9]'
+                ? 'bg-[#2450e6] text-white border-[#2450e6]'
                 : 'bg-[#FFFFFF] text-[#64748B] border-[#E2E8F0]'
             }`}
           >
@@ -110,7 +110,7 @@ export const DualCalendarPicker: React.FC<DualCalendarPickerProps> = ({
             value={value}
             onChange={(e) => e.target.value && onChange(e.target.value)}
             required={required}
-            className="w-full pl-8 pr-2.5 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+            className="w-full pl-8 pr-2.5 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
           />
         </div>
       ) : (
@@ -119,7 +119,7 @@ export const DualCalendarPicker: React.FC<DualCalendarPickerProps> = ({
             aria-label="Nepali B.S. Year"
             value={bs.year}
             onChange={(e) => handleBsChange(Number(e.target.value), bs.month, bs.day)}
-            className="px-2 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono text-xs font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+            className="px-2 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono text-xs font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
           >
             {bsYears.map((y) => (
               <option key={y} value={y}>
@@ -132,7 +132,7 @@ export const DualCalendarPicker: React.FC<DualCalendarPickerProps> = ({
             aria-label="Nepali B.S. Month"
             value={bs.month}
             onChange={(e) => handleBsChange(bs.year, Number(e.target.value), bs.day)}
-            className="px-2 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+            className="px-2 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
           >
             {BS_MONTH_NAMES.map((name, idx) => (
               <option key={name} value={idx + 1}>
@@ -145,7 +145,7 @@ export const DualCalendarPicker: React.FC<DualCalendarPickerProps> = ({
             aria-label="Nepali B.S. Day"
             value={bs.day}
             onChange={(e) => handleBsChange(bs.year, bs.month, Number(e.target.value))}
-            className="px-2 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono text-xs font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+            className="px-2 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono text-xs font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
           >
             {Array.from({ length: daysInSelectedBsMonth }, (_, i) => i + 1).map((d) => (
               <option key={d} value={d}>
@@ -158,7 +158,7 @@ export const DualCalendarPicker: React.FC<DualCalendarPickerProps> = ({
 
       <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-[#64748B] font-mono">
         <span>
-          B.S.: <strong className="text-[#0F3D5E]">{bs.fullLabel}</strong>
+          B.S.: <strong className="text-[#2450e6]">{bs.fullLabel}</strong>
         </span>
         <span>
           A.D.: <strong className="text-[#0284C7]">{formatAdDateReadable(value)} ({value})</strong>

@@ -62,10 +62,21 @@ interface AnalyticsDashboardProps {
   profile: WorkshopProfile;
   userRole?: UserRole;
   onNavigateTab?: (tab: any) => void;
+  externalSubTab?: string;
+  onSubTabChange?: (subTab: string) => void;
 }
 
 type PeriodFilter = 'today' | 'week' | 'month' | 'quarter' | 'fiscal_year' | 'all';
 type AnalyticsSubTab = 'overview' | 'revenue' | 'operations' | 'technicians' | 'inventory' | 'claims';
+
+const VALID_ANALYTICS_SUBTABS: AnalyticsSubTab[] = [
+  'overview',
+  'revenue',
+  'operations',
+  'technicians',
+  'inventory',
+  'claims',
+];
 
 const CHART_COLORS = ['#4f46e5', '#06b6d4', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#64748b'];
 
@@ -79,7 +90,9 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
   warrantyClaims = [],
   profile,
   userRole,
-  onNavigateTab
+  onNavigateTab,
+  externalSubTab,
+  onSubTabChange
 }) => {
   const safeJobCards = Array.isArray(jobCards) ? jobCards : [];
   const safeInvoices = Array.isArray(invoices) ? invoices : [];
@@ -91,6 +104,16 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
 
   const [period, setPeriod] = useState<PeriodFilter>('all');
   const [activeSubTab, setActiveSubTab] = useState<AnalyticsSubTab>('overview');
+
+  React.useEffect(() => {
+    if (externalSubTab && VALID_ANALYTICS_SUBTABS.includes(externalSubTab as AnalyticsSubTab)) {
+      setActiveSubTab(externalSubTab as AnalyticsSubTab);
+    }
+  }, [externalSubTab]);
+
+  React.useEffect(() => {
+    onSubTabChange?.(activeSubTab);
+  }, [activeSubTab]);
 
   // --- PERIOD-FILTERED INVOICES & JOB CARDS ---
   const { periodInvoices, periodJobCards } = useMemo(() => {
@@ -484,7 +507,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
                 onClick={() => setPeriod(p)}
                 className={`px-2.5 py-1.5 rounded-md font-semibold capitalize transition ${
                   period === p
-                    ? 'bg-[#0EA5E9] text-white'
+                    ? 'bg-[#2450e6] text-white'
                     : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#FFFFFF]'
                 }`}
               >
@@ -634,33 +657,22 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
         </div>
       </div>
 
-      {/* Sub-Navigation Tabs */}
-      <div className="flex items-center space-x-2 border-b border-slate-200 pb-2 overflow-x-auto scrollbar-none">
-        {[
-          { id: 'overview', label: 'Executive Dashboard', icon: BarChart3 },
-          { id: 'revenue', label: 'Revenue & 13% VAT BI', icon: DollarSign },
-          { id: 'operations', label: 'Bay Operations & SLA', icon: Layers },
-          { id: 'technicians', label: 'Technician Leaderboard', icon: Users },
-          { id: 'inventory', label: 'Spares Velocity & ABC', icon: Package },
-          { id: 'claims', label: 'OEM Warranty Claims', icon: ShieldCheck }
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeSubTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveSubTab(tab.id as AnalyticsSubTab)}
-              className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-                isActive
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
+      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
+      <div className="border-b border-slate-200 pb-2.5">
+        <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {
+            (
+              {
+                overview: 'Executive Dashboard',
+                revenue: 'Revenue & 13% VAT BI',
+                operations: 'Bay Operations & SLA',
+                technicians: 'Technician Leaderboard',
+                inventory: 'Spares Velocity & ABC',
+                claims: 'OEM Warranty Claims',
+              } as Record<AnalyticsSubTab, string>
+            )[activeSubTab]
+          }
+        </h3>
       </div>
 
       {/* SUBTAB 1: EXECUTIVE DASHBOARD */}

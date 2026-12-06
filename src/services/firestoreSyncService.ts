@@ -6,6 +6,7 @@ import {
   query,
   serverTimestamp,
   Unsubscribe,
+  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -28,6 +29,7 @@ import {
   ReadyNotificationLog,
   ServicePriceItem,
   SparePart,
+  StaffVerificationStatus,
   Technician,
   UserAccount,
   VatLedgerEntry,
@@ -230,7 +232,7 @@ const buildAllPreparedDocs = (
       address: clampString(p.address, 240, 'Kathmandu'),
       city: clampString(p.city, 100, 'Kathmandu'),
       contactNumber: clampString(p.contactNumber, 80, '+977-1-0000000'),
-      email: clampEmail(p.email, 'admin@autocraftpro.np'),
+      email: clampEmail(p.email, 'admin@autocraftpro.net'),
       fiscalYear: clampString(p.fiscalYear, 30, '2081/2082'),
       defaultVatRate: Math.min(100, Math.max(0, toSafeNumber(p.defaultVatRate, 13))),
       data: p,
@@ -245,15 +247,26 @@ const buildAllPreparedDocs = (
       .slice(0, 128) || 'USR-01';
     const docId = resolveDocId(COLLECTIONS.staffAccounts, 'staff', cleanUserId);
     const role = VALID_ROLES.has(u.role) ? u.role : 'Service Advisor';
+    const packedPermissions: Record<string, unknown> = {
+      ...(u.permissions || {}),
+      ...(u.verificationStatus ? { _verificationStatus: u.verificationStatus } : {}),
+      ...(u.requestedBy ? { _requestedBy: u.requestedBy } : {}),
+      ...(u.requestedAt ? { _requestedAt: u.requestedAt } : {}),
+      ...(u.approvedBy ? { _approvedBy: u.approvedBy } : {}),
+      ...(u.approvedAt ? { _approvedAt: u.approvedAt } : {}),
+      ...(u.rejectionReason ? { _rejectionReason: u.rejectionReason } : {}),
+    };
     const fields: Record<string, unknown> = {
       id: cleanUserId,
       name: clampString(u.name, 120, 'Workshop Staff'),
       username: clampString(u.username, 64, 'staff'),
-      email: clampEmail(u.email, `${u.username || 'staff'}@autocraftpro.np`),
+      email: clampEmail(u.email, `${u.username || 'staff'}@autocraftpro.net`),
       phone: clampString(u.phone, 40, ''),
       role,
-      isActive: Boolean(u.isActive),
-      permissions: u.permissions || {},
+      isActive: u.verificationStatus === 'Pending Developer Approval' || u.verificationStatus === 'Rejected'
+        ? false
+        : Boolean(u.isActive),
+      permissions: packedPermissions,
     };
     pushDoc(COLLECTIONS.staffAccounts, docId, fields);
   });
@@ -633,24 +646,37 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
       ? (profileDocs[0].data as WorkshopProfile)
       : undefined;
 
-  const users: UserAccount[] = Object.values(buckets.staff_accounts).map((docData) => ({
-    id: String(docData.id || ''),
-    name: String(docData.name || 'Staff'),
-    username: String(docData.username || 'staff'),
-    email: String(docData.email || ''),
-    phone: docData.phone ? String(docData.phone) : undefined,
-    role: (docData.role as UserAccount['role']) || 'Service Advisor',
-    isActive: Boolean(docData.isActive),
-    permissions: (docData.permissions as UserAccount['permissions']) || {
-      canEditMasters: false,
-      canCreateJobCard: true,
-      canEditJobCard: true,
-      canIssueBill: false,
-      canManageInventory: false,
-      canViewFinancials: false,
-      canManageWarranty: false,
-    },
-  }));
+  const users: UserAccount[] = Object.values(buckets.staff_accounts).map((docData) => {
+    const rawPerms = (docData.permissions as Record<string, unknown>) || {};
+    const verificationStatus = rawPerms._verificationStatus as StaffVerificationStatus | undefined;
+    return {
+      id: String(docData.id || ''),
+      name: String(docData.name || 'Staff'),
+      username: String(docData.username || 'staff'),
+      email: String(docData.email || ''),
+      phone: docData.phone ? String(docData.phone) : undefined,
+      role: (docData.role as UserAccount['role']) || 'Service Advisor',
+      isActive:
+        verificationStatus === 'Pending Developer Approval' || verificationStatus === 'Rejected'
+          ? false
+          : Boolean(docData.isActive),
+      verificationStatus: verificationStatus || 'Verified',
+      requestedBy: rawPerms._requestedBy ? String(rawPerms._requestedBy) : undefined,
+      requestedAt: rawPerms._requestedAt ? String(rawPerms._requestedAt) : undefined,
+      approvedBy: rawPerms._approvedBy ? String(rawPerms._approvedBy) : undefined,
+      approvedAt: rawPerms._approvedAt ? String(rawPerms._approvedAt) : undefined,
+      rejectionReason: rawPerms._rejectionReason ? String(rawPerms._rejectionReason) : undefined,
+      permissions: {
+        canEditMasters: Boolean(rawPerms.canEditMasters),
+        canCreateJobCard: rawPerms.canCreateJobCard !== undefined ? Boolean(rawPerms.canCreateJobCard) : true,
+        canEditJobCard: rawPerms.canEditJobCard !== undefined ? Boolean(rawPerms.canEditJobCard) : true,
+        canIssueBill: Boolean(rawPerms.canIssueBill),
+        canManageInventory: Boolean(rawPerms.canManageInventory),
+        canViewFinancials: Boolean(rawPerms.canViewFinancials),
+        canManageWarranty: Boolean(rawPerms.canManageWarranty),
+      },
+    };
+  });
 
   const servicePriceBook: ServicePriceItem[] = [];
   const bays: WorkshopBay[] = [];
@@ -1186,6 +1212,87 @@ class FirestoreSyncService {
     }
 
     return { written, deleted, timestamp: new Date().toISOString() };
+  }
+
+  /**
+   * Developer Portal helper: list all staff_accounts across tenants for approval review.
+   */
+  public async listAllStaffAccountsForDeveloper(): Promise<
+    Array<{ docId: string; ownerUid: string; user: UserAccount }>
+  > {
+    try {
+      const snap = await getDocs(collection(db, COLLECTIONS.staffAccounts));
+      const results: Array<{ docId: string; ownerUid: string; user: UserAccount }> = [];
+      snap.forEach((docSnap) => {
+        const docData = docSnap.data() as Record<string, unknown>;
+        const rawPerms = (docData.permissions as Record<string, unknown>) || {};
+        const verificationStatus = (rawPerms._verificationStatus as StaffVerificationStatus | undefined) || 'Verified';
+        const user: UserAccount = {
+          id: String(docData.id || docSnap.id),
+          name: String(docData.name || 'Workshop Staff'),
+          username: String(docData.username || 'staff'),
+          email: String(docData.email || ''),
+          phone: docData.phone ? String(docData.phone) : undefined,
+          role: (docData.role as UserAccount['role']) || 'Service Advisor',
+          isActive:
+            verificationStatus === 'Pending Developer Approval' || verificationStatus === 'Rejected'
+              ? false
+              : Boolean(docData.isActive),
+          verificationStatus,
+          requestedBy: rawPerms._requestedBy ? String(rawPerms._requestedBy) : undefined,
+          requestedAt: rawPerms._requestedAt ? String(rawPerms._requestedAt) : undefined,
+          approvedBy: rawPerms._approvedBy ? String(rawPerms._approvedBy) : undefined,
+          approvedAt: rawPerms._approvedAt ? String(rawPerms._approvedAt) : undefined,
+          rejectionReason: rawPerms._rejectionReason ? String(rawPerms._rejectionReason) : undefined,
+          permissions: {
+            canEditMasters: Boolean(rawPerms.canEditMasters),
+            canCreateJobCard: rawPerms.canCreateJobCard !== undefined ? Boolean(rawPerms.canCreateJobCard) : true,
+            canEditJobCard: rawPerms.canEditJobCard !== undefined ? Boolean(rawPerms.canEditJobCard) : true,
+            canIssueBill: Boolean(rawPerms.canIssueBill),
+            canManageInventory: Boolean(rawPerms.canManageInventory),
+            canViewFinancials: Boolean(rawPerms.canViewFinancials),
+            canManageWarranty: Boolean(rawPerms.canManageWarranty),
+          },
+        };
+        results.push({
+          docId: docSnap.id,
+          ownerUid: String(docData.ownerUid || ''),
+          user,
+        });
+      });
+      return results;
+    } catch (err) {
+      console.warn('Unable to list staff_accounts from Firestore for developer:', err);
+      return [];
+    }
+  }
+
+  /**
+   * Developer Portal helper: approve or reject a tenant-added staff account directly in Firestore.
+   */
+  public async updateStaffVerificationStatus(params: {
+    docId: string;
+    user: UserAccount;
+    status: StaffVerificationStatus;
+    actorEmail: string;
+    rejectionReason?: string;
+  }): Promise<void> {
+    const { docId, user, status, actorEmail, rejectionReason } = params;
+    const nowIso = new Date().toISOString();
+    const nextPermissions: Record<string, unknown> = {
+      ...(user.permissions || {}),
+      _verificationStatus: status,
+      ...(user.requestedBy ? { _requestedBy: user.requestedBy } : {}),
+      ...(user.requestedAt ? { _requestedAt: user.requestedAt } : {}),
+      _approvedBy: actorEmail,
+      _approvedAt: nowIso,
+      ...(status === 'Rejected' && rejectionReason ? { _rejectionReason: rejectionReason } : {}),
+    };
+    await updateDoc(doc(db, COLLECTIONS.staffAccounts, docId), {
+      isActive: status === 'Verified',
+      permissions: nextPermissions,
+      updatedAt: serverTimestamp(),
+    });
   }
 }
 

@@ -65,6 +65,8 @@ interface WorkshopSupportHubProps {
   userRole: UserRole;
   isCloudSynced: boolean;
   ownerUid?: string;
+  externalSubTab?: string;
+  onSubTabChange?: (subTab: string) => void;
 }
 
 type SupportSubTab = 'tickets' | 'remote_diagnostics' | 'appointments';
@@ -129,7 +131,7 @@ function statusBadgeClass(status: SupportStatus): string {
     case 'Open':
       return 'bg-sky-50 text-[#0284C7] border-sky-200';
     case 'Assigned':
-      return 'bg-slate-100 text-[#0F3D5E] border-slate-300';
+      return 'bg-slate-100 text-[#2450e6] border-slate-300';
     case 'In Progress':
       return 'bg-amber-50 text-amber-800 border-amber-200';
     case 'Waiting for Workshop':
@@ -174,6 +176,8 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
   userRole,
   isCloudSynced,
   ownerUid,
+  externalSubTab,
+  onSubTabChange,
 }) => {
   const tenantSubdomain = activeTenant?.subdomain || 'lavish';
   const tenantName = activeTenant?.companyName || db.profile.workshopName || 'Workshop Workspace';
@@ -189,6 +193,20 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
 
   const [opsState, setOpsState] = useState<DeveloperPortalOpsState>(() => loadDeveloperPortalOps());
   const [activeSubTab, setActiveSubTab] = useState<SupportSubTab>('tickets');
+
+  useEffect(() => {
+    if (
+      externalSubTab === 'tickets' ||
+      externalSubTab === 'remote_diagnostics' ||
+      externalSubTab === 'appointments'
+    ) {
+      setActiveSubTab(externalSubTab);
+    }
+  }, [externalSubTab]);
+
+  useEffect(() => {
+    onSubTabChange?.(activeSubTab);
+  }, [activeSubTab, onSubTabChange]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | SupportStatus>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | SupportCategory>('all');
@@ -956,7 +974,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
           <button
             type="button"
             onClick={() => setIsNewTicketOpen(true)}
-            className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0A2B43] text-white text-xs font-semibold whitespace-nowrap"
+            className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1735a3] text-white text-xs font-semibold whitespace-nowrap"
           >
             <Plus className="w-4 h-4 text-[#0EA5E9]" />
             <span>Create Support Ticket</span>
@@ -1002,7 +1020,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-bold text-[#0F3D5E]">{alert.ticketRef}</span>
+                    <span className="font-mono font-bold text-[#2450e6]">{alert.ticketRef}</span>
                     <span className="font-semibold text-[#0F172A]">{alert.title}</span>
                     <span className="text-[10px] font-mono text-[#64748B]">
                       {formatTimestamp(alert.createdAt)}
@@ -1017,7 +1035,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                       setSelectedTicketId(alert.ticketId);
                       setActiveSubTab('tickets');
                     }}
-                    className="px-2.5 py-1.5 rounded-md bg-[#0F3D5E] text-white text-[11px] font-semibold whitespace-nowrap"
+                    className="px-2.5 py-1.5 rounded-md bg-[#2450e6] text-white text-[11px] font-semibold whitespace-nowrap"
                   >
                     Open Ticket
                   </button>
@@ -1066,7 +1084,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
           </p>
           <p
             className={`text-xl sm:text-2xl font-bold font-mono tabular-nums mt-1 ${
-              pendingConsentTickets.length > 0 ? 'text-[#D97706]' : 'text-[#0F3D5E]'
+              pendingConsentTickets.length > 0 ? 'text-[#D97706]' : 'text-[#2450e6]'
             }`}
           >
             {pendingConsentTickets.length}
@@ -1088,55 +1106,15 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
         </div>
       </div>
 
-      {/* Sub-Navigation Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#E2E8F0]">
-        {[
-          {
-            id: 'tickets' as const,
-            label: 'Tickets & Live Chat',
-            icon: MessageSquare,
-            badge: summary.active,
-          },
-          {
-            id: 'remote_diagnostics' as const,
-            label: 'Remote Assistance & Diagnostics',
-            icon: Monitor,
-            badge: pendingConsentTickets.length,
-          },
-          {
-            id: 'appointments' as const,
-            label: 'Support Appointments',
-            icon: Calendar,
-            badge: tenantAppointments.filter((a) => a.status === 'Scheduled' || a.status === 'Confirmed').length,
-          },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeSubTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveSubTab(tab.id)}
-              className={`min-h-[40px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap border transition shrink-0 ${
-                isActive
-                  ? 'bg-[#0EA5E9] text-white border-[#0EA5E9]'
-                  : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{tab.label}</span>
-              {tab.badge > 0 && (
-                <span
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
-                    isActive ? 'bg-[#0284C7] text-white' : 'bg-[#F1F5F9] text-[#0F3D5E]'
-                  }`}
-                >
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
+      <div className="border-b border-[#E2E8F0] pb-2.5">
+        <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {activeSubTab === 'tickets'
+            ? `Tickets & Live Chat (${summary.active} Active)`
+            : activeSubTab === 'remote_diagnostics'
+            ? 'Remote Assistance & Diagnostics'
+            : 'Support Appointments'}
+        </h3>
       </div>
 
       {/* =====================================================================
@@ -1154,7 +1132,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search ticket ref, subject, agent..."
-                  className="w-full pl-8 pr-3 py-2 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]/30"
+                  className="w-full pl-8 pr-3 py-2 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#2450e6]/30"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -1192,7 +1170,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsNewTicketOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F3D5E] text-white text-xs font-semibold"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Open First Ticket</span>
@@ -1211,7 +1189,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[11px] font-mono font-bold text-[#0F3D5E]">
+                        <span className="text-[11px] font-mono font-bold text-[#2450e6]">
                           {ticket.referenceNumber}
                         </span>
                         <span
@@ -1259,7 +1237,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-mono font-bold text-[#0F3D5E]">
+                        <span className="font-mono font-bold text-[#2450e6]">
                           {selectedTicket.referenceNumber}
                         </span>
                         <span
@@ -1293,7 +1271,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                           <>
                             {' '}
                             · Escalated to:{' '}
-                            <strong className="text-[#0F3D5E]">
+                            <strong className="text-[#2450e6]">
                               {selectedTicket.escalatedToDevTeam}
                             </strong>
                           </>
@@ -1329,7 +1307,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                               <div
                                 className={`flex-1 px-2 py-1.5 rounded-lg border text-center text-[10px] font-semibold whitespace-nowrap ${
                                   isCurrent
-                                    ? 'bg-[#0F3D5E] text-white border-[#0F3D5E]'
+                                    ? 'bg-[#2450e6] text-white border-[#2450e6]'
                                     : isDone
                                       ? 'bg-emerald-50 text-[#16A34A] border-emerald-200'
                                       : 'bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0]'
@@ -1372,7 +1350,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                         <button
                           type="button"
                           onClick={() => setActiveSubTab('remote_diagnostics')}
-                          className="px-3 py-1.5 rounded-lg bg-[#0F3D5E] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
+                          className="px-3 py-1.5 rounded-lg bg-[#2450e6] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
                         >
                           {selectedTicket.remoteSession.status === 'Pending Admin Consent'
                             ? 'Review Admin Consent'
@@ -1524,7 +1502,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                           }
                         }}
                         placeholder="Send a live message to AutoCraftPro technical support (Enter to send, Shift+Enter for new line)..."
-                        className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]/30"
+                        className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#2450e6]/30"
                       />
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1554,7 +1532,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                         <button
                           type="submit"
                           disabled={!replyText.trim() && replyAttachments.length === 0}
-                          className="min-h-[38px] inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0A2B43] text-white text-xs font-semibold whitespace-nowrap disabled:opacity-50"
+                          className="min-h-[38px] inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1735a3] text-white text-xs font-semibold whitespace-nowrap disabled:opacity-50"
                         >
                           <Send className="w-3.5 h-3.5 text-[#0EA5E9]" />
                           <span>Send Message</span>
@@ -1633,7 +1611,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                               </button>
                             ))}
                           </div>
-                          <span className="text-xs font-mono font-bold text-[#0F3D5E]">
+                          <span className="text-xs font-mono font-bold text-[#2450e6]">
                             {ratingScore}/5
                           </span>
                         </div>
@@ -1701,7 +1679,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                     className="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-center"
                   >
                     <p className="text-[10px] font-semibold text-[#64748B]">{lvl}</p>
-                    <p className="text-xs font-bold font-mono text-[#0F3D5E] mt-0.5">{target}</p>
+                    <p className="text-xs font-bold font-mono text-[#2450e6] mt-0.5">{target}</p>
                   </div>
                 ))}
               </div>
@@ -1749,7 +1727,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
               <button
                 type="button"
                 onClick={() => handleShareDiagnosticReport(selectedTicket)}
-                className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0A2B43] text-white text-xs font-semibold"
+                className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1735a3] text-white text-xs font-semibold"
               >
                 <Cpu className="w-3.5 h-3.5 text-[#0EA5E9]" />
                 <span>Generate &amp; Share Diagnostic Report with Support</span>
@@ -1771,7 +1749,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                 </h3>
               </div>
 
-              <div className="p-3 rounded-lg bg-sky-50 border border-sky-200 text-[11px] text-[#0F3D5E] leading-relaxed flex items-start gap-2">
+              <div className="p-3 rounded-lg bg-sky-50 border border-sky-200 text-[11px] text-[#2450e6] leading-relaxed flex items-start gap-2">
                 <Lock className="w-4 h-4 text-[#0284C7] shrink-0 mt-0.5" />
                 <span>
                   <strong>Security Policy:</strong> Remote access requires explicit consent from the{' '}
@@ -1818,7 +1796,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
 
               <button
                 type="submit"
-                className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0A2B43] text-white text-xs font-semibold"
+                className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1735a3] text-white text-xs font-semibold"
               >
                 <Monitor className="w-4 h-4 text-[#0EA5E9]" />
                 <span>Request Audited Remote Session</span>
@@ -1833,7 +1811,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                   <span>Workshop Administrator Remote Access Consent Queue</span>
                 </h3>
                 <span className="text-[11px] font-semibold text-[#475569]">
-                  Current Role: <strong className="text-[#0F3D5E]">{userRole}</strong>
+                  Current Role: <strong className="text-[#2450e6]">{userRole}</strong>
                 </span>
               </div>
 
@@ -1853,7 +1831,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-[#0F3D5E] bg-white px-2 py-0.5 rounded border border-[#CBD5E1]">
+                            <span className="font-mono text-xs font-bold text-[#2450e6] bg-white px-2 py-0.5 rounded border border-[#CBD5E1]">
                               {session.sessionCode}
                             </span>
                             <button
@@ -2000,7 +1978,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                         <td className="py-2.5 px-4 whitespace-nowrap font-mono text-[11px] text-[#64748B]">
                           {formatTimestamp(entry.timestamp)}
                         </td>
-                        <td className="py-2.5 px-4 whitespace-nowrap font-mono font-bold text-[#0F3D5E]">
+                        <td className="py-2.5 px-4 whitespace-nowrap font-mono font-bold text-[#2450e6]">
                           {entry.sessionCode}
                           {entry.ticketReference && (
                             <span className="block text-[10px] font-normal text-[#64748B]">
@@ -2159,7 +2137,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
 
             <button
               type="submit"
-              className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0A2B43] text-white text-xs font-semibold"
+              className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1735a3] text-white text-xs font-semibold"
             >
               <PhoneCall className="w-3.5 h-3.5 text-[#0EA5E9]" />
               <span>Book Technical Support Appointment</span>
@@ -2189,7 +2167,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#0F3D5E]">
+                        <span className="font-mono text-xs font-bold text-[#2450e6]">
                           {apt.referenceNumber}
                         </span>
                         <span
@@ -2246,7 +2224,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
             className="bg-white rounded-2xl border border-[#E2E8F0] w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 bg-[#0F3D5E] text-white flex items-center justify-between shrink-0">
+            <div className="px-5 py-4 bg-[#2450e6] text-white flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <Bug className="w-4 h-4 text-[#0EA5E9]" />
                 <div>
@@ -2284,7 +2262,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                     onClick={() => setNewIssueType(type)}
                     className={`min-h-[38px] px-3 py-2 rounded-lg border text-[11px] font-semibold transition ${
                       newIssueType === type
-                        ? 'bg-[#0F3D5E] text-white border-[#0F3D5E]'
+                        ? 'bg-[#2450e6] text-white border-[#2450e6]'
                         : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-white'
                     }`}
                   >
@@ -2421,7 +2399,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[40px] px-5 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0A2B43] text-white text-xs font-semibold"
+                  className="min-h-[40px] px-5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1735a3] text-white text-xs font-semibold"
                 >
                   Submit Support Ticket
                 </button>

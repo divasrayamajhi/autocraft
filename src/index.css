@@ -1,60 +1,63 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   Enterprise Workshop DMS Design Tokens & Color System
-   Primary Brand / Sidebar: #0F3D5E (Deep Petrol Blue)
-   Buttons / Active States: #0EA5E9 (Enterprise Cyan)
-   Application Background:  #F1F5F9 (Cool Grey)
-   Cards / Tables / Forms:  #FFFFFF (Pure White)
-   Primary Text:            #0F172A
-   Secondary Text:          #64748B
-   Borders:                 #E2E8F0
-   Success:                 #16A34A
-   Warning:                 #F59E0B
-   Danger:                  #DC2626
-   Info:                    #0284C7
+   AutoCraft Pro — SAP Fiori & Salesforce Lightning Inspired ERP Design System
+   Primary Brand / Buttons / Accents: #2450e6 (Royal Enterprise Blue)
+   Primary Hover / Deep:              #1d42c4 / #1735a3
+   Application Canvas:                #F4F6F9 (Neutral ERP Canvas)
+   Chrome / Sidebars / Headers:       #FFFFFF (Pure White for Logo Clarity)
+   Cards / Tables / Forms:            #FFFFFF (Pure White)
+   Primary Text:                      #0F172A
+   Secondary Text:                    #64748B
+   Borders:                           #E2E8F0
+   Success:                           #16A34A
+   Warning:                           #D97706
+   Danger:                            #DC2626
    ========================================================================== */
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Poppins", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Brand Semantic Tokens */
-  --color-brand-petrol: #0F3D5E;
-  --color-brand-petrol-dark: #0A2B43;
-  --color-brand-petrol-light: #16507A;
-  --color-brand-cyan: #0EA5E9;
-  --color-brand-cyan-hover: #0284C7;
-  --color-app-bg: #F1F5F9;
+  --color-brand-primary: #2450e6;
+  --color-brand-primary-hover: #1d42c4;
+  --color-brand-primary-dark: #1735a3;
+  --color-brand-petrol: #2450e6;
+  --color-brand-petrol-dark: #1d42c4;
+  --color-brand-petrol-light: #3b66f0;
+  --color-brand-cyan: #2450e6;
+  --color-brand-cyan-hover: #1d42c4;
+  --color-app-bg: #F4F6F9;
   --color-app-surface: #FFFFFF;
   --color-app-text: #0F172A;
   --color-app-muted: #64748B;
   --color-app-border: #E2E8F0;
 
-  /* Harmonize legacy indigo utilities across the entire system to Enterprise Cyan / Deep Petrol Blue */
-  --color-indigo-50: #F0F9FF;
-  --color-indigo-100: #E0F2FE;
-  --color-indigo-200: #BAE6FD;
-  --color-indigo-300: #7DD3FC;
-  --color-indigo-400: #38BDF8;
-  --color-indigo-500: #0EA5E9;
-  --color-indigo-600: #0EA5E9;
-  --color-indigo-700: #0284C7;
-  --color-indigo-800: #0F3D5E;
-  --color-indigo-900: #0F3D5E;
-  --color-indigo-950: #0A2B43;
+  /* Harmonize indigo utilities across the entire system to Primary Enterprise Blue #2450e6 */
+  --color-indigo-50: #EEF2FF;
+  --color-indigo-100: #E0E7FF;
+  --color-indigo-200: #C7D2FE;
+  --color-indigo-300: #A5B4FC;
+  --color-indigo-400: #6085FA;
+  --color-indigo-500: #3B66F0;
+  --color-indigo-600: #2450e6;
+  --color-indigo-700: #1d42c4;
+  --color-indigo-800: #1735a3;
+  --color-indigo-900: #132c87;
+  --color-indigo-950: #0f2269;
 
-  /* Harmonize purple accents to Deep Petrol Blue / Info Cyan for clean minimal coherence */
-  --color-purple-50: #F0F9FF;
-  --color-purple-100: #E0F2FE;
-  --color-purple-200: #BAE6FD;
-  --color-purple-300: #7DD3FC;
-  --color-purple-400: #38BDF8;
-  --color-purple-500: #0284C7;
-  --color-purple-600: #0284C7;
-  --color-purple-700: #0F3D5E;
-  --color-purple-800: #0F3D5E;
-  --color-purple-900: #0A2B43;
+  /* Harmonize purple accents to Primary Royal Blue for cohesive ERP clarity */
+  --color-purple-50: #EEF2FF;
+  --color-purple-100: #E0E7FF;
+  --color-purple-200: #C7D2FE;
+  --color-purple-300: #A5B4FC;
+  --color-purple-400: #6085FA;
+  --color-purple-500: #3B66F0;
+  --color-purple-600: #2450e6;
+  --color-purple-700: #1d42c4;
+  --color-purple-800: #1735a3;
+  --color-purple-900: #132c87;
 
   /* Supporting Semantic Scales */
   --color-emerald-50: #F0FDF4;
@@ -87,26 +90,36 @@
   --color-rose-700: #B91C1C;
   --color-rose-800: #991B1B;
 
-  --color-blue-50: #F0F9FF;
-  --color-blue-100: #E0F2FE;
-  --color-blue-200: #BAE6FD;
-  --color-blue-500: #0EA5E9;
-  --color-blue-600: #0284C7;
-  --color-blue-700: #0369A1;
-  --color-blue-800: #0F3D5E;
+  --color-blue-50: #EEF2FF;
+  --color-blue-100: #E0E7FF;
+  --color-blue-200: #C7D2FE;
+  --color-blue-500: #3B66F0;
+  --color-blue-600: #2450e6;
+  --color-blue-700: #1d42c4;
+  --color-blue-800: #1735a3;
+
+  --color-sky-50: #EEF2FF;
+  --color-sky-100: #E0E7FF;
+  --color-sky-200: #C7D2FE;
+  --color-sky-500: #3B66F0;
+  --color-sky-600: #2450e6;
+  --color-sky-700: #1d42c4;
 }
 
 @layer base {
   html {
-    background-color: #F1F5F9;
+    background-color: #F4F6F9;
     color: #0F172A;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
   }
 
   body {
-    background-color: #F1F5F9;
+    background-color: #F4F6F9;
     color: #0F172A;
+    font-family: var(--font-sans);
   }
 
   .font-mono {
@@ -126,10 +139,9 @@
 }
 
 /* ==========================================================================
-   AutoCraft Pro — Architectural UI Depth & Tactile Button System (Screen Only)
-   Preserves exact brand palette (#0F3D5E, #0EA5E9, #F1F5F9, #FFFFFF) while
-   establishing clear Z-axis elevation: recessed inputs -> canvas -> elevated
-   surfaces -> tactile buttons -> floating modals.
+   AutoCraft Pro — Clean SAP Fiori / Salesforce Lightning Depth System
+   Single-elevation hairline cards, crisp #2450e6 action affordances, and
+   high-clarity neutral workspace canvas (#F4F6F9).
    ========================================================================== */
 @media screen {
   html,
@@ -138,22 +150,19 @@
   }
 
   body {
-    background-image:
-      radial-gradient(circle at 12% 0%, rgba(14, 165, 233, 0.065), transparent 40%),
-      radial-gradient(circle at 90% 100%, rgba(15, 61, 94, 0.055), transparent 42%);
-    background-attachment: fixed;
+    background-color: #F4F6F9;
   }
 
   .overflow-x-auto {
     -webkit-overflow-scrolling: touch;
   }
 
-  /* 1. Universal Tactile Button Physics & Accessibility */
+  /* 1. Universal Tactile Button Physics & Accessibility (jitter-free: no transform shift) */
   button {
-    transition-property: background-color, border-color, color, box-shadow, transform, opacity;
+    transition-property: background-color, border-color, color, box-shadow, opacity;
     transition-duration: 150ms;
     transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-    line-height: 1.25;
+    line-height: 1.3;
   }
 
   button:focus-visible,
@@ -161,66 +170,40 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #0EA5E9;
+    outline: 2px solid #2450e6;
     outline-offset: 2px;
   }
 
-  button:not(:disabled):active {
-    transform: translateY(1px) scale(0.99);
-  }
-
-  /* Primary Brand Cyan Buttons */
+  /* Primary Enterprise Blue Buttons (#2450e6) */
+  button[class*="bg-[#2450e6]"]:not(:disabled),
   button[class*="bg-[#0EA5E9]"]:not(:disabled),
   button[class*="bg-indigo-600"]:not(:disabled),
   button[class*="bg-sky-600"]:not(:disabled),
-  button[class*="bg-[#0284C7]"]:not(:disabled) {
+  button[class*="bg-[#0284C7]"]:not(:disabled),
+  button[class*="bg-slate-900"]:not(:disabled) {
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
-      0 1px 2px rgba(15, 61, 94, 0.16),
-      0 4px 10px -2px rgba(14, 165, 233, 0.34);
+      0 1px 2px rgba(36, 80, 230, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
 
+  button[class*="bg-[#2450e6]"]:not(:disabled):hover,
   button[class*="bg-[#0EA5E9]"]:not(:disabled):hover,
   button[class*="bg-indigo-600"]:not(:disabled):hover,
   button[class*="bg-sky-600"]:not(:disabled):hover,
-  button[class*="bg-[#0284C7]"]:not(:disabled):hover {
+  button[class*="bg-[#0284C7]"]:not(:disabled):hover,
+  button[class*="bg-slate-900"]:not(:disabled):hover {
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.32),
-      0 2px 4px rgba(15, 61, 94, 0.2),
-      0 6px 14px -3px rgba(2, 132, 199, 0.42);
-    transform: translateY(-0.5px);
+      0 2px 6px rgba(36, 80, 230, 0.30),
+      inset 0 1px 0 rgba(255, 255, 255, 0.20);
   }
 
+  button[class*="bg-[#2450e6]"]:not(:disabled):active,
   button[class*="bg-[#0EA5E9]"]:not(:disabled):active,
   button[class*="bg-indigo-600"]:not(:disabled):active,
   button[class*="bg-sky-600"]:not(:disabled):active,
-  button[class*="bg-[#0284C7]"]:not(:disabled):active {
-    box-shadow: inset 0 2px 4px rgba(10, 43, 67, 0.24);
-    transform: translateY(1px);
-  }
-
-  /* Deep Petrol Buttons */
-  button[class*="bg-[#0F3D5E]"]:not(:disabled),
-  button[class*="bg-slate-900"]:not(:disabled) {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 1px 2px rgba(15, 23, 42, 0.2),
-      0 4px 10px -2px rgba(15, 61, 94, 0.32);
-  }
-
-  button[class*="bg-[#0F3D5E]"]:not(:disabled):hover,
-  button[class*="bg-slate-900"]:not(:disabled):hover {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-      0 2px 5px rgba(15, 23, 42, 0.24),
-      0 7px 14px -3px rgba(15, 61, 94, 0.38);
-    transform: translateY(-0.5px);
-  }
-
-  button[class*="bg-[#0F3D5E]"]:not(:disabled):active,
+  button[class*="bg-[#0284C7]"]:not(:disabled):active,
   button[class*="bg-slate-900"]:not(:disabled):active {
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.28);
-    transform: translateY(1px);
+    box-shadow: inset 0 2px 4px rgba(23, 53, 163, 0.28);
   }
 
   /* Semantic Success, Warning & Danger Filled Buttons */
@@ -230,10 +213,7 @@
   button[class*="bg-rose-600"]:not(:disabled),
   button[class*="bg-amber-600"]:not(:disabled),
   button[class*="bg-amber-700"]:not(:disabled) {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.24),
-      0 1px 2px rgba(15, 23, 42, 0.16),
-      0 3px 8px -2px rgba(15, 23, 42, 0.2);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
   }
 
   button[class*="bg-[#16A34A]"]:not(:disabled):hover,
@@ -242,48 +222,21 @@
   button[class*="bg-rose-600"]:not(:disabled):hover,
   button[class*="bg-amber-600"]:not(:disabled):hover,
   button[class*="bg-amber-700"]:not(:disabled):hover {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
-      0 3px 6px rgba(15, 23, 42, 0.2),
-      0 6px 14px -3px rgba(15, 23, 42, 0.24);
-    transform: translateY(-0.5px);
+    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.18);
   }
 
   /* Crisp Outlined / White Surface Buttons */
   button[class*="border"][class*="bg-white"]:not(:disabled),
   button[class*="border"][class*="bg-[#FFFFFF]"]:not(:disabled),
   button[class*="border"][class*="bg-[#F1F5F9]"]:not(:disabled) {
-    box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.06),
-      inset 0 -1px 0 rgba(15, 23, 42, 0.04);
+    box-shadow: 0 1px 1.5px rgba(15, 23, 42, 0.04);
   }
 
   button[class*="border"][class*="bg-white"]:not(:disabled):hover,
   button[class*="border"][class*="bg-[#FFFFFF]"]:not(:disabled):hover,
   button[class*="border"][class*="bg-[#F1F5F9]"]:not(:disabled):hover {
     border-color: #CBD5E1;
-    box-shadow:
-      0 2px 5px rgba(15, 23, 42, 0.08),
-      inset 0 -1px 0 rgba(15, 23, 42, 0.05);
-    transform: translateY(-0.5px);
-  }
-
-  /* Soft Tinted Action Buttons */
-  button[class*="bg-sky-50"]:not(:disabled),
-  button[class*="bg-indigo-50"]:not(:disabled),
-  button[class*="bg-emerald-50"]:not(:disabled),
-  button[class*="bg-amber-50"]:not(:disabled),
-  button[class*="bg-rose-50"]:not(:disabled) {
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  }
-
-  button[class*="bg-sky-50"]:not(:disabled):hover,
-  button[class*="bg-indigo-50"]:not(:disabled):hover,
-  button[class*="bg-emerald-50"]:not(:disabled):hover,
-  button[class*="bg-amber-50"]:not(:disabled):hover,
-  button[class*="bg-rose-50"]:not(:disabled):hover {
-    box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.08);
-    transform: translateY(-0.5px);
+    box-shadow: 0 2px 4px rgba(15, 23, 42, 0.07);
   }
 
   button:disabled {
@@ -292,26 +245,22 @@
     transform: none !important;
   }
 
-  /* 2. Architectural Surface Elevation (Main Workspace Cards & Panels) */
+  /* 2. Single-Elevation ERP Surface Cards (Salesforce Lightning / SAP Fiori style) */
   main [class*="rounded-xl"][class*="border"][class*="bg-white"],
   main [class*="rounded-xl"][class*="border"][class*="bg-[#FFFFFF]"],
   main [class*="rounded-2xl"][class*="border"][class*="bg-white"],
   main [class*="rounded-2xl"][class*="border"][class*="bg-[#FFFFFF]"] {
-    box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.05),
-      0 6px 16px -6px rgba(15, 23, 42, 0.07);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
 
   main [class*="rounded-xl"][class*="border"][class*="bg-white"][class*="cursor-pointer"]:hover,
   main [class*="rounded-xl"][class*="border"][class*="bg-[#FFFFFF]"][class*="cursor-pointer"]:hover,
   main [class*="rounded-2xl"][class*="border"][class*="bg-white"][class*="cursor-pointer"]:hover,
   main [class*="rounded-2xl"][class*="border"][class*="bg-[#FFFFFF]"][class*="cursor-pointer"]:hover {
-    box-shadow:
-      0 4px 10px -2px rgba(15, 23, 42, 0.08),
-      0 12px 24px -8px rgba(15, 61, 94, 0.12);
+    box-shadow: 0 4px 12px -4px rgba(36, 80, 230, 0.14);
   }
 
-  /* 3. Subtle Recessed Depth on Form Controls */
+  /* 3. Clean Enterprise Form Controls */
   input[type="text"],
   input[type="number"],
   input[type="email"],
@@ -321,19 +270,20 @@
   input[type="search"],
   select,
   textarea {
-    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.045);
+    box-shadow: none;
     transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
   }
 
-  /* 4. Crisp Table Header Separation */
+  /* 4. Crisp Table Header Separation (ERP Data Grid Standard) */
   main table thead th {
     box-shadow: inset 0 -1px 0 #E2E8F0;
+    letter-spacing: 0.02em;
   }
 
   /* 5. Floating Modal Elevation */
   .fixed.inset-0 > div[class*="rounded-"] {
     box-shadow:
-      0 24px 56px -12px rgba(15, 23, 42, 0.30),
+      0 20px 48px -12px rgba(15, 23, 42, 0.24),
       0 0 0 1px rgba(15, 23, 42, 0.06);
   }
 }

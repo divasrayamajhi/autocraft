@@ -69,7 +69,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
     <div className="print-modal-root fixed inset-0 z-50 overflow-y-auto bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6">
       <div className="bg-[#FFFFFF] w-full max-w-5xl rounded-xl shadow-2xl border border-[#E2E8F0] overflow-hidden flex flex-col max-h-[92vh]">
         {/* Modal Toolbar */}
-        <div className="bg-[#0F3D5E] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="bg-[#2450e6] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <div className="flex items-center space-x-3">
             <div className="w-8 h-8 rounded-lg bg-[#0EA5E9] flex items-center justify-center text-white">
               <Printer className="w-4 h-4" />
@@ -88,24 +88,24 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
             <div className="flex bg-white/10 p-1 rounded-lg border border-white/10 text-xs">
               <button
                 onClick={() => setActiveView('sales')}
-                className={`px-3 py-1.5 rounded-md font-medium transition ${
-                  activeView === 'sales' ? 'bg-[#0EA5E9] text-white font-semibold' : 'text-sky-100 hover:text-white'
+                className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer ${
+                  activeView === 'sales' ? 'bg-white text-[#2450e6] font-semibold' : 'text-white/85 hover:text-white'
                 }`}
               >
                 Sales Register
               </button>
               <button
                 onClick={() => setActiveView('purchase')}
-                className={`px-3 py-1.5 rounded-md font-medium transition ${
-                  activeView === 'purchase' ? 'bg-[#0EA5E9] text-white font-semibold' : 'text-sky-100 hover:text-white'
+                className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer ${
+                  activeView === 'purchase' ? 'bg-white text-[#2450e6] font-semibold' : 'text-white/85 hover:text-white'
                 }`}
               >
                 Purchase Register
               </button>
               <button
                 onClick={() => setActiveView('vat_return')}
-                className={`px-3 py-1.5 rounded-md font-medium transition ${
-                  activeView === 'vat_return' ? 'bg-[#0EA5E9] text-white font-semibold' : 'text-sky-100 hover:text-white'
+                className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer ${
+                  activeView === 'vat_return' ? 'bg-white text-[#2450e6] font-semibold' : 'text-white/85 hover:text-white'
                 }`}
               >
                 VAT Return
@@ -114,7 +114,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
 
             <button
               onClick={handlePrint}
-              className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+              className="px-4 py-2 bg-white hover:bg-[#EEF2FF] text-[#2450e6] rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>Print A4 / PDF</span>
@@ -122,7 +122,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
 
             <button
               onClick={onClose}
-              className="p-2 text-sky-200 hover:text-white rounded-lg hover:bg-white/10 transition"
+              className="p-2 text-white/80 hover:text-white rounded-lg hover:bg-white/10 transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -136,14 +136,14 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
             className="a4-sheet p-6 sm:p-8 print:p-0 text-[#0F172A] bg-[#FFFFFF] border border-[#E2E8F0] print:border-0 font-sans text-xs"
           >
             {/* Header Section */}
-            <div className="text-center border-b-2 border-[#0F3D5E] pb-4 mb-5">
+            <div className="text-center border-b-2 border-[#2450e6] pb-4 mb-5">
               <p className="text-[11px] font-semibold text-[#64748B]">
                 Government of Nepal | Ministry of Finance | Inland Revenue Department
               </p>
               <p className="text-xs font-bold text-[#0F172A]">
                 Value Added Tax Rules 2052, Rule 23(1) Statutory Tax Register
               </p>
-              <h1 className="text-lg font-bold text-[#0F3D5E] mt-1 uppercase tracking-tight">
+              <h1 className="text-lg font-bold text-[#2450e6] mt-1 uppercase tracking-tight">
                 {activeView === 'sales' && 'Schedule 13: Sales Register (Sales Book)'}
                 {activeView === 'purchase' && 'Schedule 13: Purchase Register (Purchase Book)'}
                 {activeView === 'vat_return' && 'Schedule 10: Monthly Value Added Tax Return (VAT-01)'}
@@ -214,7 +214,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                   })}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-[#F1F5F9] font-bold text-[#0F172A] border-t-2 border-[#0F3D5E]">
+                  <tr className="bg-[#F1F5F9] font-bold text-[#0F172A] border-t-2 border-[#2450e6]">
                     <td colSpan={5} className="border border-[#CBD5E1] p-2.5 text-right uppercase">
                       Net Sales Total (NPR):
                     </td>
@@ -270,7 +270,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                     })}
                   </tbody>
                   <tfoot>
-                    <tr className="bg-[#F1F5F9] font-bold text-[#0F172A] border-t-2 border-[#0F3D5E]">
+                    <tr className="bg-[#F1F5F9] font-bold text-[#0F172A] border-t-2 border-[#2450e6]">
                       <td colSpan={5} className="border border-[#CBD5E1] p-2.5 text-right uppercase">
                         Claimable Purchases Total (NPR):
                       </td>
@@ -288,7 +288,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
             {activeView === 'vat_return' && (
               <div className="space-y-5 max-w-3xl mx-auto">
                 <div className="border border-[#CBD5E1] rounded-lg overflow-hidden">
-                  <div className="bg-[#F1F5F9] px-4 py-2 font-bold text-[#0F3D5E] border-b border-[#CBD5E1]">
+                  <div className="bg-[#F1F5F9] px-4 py-2 font-bold text-[#2450e6] border-b border-[#CBD5E1]">
                     Section A: Sales &amp; Output VAT (13%)
                   </div>
                   <div className="p-4 space-y-2 text-xs">
@@ -304,7 +304,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                       <span>3. Net Taxable Sales Turnover:</span>
                       <span className="font-mono font-bold">{formatAccountingNPR(totalTaxableSales)}</span>
                     </div>
-                    <div className="flex justify-between py-1.5 font-bold text-[#0F3D5E] bg-sky-50 px-2 rounded">
+                    <div className="flex justify-between py-1.5 font-bold text-[#2450e6] bg-sky-50 px-2 rounded">
                       <span>4. Net 13% Output VAT Collected:</span>
                       <span className="font-mono text-sm">{formatAccountingNPR(totalVatSales)}</span>
                     </div>
@@ -331,8 +331,8 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                   </div>
                 </div>
 
-                <div className="border-2 border-[#0F3D5E] rounded-lg overflow-hidden">
-                  <div className="bg-[#0F3D5E] text-white px-4 py-2.5 font-bold text-sm flex justify-between">
+                <div className="border-2 border-[#2450e6] rounded-lg overflow-hidden">
+                  <div className="bg-[#2450e6] text-white px-4 py-2.5 font-bold text-sm flex justify-between">
                     <span>Section C: Net VAT Tax Position</span>
                     <span className="font-mono text-xs text-sky-200">IRD Form VAT-01</span>
                   </div>

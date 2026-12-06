@@ -115,7 +115,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
               #{estimate.estimateNumber}
             </h2>
             {estimate.gatePass && (
-              <span className="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-sky-50 text-[#0F3D5E] border border-sky-200 font-mono">
+              <span className="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-sky-50 text-[#2450e6] border border-sky-200 font-mono">
                 Gate Pass: {estimate.gatePass.passNumber}
               </span>
             )}
@@ -126,7 +126,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
               <button
                 type="button"
                 onClick={() => onLogManualInvoice(estimate)}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#0F3D5E] hover:bg-[#0B2F49] text-white text-xs font-semibold rounded-lg transition"
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#2450e6] hover:bg-[#0B2F49] text-white text-xs font-semibold rounded-lg transition"
               >
                 <BookOpen className="w-3.5 h-3.5 text-[#0EA5E9]" />
                 <span>Log Manual Invoice</span>
@@ -167,7 +167,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
             <button
               type="button"
               onClick={handlePrintFull}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white text-xs font-semibold rounded-lg transition"
+              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-lg transition"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF</span>
@@ -200,7 +200,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
               </p>
               {profile.panVatNumber && (
                 <p className="text-xs font-mono font-bold text-slate-800 mt-0.5">
-                  PAN / VAT No.: <span className="text-[#0F3D5E] font-extrabold">{profile.panVatNumber}</span>
+                  PAN / VAT No.: <span className="text-[#2450e6] font-extrabold">{profile.panVatNumber}</span>
                 </p>
               )}
 
@@ -243,7 +243,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
               <div className="sm:text-right space-y-1">
                 <p>
                   <strong className="text-slate-500">Estimate No:</strong>{' '}
-                  <span className="font-mono font-bold text-[#0F3D5E] text-sm">{estimate.estimateNumber}</span>
+                  <span className="font-mono font-bold text-[#2450e6] text-sm">{estimate.estimateNumber}</span>
                 </p>
                 <p>
                   <strong className="text-slate-500">Date:</strong>{' '}
@@ -299,7 +299,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
                           <span
                             className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
                               item.type === 'Part'
-                                ? 'bg-sky-50 text-[#0F3D5E]'
+                                ? 'bg-sky-50 text-[#2450e6]'
                                 : 'bg-indigo-50 text-indigo-800'
                             }`}
                           >
@@ -375,7 +375,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
                     <span className="text-slate-600">VAT (13% Included)</span>
                     <span className="font-mono font-semibold">NPR {formatNPR(estimate.vatAmount)}</span>
                   </div>
-                  <div className="flex justify-between px-3.5 py-3 bg-[#0F3D5E] text-white">
+                  <div className="flex justify-between px-3.5 py-3 bg-[#2450e6] text-white">
                     <span className="font-bold uppercase tracking-wide text-[11px]">Estimate Total (VAT Incl.)</span>
                     <span className="font-mono font-black text-sm">NPR {formatNPR(estimate.grandTotal)}</span>
                   </div>
@@ -389,7 +389,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
                 <div ref={gatePassOnlyRef} className="border-2 border-slate-900 rounded-xl p-4 sm:p-5 bg-slate-50/40">
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-300">
                     <div className="flex items-center space-x-2">
-                      <Shield className="w-5 h-5 text-[#0F3D5E]" />
+                      <Shield className="w-5 h-5 text-[#2450e6]" />
                       <div>
                         <h3 className="text-sm font-black uppercase tracking-wider text-slate-900">
                           {estimate.sourceType === 'OTC Parts Sale'
@@ -402,7 +402,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="font-mono font-black text-sm text-[#0F3D5E]">
+                      <p className="font-mono font-black text-sm text-[#2450e6]">
                         {estimate.gatePass.passNumber}
                       </p>
                       <p className="text-[10px] text-slate-600">

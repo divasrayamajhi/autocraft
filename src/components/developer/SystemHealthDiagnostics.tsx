@@ -259,7 +259,7 @@ export const SystemHealthDiagnostics: React.FC<SystemHealthDiagnosticsProps> = (
             type="button"
             onClick={handleRunLiveDiagnosticProbe}
             disabled={isProbing}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#0EA5E9] ${isProbing ? 'animate-spin' : ''}`} />
             <span>{isProbing ? 'Probing Cluster...' : 'Run Live Diagnostic Probe'}</span>
@@ -330,7 +330,7 @@ export const SystemHealthDiagnostics: React.FC<SystemHealthDiagnosticsProps> = (
                 <Tooltip />
                 <Area type="monotone" dataKey="integrationMs" name="External APIs (ms)" stroke="#D97706" fill="#FEF3C7" />
                 <Area type="monotone" dataKey="appMs" name="Application (ms)" stroke="#0284C7" fill="#E0F2FE" />
-                <Area type="monotone" dataKey="dbMs" name="Firestore DB (ms)" stroke="#0F3D5E" fill="#CBD5E1" />
+                <Area type="monotone" dataKey="dbMs" name="Firestore DB (ms)" stroke="#2450e6" fill="#CBD5E1" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -442,7 +442,7 @@ export const SystemHealthDiagnostics: React.FC<SystemHealthDiagnosticsProps> = (
                     <button
                       type="button"
                       onClick={() => handleRetryFailedTransaction(tx)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F3D5E] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                     >
                       <RotateCcw className="w-3 h-3 text-[#0EA5E9]" />
                       <span>Retry</span>

@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  AreaAgentRecord,
   Customer,
+  DeliveryChallan,
   GatePass,
   JobCard,
   ManualBillingSourceType,
@@ -9,6 +11,8 @@ import {
   ManualSalesReturnRecord,
   PartsQuotation,
   PartsSalesOrder,
+  PurchaseOrder,
+  PurchaseReturnRecord,
   SalesCollectionMethod,
   SalesPaymentReceipt,
   SparePart,
@@ -44,26 +48,34 @@ import {
 } from 'lucide-react';
 import { formatNPR, printElement } from '../../utils/printDocument';
 import { EstimateBillData } from './PrintEstimateBillModal';
+import { SalesPurchaseExtrasPanel } from './SalesPurchaseExtrasPanel';
 
 type SalesBillingSubTab =
   | 'estimates'
   | 'manual_invoices'
   | 'sales_register'
+  | 'challans'
   | 'payments'
-  | 'returns';
+  | 'returns'
+  | 'party_analysis';
 
 interface SalesBillingModuleProps {
   profile: WorkshopProfile;
   currentUser: UserAccount;
+  isIrdMode?: boolean;
   customers: Customer[];
   vehicles: Vehicle[];
   jobCards: JobCard[];
   parts: SparePart[];
   quotations: PartsQuotation[];
   salesOrders: PartsSalesOrder[];
+  purchaseOrders?: PurchaseOrder[];
   manualInvoices: ManualInvoiceRecord[];
   paymentReceipts: SalesPaymentReceipt[];
   salesReturns: ManualSalesReturnRecord[];
+  deliveryChallans?: DeliveryChallan[];
+  purchaseReturns?: PurchaseReturnRecord[];
+  areaAgents?: AreaAgentRecord[];
   gatePasses: GatePass[];
   onCreateQuotation: (q: PartsQuotation) => void;
   onUpdateQuotation: (q: PartsQuotation) => void;
@@ -72,9 +84,14 @@ interface SalesBillingModuleProps {
   onDeleteManualInvoice: (id: string) => void;
   onRecordPayment: (receipt: SalesPaymentReceipt) => void;
   onAddSalesReturn: (ret: ManualSalesReturnRecord) => void;
+  onAddChallan?: (challan: DeliveryChallan) => void;
+  onAddPurchaseReturn?: (ret: PurchaseReturnRecord) => void;
+  onAddAreaAgent?: (record: AreaAgentRecord) => void;
   onPrintEstimateBill: (data: EstimateBillData) => void;
   onIssueGatePassForManualSale: (inv: ManualInvoiceRecord) => void;
   onOpenGatePass?: (gp: GatePass) => void;
+  externalSubTab?: string;
+  onSubTabChange?: (subTab: string) => void;
 }
 
 const VAT_RATE = 0.13;
@@ -171,15 +188,20 @@ async function compressAttachmentFile(
 export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
   profile,
   currentUser,
+  isIrdMode = false,
   customers,
   vehicles,
   jobCards,
   parts,
   quotations,
   salesOrders,
+  purchaseOrders = [],
   manualInvoices,
   paymentReceipts,
   salesReturns,
+  deliveryChallans = [],
+  purchaseReturns = [],
+  areaAgents = [],
   gatePasses,
   onCreateQuotation,
   onUpdateQuotation,
@@ -188,11 +210,34 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
   onDeleteManualInvoice,
   onRecordPayment,
   onAddSalesReturn,
+  onAddChallan,
+  onAddPurchaseReturn,
+  onAddAreaAgent,
   onPrintEstimateBill,
   onIssueGatePassForManualSale,
-  onOpenGatePass
+  onOpenGatePass,
+  externalSubTab,
+  onSubTabChange
 }) => {
   const [subTab, setSubTab] = useState<SalesBillingSubTab>('manual_invoices');
+
+  React.useEffect(() => {
+    if (
+      externalSubTab === 'estimates' ||
+      externalSubTab === 'manual_invoices' ||
+      externalSubTab === 'sales_register' ||
+      externalSubTab === 'challans' ||
+      externalSubTab === 'payments' ||
+      externalSubTab === 'returns' ||
+      externalSubTab === 'party_analysis'
+    ) {
+      setSubTab(externalSubTab);
+    }
+  }, [externalSubTab]);
+
+  React.useEffect(() => {
+    onSubTabChange?.(subTab);
+  }, [subTab]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [registerSourceFilter, setRegisterSourceFilter] = useState<string>('ALL');
@@ -589,7 +634,10 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
     const nowIso = new Date().toISOString();
     const record: ManualInvoiceRecord = {
       id: editingManualInvoice?.id || `man-${Date.now()}`,
-      erpSalesId: mErpSalesId.trim() || generateNextId('SALE', manualInvoices.map((m) => m.erpSalesId), 6),
+      erpSalesId:
+        editingManualInvoice?.erpSalesId ||
+        mErpSalesId.trim() ||
+        generateNextId('SALE', manualInvoices.map((m) => m.erpSalesId), 6),
       billingMethod: 'Manual',
       physicalInvoiceNumber: mPhysicalNo.trim(),
       invoiceDate: mDate || getTodayDate(),
@@ -991,9 +1039,11 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
   const subTabs: Array<{ id: SalesBillingSubTab; label: string; icon: React.FC<{ className?: string }>; count?: number }> = [
     { id: 'estimates', label: '1. Estimates & Quotations', icon: FileText, count: quotations.length },
     { id: 'manual_invoices', label: '2. Manual Invoice Register', icon: BookOpen, count: manualInvoices.length },
-    { id: 'sales_register', label: '3. Sales Register', icon: BarChart3 },
-    { id: 'payments', label: '4. Payment Collection', icon: Wallet, count: outstandingManualInvoices.length },
-    { id: 'returns', label: '5. Sales Returns & Credit Notes', icon: RotateCcw, count: salesReturns.length }
+    { id: 'sales_register', label: '3. Sales & Purchase Register', icon: BarChart3 },
+    { id: 'challans', label: '4. Orders & Challans', icon: Send, count: deliveryChallans.length },
+    { id: 'payments', label: '5. Payment Collection', icon: Wallet, count: outstandingManualInvoices.length },
+    { id: 'returns', label: '6. Sales & Purchase Returns', icon: RotateCcw, count: salesReturns.length + purchaseReturns.length },
+    { id: 'party_analysis', label: '7. Areas, Agents & Price History', icon: Building2 }
   ];
 
   const paymentStatusBadge = (status: ManualInvoicePaymentStatus) => {
@@ -1010,15 +1060,23 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] tracking-tight">
-                Sales &amp; Billing
+                Sales &amp; Purchase
               </h1>
-              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
-                <span>Non-IRD / Non-CBMS Mode · Estimate &amp; Manual Register</span>
+              <span className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold border ${
+                isIrdMode
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-amber-50 text-amber-800 border-amber-200'
+              }`}>
+                <AlertCircle className={`w-3.5 h-3.5 ${isIrdMode ? 'text-emerald-600' : 'text-amber-600'}`} />
+                <span>
+                  {isIrdMode
+                    ? 'IRD-Integrated Tenant · Shared Sales, Purchase & Historical Manual Register'
+                    : 'Non-IRD Mode · Permitted Manual Billing + Shared Financial Accounting'}
+                </span>
               </span>
             </div>
             <p className="text-xs sm:text-sm text-[#64748B] mt-1">
-              Prepare VAT-included estimates &amp; gate passes, log physical pre-printed invoices without generating unapproved electronic IRD tax invoices, track collections, and record audited returns.
+              Manage orders, challans, quotations (non-posting), physical manual invoice register (automatically posted to Shared GL), payment collections, sales/purchase returns, areas, agents &amp; price history.
             </p>
           </div>
 
@@ -1028,13 +1086,13 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
               onClick={() => setShowEstimateModal(true)}
               className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-xs font-semibold transition"
             >
-              <FileText className="w-4 h-4 text-[#0F3D5E]" />
+              <FileText className="w-4 h-4 text-[#2450e6]" />
               <span>New Estimate</span>
             </button>
             <button
               type="button"
               onClick={() => openNewManualInvoiceModal()}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0B2F49] text-white text-xs font-semibold shadow-xs transition"
+              className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#0B2F49] text-white text-xs font-semibold shadow-xs transition"
             >
               <Plus className="w-4 h-4 text-[#0EA5E9]" />
               <span>Log Physical Invoice</span>
@@ -1106,36 +1164,11 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
         </div>
       )}
 
-      {/* Sub-Navigation Tabs */}
-      <div className="bg-white rounded-xl border border-[#E2E8F0] p-1.5 flex items-center gap-1 overflow-x-auto scrollbar-clean">
-        {subTabs.map((t) => {
-          const Icon = t.icon;
-          const active = subTab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setSubTab(t.id)}
-              className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
-                active
-                  ? 'bg-[#0F3D5E] text-white shadow-xs'
-                  : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
-              }`}
-            >
-              <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#0EA5E9]' : 'text-[#64748B]'}`} />
-              <span>{t.label}</span>
-              {typeof t.count === 'number' && (
-                <span
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
-                    active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {t.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
+      <div className="bg-white rounded-xl border border-[#E2E8F0] px-4 py-3">
+        <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {subTabs.find((t) => t.id === subTab)?.label || 'Sales & Purchase'}
+        </h3>
       </div>
 
       {/* ============================================================ */}
@@ -1158,13 +1191,13 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Search estimate # or customer..."
-                  className="pl-9 pr-3 py-1.5 text-xs border border-[#CBD5E1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]/40 w-56"
+                  className="pl-9 pr-3 py-1.5 text-xs border border-[#CBD5E1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2450e6]/40 w-56"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => setShowEstimateModal(true)}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white text-xs font-semibold rounded-lg transition"
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-lg transition"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Create Estimate</span>
@@ -1196,7 +1229,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                 ) : (
                   filteredQuotations.map((q) => (
                     <tr key={q.id} className="hover:bg-[#F8FAFC] transition">
-                      <td className="py-3 px-4 font-mono font-bold text-[#0F3D5E]">
+                      <td className="py-3 px-4 font-mono font-bold text-[#2450e6]">
                         {q.quotationNumber}
                         {q.gatePassNumber && (
                           <div className="text-[10px] font-normal text-sky-700">GP: {q.gatePassNumber}</div>
@@ -1238,7 +1271,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                           <button
                             type="button"
                             onClick={() => handlePrintQuotationAsEstimate(q)}
-                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 text-[#0F3D5E] font-semibold text-[11px] border border-sky-200 transition"
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 text-[#2450e6] font-semibold text-[11px] border border-sky-200 transition"
                             title="Print Estimate Bill & Gate Pass"
                           >
                             <Printer className="w-3 h-3" />
@@ -1258,7 +1291,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                                 notes: `Converted from Estimate ${q.quotationNumber}`
                               })
                             }
-                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-[#0F3D5E] hover:bg-[#0B2F49] text-white font-semibold text-[11px] transition"
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-[#2450e6] hover:bg-[#0B2F49] text-white font-semibold text-[11px] transition"
                             title="Log Physical Invoice in Manual Register"
                           >
                             <ArrowRight className="w-3 h-3" />
@@ -1296,7 +1329,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Search SALE ID, physical #, customer..."
-                  className="pl-9 pr-3 py-1.5 text-xs border border-[#CBD5E1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]/40 w-56"
+                  className="pl-9 pr-3 py-1.5 text-xs border border-[#CBD5E1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2450e6]/40 w-56"
                 />
               </div>
 
@@ -1314,7 +1347,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
               <button
                 type="button"
                 onClick={() => openNewManualInvoiceModal()}
-                className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#0F3D5E] hover:bg-[#0B2F49] text-white text-xs font-semibold rounded-lg transition"
+                className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#0B2F49] text-white text-xs font-semibold rounded-lg transition"
               >
                 <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
                 <span>Add Manual Invoice</span>
@@ -1355,7 +1388,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
 
                     return (
                       <tr key={inv.id} className="hover:bg-[#F8FAFC] transition">
-                        <td className="py-3 px-3.5 font-mono font-bold text-[#0F3D5E]">
+                        <td className="py-3 px-3.5 font-mono font-bold text-[#2450e6]">
                           {inv.erpSalesId}
                           {inv.sourceRefNumber && (
                             <div className="text-[10px] font-normal text-[#64748B]">{inv.sourceRefNumber}</div>
@@ -1401,7 +1434,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                             <button
                               type="button"
                               onClick={() => setPreviewAttachmentInv(inv)}
-                              className="inline-flex items-center space-x-1 px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 text-[#0F3D5E] border border-sky-200 text-[10px] font-semibold transition"
+                              className="inline-flex items-center space-x-1 px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 text-[#2450e6] border border-sky-200 text-[10px] font-semibold transition"
                               title={inv.attachmentName}
                             >
                               <Paperclip className="w-3 h-3" />
@@ -1432,7 +1465,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                                   onIssueGatePassForManualSale(inv);
                                 }
                               }}
-                              className="p-1.5 rounded bg-slate-100 hover:bg-sky-100 text-[#0F3D5E] transition"
+                              className="p-1.5 rounded bg-slate-100 hover:bg-sky-100 text-[#2450e6] transition"
                               title={linkedGp ? `View Gate Pass ${linkedGp.passNumber}` : 'Issue Gate Pass'}
                             >
                               <Shield className="w-3.5 h-3.5" />
@@ -1477,7 +1510,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono font-bold text-xs text-[#0F3D5E]">{inv.erpSalesId}</span>
+                        <span className="font-mono font-bold text-xs text-[#2450e6]">{inv.erpSalesId}</span>
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
                           {inv.billingMethod}
                         </span>
@@ -1534,7 +1567,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                       <button
                         type="button"
                         onClick={() => onIssueGatePassForManualSale(inv)}
-                        className="px-2.5 py-1 rounded bg-sky-50 text-[#0F3D5E] border border-sky-200 text-[11px] font-semibold"
+                        className="px-2.5 py-1 rounded bg-sky-50 text-[#2450e6] border border-sky-200 text-[11px] font-semibold"
                       >
                         Gate Pass
                       </button>
@@ -1562,7 +1595,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-white rounded-xl border border-[#E2E8F0] p-4">
               <p className="text-[11px] uppercase font-semibold text-[#64748B]">Service Revenue</p>
-              <p className="text-lg font-bold font-mono text-[#0F3D5E] mt-1">
+              <p className="text-lg font-bold font-mono text-[#2450e6] mt-1">
                 NPR {formatNPR(registerSummary.serviceRev)}
               </p>
             </div>
@@ -1578,7 +1611,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                 - NPR {formatNPR(registerSummary.returnsTotal)}
               </p>
             </div>
-            <div className="bg-[#0F3D5E] text-white rounded-xl p-4">
+            <div className="bg-[#2450e6] text-white rounded-xl p-4">
               <p className="text-[11px] uppercase font-semibold text-sky-200">Net Sales (VAT Incl.)</p>
               <p className="text-lg font-bold font-mono mt-1">
                 NPR {formatNPR(registerSummary.netTotal)}
@@ -1621,7 +1654,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
               <button
                 type="button"
                 onClick={handleExportRegisterCsv}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#0F3D5E] hover:bg-[#0B2F49] text-white text-xs font-semibold rounded-lg transition"
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#2450e6] hover:bg-[#0B2F49] text-white text-xs font-semibold rounded-lg transition"
               >
                 <Download className="w-3.5 h-3.5 text-[#0EA5E9]" />
                 <span>Export CSV</span>
@@ -1654,7 +1687,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                     salesRegisterRows.map((row) => (
                       <tr key={row.id} className="hover:bg-[#F8FAFC]">
                         <td className="py-3 px-4 font-mono text-[#475569]">{row.date}</td>
-                        <td className="py-3 px-4 font-mono font-bold text-[#0F3D5E]">{row.refNo}</td>
+                        <td className="py-3 px-4 font-mono font-bold text-[#2450e6]">{row.refNo}</td>
                         <td className="py-3 px-4 font-mono text-[#0F172A]">{row.physicalNo}</td>
                         <td className="py-3 px-4">
                           <div className="font-semibold text-[#0F172A]">{row.customerName}</div>
@@ -1666,7 +1699,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                               row.category === 'Sales Return'
                                 ? 'bg-rose-50 text-rose-700'
                                 : row.category === 'Parts Revenue'
-                                ? 'bg-sky-50 text-[#0F3D5E]'
+                                ? 'bg-sky-50 text-[#2450e6]'
                                 : 'bg-indigo-50 text-indigo-700'
                             }`}
                           >
@@ -1718,7 +1751,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                   NPR {formatNPR(paymentMethodTotals.Bank)}
                 </p>
               </div>
-              <Building2 className="w-7 h-7 text-[#0F3D5E]/80" />
+              <Building2 className="w-7 h-7 text-[#2450e6]/80" />
             </div>
             <div className="bg-white rounded-xl border border-[#E2E8F0] p-4 flex items-center justify-between">
               <div>
@@ -1771,7 +1804,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                   ) : (
                     outstandingManualInvoices.map((inv) => (
                       <tr key={inv.id} className="hover:bg-[#F8FAFC]">
-                        <td className="py-3 px-4 font-mono font-bold text-[#0F3D5E]">{inv.erpSalesId}</td>
+                        <td className="py-3 px-4 font-mono font-bold text-[#2450e6]">{inv.erpSalesId}</td>
                         <td className="py-3 px-4 font-mono">{inv.physicalInvoiceNumber}</td>
                         <td className="py-3 px-4 font-semibold text-[#0F172A]">{inv.customerName}</td>
                         <td className="py-3 px-4 text-right font-mono">NPR {formatNPR(inv.totalAmount)}</td>
@@ -1828,7 +1861,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
                       .map((r) => (
                         <tr key={r.id} className="hover:bg-[#F8FAFC]">
-                          <td className="py-3 px-4 font-mono font-bold text-[#0F3D5E]">{r.receiptNumber}</td>
+                          <td className="py-3 px-4 font-mono font-bold text-[#2450e6]">{r.receiptNumber}</td>
                           <td className="py-3 px-4 font-mono text-[#475569]">{r.date}</td>
                           <td className="py-3 px-4 font-mono">
                             {r.erpSalesId}
@@ -1836,7 +1869,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                           </td>
                           <td className="py-3 px-4 font-semibold text-[#0F172A]">{r.customerName}</td>
                           <td className="py-3 px-4">
-                            <span className="px-2 py-0.5 rounded bg-sky-50 text-[#0F3D5E] font-bold text-[10px] border border-sky-200">
+                            <span className="px-2 py-0.5 rounded bg-sky-50 text-[#2450e6] font-bold text-[10px] border border-sky-200">
                               {r.method}
                             </span>
                           </td>
@@ -1914,7 +1947,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                         </td>
                         <td className="py-3 px-4 font-mono text-[#475569]">{ret.date}</td>
                         <td className="py-3 px-4 font-mono">
-                          <div className="font-semibold text-[#0F3D5E]">{ret.erpSalesId}</div>
+                          <div className="font-semibold text-[#2450e6]">{ret.erpSalesId}</div>
                           {ret.physicalInvoiceNumber && (
                             <div className="text-[10px] text-[#64748B]">Bill #{ret.physicalInvoiceNumber}</div>
                           )}
@@ -1956,7 +1989,40 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
               </tbody>
             </table>
           </div>
+          <SalesPurchaseExtrasPanel
+            mode="purchase_returns"
+            customers={customers}
+            parts={parts}
+            salesOrders={salesOrders}
+            purchaseOrders={purchaseOrders}
+            manualInvoices={manualInvoices}
+            deliveryChallans={deliveryChallans}
+            purchaseReturns={purchaseReturns}
+            areaAgents={areaAgents}
+            currentUserName={currentUser.name}
+            onAddChallan={onAddChallan}
+            onAddPurchaseReturn={onAddPurchaseReturn}
+            onAddAreaAgent={onAddAreaAgent}
+          />
         </div>
+      )}
+
+      {(subTab === 'challans' || subTab === 'party_analysis') && (
+        <SalesPurchaseExtrasPanel
+          mode={subTab}
+          customers={customers}
+          parts={parts}
+          salesOrders={salesOrders}
+          purchaseOrders={purchaseOrders}
+          manualInvoices={manualInvoices}
+          deliveryChallans={deliveryChallans}
+          purchaseReturns={purchaseReturns}
+          areaAgents={areaAgents}
+          currentUserName={currentUser.name}
+          onAddChallan={onAddChallan}
+          onAddPurchaseReturn={onAddPurchaseReturn}
+          onAddAreaAgent={onAddAreaAgent}
+        />
       )}
 
       {/* ============================================================ */}
@@ -1998,7 +2064,8 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                     type="text"
                     value={mErpSalesId}
                     onChange={(e) => setMErpSalesId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] font-mono font-bold bg-slate-50"
+                    disabled={Boolean(editingManualInvoice)}
+                    className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] font-mono font-bold bg-slate-50 disabled:bg-slate-100 disabled:text-slate-600"
                     required
                   />
                 </div>
@@ -2126,7 +2193,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                       type="button"
                       onClick={() => setMCalcMode('total')}
                       className={`px-2.5 py-1 rounded-md font-semibold ${
-                        mCalcMode === 'total' ? 'bg-[#0F3D5E] text-white' : 'text-[#475569]'
+                        mCalcMode === 'total' ? 'bg-[#2450e6] text-white' : 'text-[#475569]'
                       }`}
                     >
                       Enter VAT-Incl. Total
@@ -2135,7 +2202,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                       type="button"
                       onClick={() => setMCalcMode('subtotal')}
                       className={`px-2.5 py-1 rounded-md font-semibold ${
-                        mCalcMode === 'subtotal' ? 'bg-[#0F3D5E] text-white' : 'text-[#475569]'
+                        mCalcMode === 'subtotal' ? 'bg-[#2450e6] text-white' : 'text-[#475569]'
                       }`}
                     >
                       Enter Taxable Subtotal
@@ -2189,7 +2256,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                       placeholder="e.g. 7300"
                       className={`w-full px-3 py-2 rounded-lg border font-mono ${
                         mCalcMode === 'total'
-                          ? 'border-[#0EA5E9] bg-white font-bold text-[#0F3D5E]'
+                          ? 'border-[#0EA5E9] bg-white font-bold text-[#2450e6]'
                           : 'border-[#CBD5E1] bg-slate-100 font-bold'
                       }`}
                       required
@@ -2252,7 +2319,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                   Scanned Physical Invoice Attachment (Image or PDF)
                 </label>
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] hover:bg-slate-50 cursor-pointer font-semibold text-[#0F3D5E]">
+                  <label className="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] hover:bg-slate-50 cursor-pointer font-semibold text-[#2450e6]">
                     <Upload className="w-3.5 h-3.5 text-[#0EA5E9]" />
                     <span>{mAttachmentName ? 'Replace Scan' : 'Upload Scanned Invoice'}</span>
                     <input
@@ -2306,7 +2373,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0B2F49] text-white font-semibold"
+                  className="px-5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#0B2F49] text-white font-semibold"
                 >
                   {editingManualInvoice ? 'Update Register Entry' : 'Save to Manual Invoice Register'}
                 </button>
@@ -2423,7 +2490,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                         { partId: '', description: '', type: 'Part', quantity: 1, unitPrice: 0 }
                       ])
                     }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-50 text-[#0F3D5E] font-semibold border border-sky-200"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-50 text-[#2450e6] font-semibold border border-sky-200"
                   >
                     <Plus className="w-3 h-3" /> Add Line
                   </button>
@@ -2536,7 +2603,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                 const vat = round2(sub * VAT_RATE);
                 const tot = round2(sub + vat);
                 return (
-                  <div className="p-3 rounded-lg bg-[#0F3D5E] text-white flex flex-wrap items-center justify-between gap-2 font-mono">
+                  <div className="p-3 rounded-lg bg-[#2450e6] text-white flex flex-wrap items-center justify-between gap-2 font-mono">
                     <span>Subtotal: NPR {formatNPR(sub)}</span>
                     <span>VAT (13%): NPR {formatNPR(vat)}</span>
                     <span className="font-bold text-sm">Estimate Total: NPR {formatNPR(tot)}</span>
@@ -2564,7 +2631,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] text-white font-semibold"
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Save Estimate</span>
@@ -2647,7 +2714,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                       onClick={() => setPayMethod(m)}
                       className={`py-2 rounded-lg font-semibold border transition ${
                         payMethod === m
-                          ? 'bg-[#0F3D5E] text-white border-[#0F3D5E]'
+                          ? 'bg-[#2450e6] text-white border-[#2450e6]'
                           : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-slate-50'
                       }`}
                     >
@@ -2980,7 +3047,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => printElement(returnPrintRef.current, `Return-${printReturnRecord.returnNumber}`)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0EA5E9] text-white text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold"
                 >
                   <Printer className="w-3.5 h-3.5" /> Print
                 </button>

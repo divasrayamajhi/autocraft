@@ -31,6 +31,8 @@ interface WarrantyManagementProps {
   jobCards: JobCard[];
   customers: Customer[];
   userRole: UserRole;
+  externalSubTab?: string;
+  onSubTabChange?: (subTab: string) => void;
   onAddWarrantyRecord: (record: WarrantyRecord) => void;
   onCreateWarrantyClaim: (claim: WarrantyClaim) => void;
   onUpdateWarrantyClaim: (claim: WarrantyClaim) => void;
@@ -44,6 +46,8 @@ export const WarrantyManagement: React.FC<WarrantyManagementProps> = ({
   jobCards = [],
   customers = [],
   userRole,
+  externalSubTab,
+  onSubTabChange,
   onAddWarrantyRecord,
   onCreateWarrantyClaim,
   onUpdateWarrantyClaim
@@ -54,6 +58,16 @@ export const WarrantyManagement: React.FC<WarrantyManagementProps> = ({
   const safeCustomers = customers || [];
 
   const [activeTab, setActiveTab] = useState<WarrantyTab>('claims');
+
+  React.useEffect(() => {
+    if (externalSubTab === 'claims' || externalSubTab === 'register' || externalSubTab === 'oem_settlement') {
+      setActiveTab(externalSubTab);
+    }
+  }, [externalSubTab]);
+
+  React.useEffect(() => {
+    onSubTabChange?.(activeTab);
+  }, [activeTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [selectedClaim, setSelectedClaim] = useState<WarrantyClaim | null>(null);
@@ -123,7 +137,7 @@ export const WarrantyManagement: React.FC<WarrantyManagementProps> = ({
           </button>
           <button
             onClick={() => setIsNewClaimModal(true)}
-            className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold transition"
+            className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold transition"
           >
             <Plus className="w-4 h-4" />
             <span>File OEM Claim</span>
@@ -138,44 +152,16 @@ export const WarrantyManagement: React.FC<WarrantyManagementProps> = ({
         </div>
       )}
 
-      {/* Navigation Tabs */}
-      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={() => setActiveTab('claims')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 ${
-              activeTab === 'claims'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-            }`}
-          >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Active OEM Claims ({safeWarrantyClaims.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('register')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 ${
-              activeTab === 'register'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Warranty Register ({safeWarrantyRecords.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('oem_settlement')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 ${
-              activeTab === 'oem_settlement'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-            }`}
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            <span>OEM Settlement & Reconciliation</span>
-          </button>
+      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div>
+          <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
+            {activeTab === 'claims'
+              ? `Active OEM Claims (${safeWarrantyClaims.length})`
+              : activeTab === 'register'
+              ? `Warranty Register (${safeWarrantyRecords.length})`
+              : 'OEM Settlement & Reconciliation'}
+          </h3>
         </div>
 
         {activeTab === 'claims' && (

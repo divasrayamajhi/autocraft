@@ -5,7 +5,10 @@ import {
   TenantModuleKey,
   TenantRecord,
 } from './apiClient';
-import { Customer, JobCard, SparePart, Vehicle } from '../types';
+import { firestoreSync } from './firestoreSyncService';
+import { auth } from '../firebase';
+import { Customer, JobCard, SparePart, StaffVerificationStatus, UserAccount, Vehicle } from '../types';
+import { ensureCustomerUid, generatePassengerUid } from '../utils/customerUid';
 
 const DEV_PORTAL_STORE_KEY = 'AUTOCRAFT_DEV_PORTAL_OPS_V1';
 
@@ -465,28 +468,49 @@ export const FEATURE_FLAG_PRESETS: Array<{
   modules: TenantModuleKey[];
 }> = [
   {
-    id: 'core_bays_only',
-    name: 'Job Cards Only (Sales & Billing)',
-    description: 'Mandatory Job Cards & Bays with non-IRD Estimate Bills, Gate Pass & Manual Invoice Register',
-    modules: ['jobcards'],
+    id: 'non_ird_starter',
+    name: 'Non-IRD Workshop + Accounting Starter',
+    description: 'Job Cards, Customers, Inventory, Sales & Purchase (Manual Invoices) & Shared Financial Accounting — no CBMS/IRD',
+    modules: ['jobcards', 'customers', 'inventory', 'sales_billing', 'accounting'],
   },
   {
-    id: 'inv_jc',
-    name: 'Job Cards + Spare Parts (Non-IRD)',
-    description: 'Workshop bays, OTC parts, POs & Sales & Billing without CBMS/IRD linking',
-    modules: ['jobcards', 'inventory'],
+    id: 'non_ird_full_erp',
+    name: 'Non-IRD Full ERP Suite (9 Core Modules)',
+    description: 'Complete ERP with Sales & Purchase, Financial Accounting, Security/Audit/VAT, Trade & Reports & BI — without IRD electronic invoicing',
+    modules: [
+      'jobcards',
+      'customers',
+      'inventory',
+      'warranty',
+      'sales_billing',
+      'accounting',
+      'security_audit_vat',
+      'trade_reports',
+      'analytics',
+    ],
   },
   {
-    id: 'service_billing',
-    name: 'Service Desk + IRD Tax & GL',
-    description: 'Job cards, customer garages, spare parts, CBMS IRD invoicing & GL/VAT ledger',
-    modules: ['jobcards', 'customers', 'inventory', 'billing', 'accounting'],
+    id: 'ird_service_accounting',
+    name: 'IRD-Integrated Core + Accounting',
+    description: 'Workshop operations, Sales & Purchase, Shared Financial Accounting & CBMS Invoicing & IRD Tax',
+    modules: ['jobcards', 'customers', 'inventory', 'sales_billing', 'accounting', 'security_audit_vat', 'billing'],
   },
   {
-    id: 'full_erp_bi',
-    name: 'Full ERP + IRD & BI Analytics',
-    description: 'Complete multi-brand workshop suite with warranty, CBMS IRD, GL ledger & BI analytics',
-    modules: ['jobcards', 'customers', 'inventory', 'warranty', 'billing', 'accounting', 'analytics'],
+    id: 'full_erp_ird_bi',
+    name: 'Full ERP + IRD Tax & BI (All 10 Modules)',
+    description: 'All 9 Core ERP modules plus optional Invoicing & IRD Tax (CBMS) integration',
+    modules: [
+      'jobcards',
+      'customers',
+      'inventory',
+      'warranty',
+      'sales_billing',
+      'accounting',
+      'security_audit_vat',
+      'trade_reports',
+      'analytics',
+      'billing',
+    ],
   },
 ];
 
@@ -585,7 +609,7 @@ function createDefaultState(): DeveloperPortalOpsState {
           { time: isoAgo(1821), level: 'info', message: 'Validated 148 source rows against Nepal registration format & phone rules.' },
           { time: isoAgo(1821), level: 'warn', message: '4 duplicate vehicle plates skipped under Merge/Skip rule.' },
           { time: isoAgo(1820), level: 'error', message: '2 rows rejected: missing customer mobile number on rows #64 and #119.' },
-          { time: isoAgo(1820), level: 'success', message: 'Committed 142 customer & vehicle profiles to lavish.autocraftpro.com.np.' },
+          { time: isoAgo(1820), level: 'success', message: 'Committed 142 customer & vehicle profiles to lavish.autocraftpro.net.' },
         ],
         failedRowsPreview: [
           { rowNumber: 64, identifier: 'BA 14 PA 0912', reason: 'Missing mandatory customer phone number' },
@@ -769,7 +793,7 @@ function createDefaultState(): DeveloperPortalOpsState {
             id: 'msg_e2',
             senderName: 'AutoCraft Platform Ops',
             senderRole: 'Support Engineer',
-            text: 'Enabled Warranty & Claims module for lavish.autocraftpro.com.np. Please refresh your workspace and rate this resolution once verified.',
+            text: 'Enabled Warranty & Claims module for lavish.autocraftpro.net. Please refresh your workspace and rate this resolution once verified.',
             createdAt: isoAgo(300),
           },
         ],
@@ -942,7 +966,7 @@ function createDefaultState(): DeveloperPortalOpsState {
         name: 'TallyPrime / Accounting Connector',
         category: 'Accounting',
         status: 'Connected',
-        endpoint: 'https://sync.autocraftpro.com.np/connectors/tally-xml',
+        endpoint: 'https://sync.autocraftpro.net/connectors/tally-xml',
         connectedTenants: 2,
         avgLatencyMs: 146,
         lastCheckedAt: isoAgo(8),
@@ -1142,7 +1166,7 @@ function createDefaultState(): DeveloperPortalOpsState {
         updatedAt: '2026-11-26',
         tags: ['rest-api', 'bearer', 'rate-limits', 'webhooks'],
         body: 'Pass your tenant-scoped API key in the Authorization header as Bearer <api_key>. Every response returns X-RateLimit-Limit, X-RateLimit-Remaining, and X-Request-Id. Webhook payloads are signed with HMAC-SHA256 using the X-AutoCraft-Signature header.',
-        codeSnippet: `curl -X GET "https://api.autocraftpro.com.np/v1/invoices?status=Unpaid" \\\n  -H "Authorization: Bearer acp_live_94af..." \\\n  -H "X-Tenant-Subdomain: lavish"`,
+        codeSnippet: `curl -X GET "https://api.autocraftpro.net/v1/invoices?status=Unpaid" \\\n  -H "Authorization: Bearer acp_live_94af..." \\\n  -H "X-Tenant-Subdomain: lavish"`,
       },
       {
         id: 'kb_3',
@@ -2025,7 +2049,8 @@ export function commitMigrationToTenantWorkspace(params: {
   duplicatePolicy: DuplicatePolicy;
   validatedRows: ValidatedMigrationRow[];
   executedBy: string;
-}): MigrationHistoryRecord {
+  baseDbOverride?: AppDatabase;
+}): MigrationHistoryRecord & { nextDb?: AppDatabase } {
   const {
     tenant,
     branchName,
@@ -2036,14 +2061,15 @@ export function commitMigrationToTenantWorkspace(params: {
     duplicatePolicy,
     validatedRows,
     executedBy,
+    baseDbOverride,
   } = params;
 
   const nowIso = new Date().toISOString();
   const checkpointId = `CHK-${tenant.subdomain.slice(0, 4).toUpperCase()}-${Date.now().toString(36).toUpperCase().slice(-5)}`;
   const migId = `MIG-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-  // Load current target tenant snapshot and create exact pre-migration checkpoint
-  const currentDb = loadDemoTenantWorkspaceSnapshot(tenant);
+  // Load current target tenant snapshot (or hydrated Firestore workspace) and create exact pre-migration checkpoint
+  const currentDb = baseDbOverride || loadDemoTenantWorkspaceSnapshot(tenant);
   const preMigrationSnapshotJson = JSON.stringify(currentDb);
   const nextDb: AppDatabase = JSON.parse(preMigrationSnapshotJson);
 
@@ -2124,17 +2150,18 @@ export function commitMigrationToTenantWorkspace(params: {
         if (!existingVehs.some((v) => (typeof v === 'string' ? v : v.registrationNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === plateNorm)) {
           existingVehs.push(vehObj);
         }
-        nextDb.customers[existingIdx] = {
+        nextDb.customers[existingIdx] = ensureCustomerUid({
           ...existing,
           name: m.customerName || existing.name,
           email: m.email || existing.email,
           address: m.address || existing.address,
           panVatNumber: m.panVatNumber || existing.panVatNumber,
           vehicles: existingVehs,
-        };
+        });
       } else {
         const newCust: Customer = {
           id: `CUST-MIG-${Date.now()}-${row.rowNumber}`,
+          customerUid: generatePassengerUid(nextDb.customers || []),
           name: m.customerName,
           phone: m.phone,
           email: m.email || `${m.customerName.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@nepalmail.com`,
@@ -2300,13 +2327,19 @@ export function commitMigrationToTenantWorkspace(params: {
   });
 
   saveDemoTenantWorkspaceSnapshot(tenant.subdomain, nextDb);
-  // If this tenant matches the active local storage workspace, keep it synced too
-  if (tenant.subdomain === 'lavish') {
-    storage.saveDatabase({
-      customers: nextDb.customers,
-      parts: nextDb.parts,
-      jobCards: nextDb.jobCards,
-    });
+  // If this tenant matches the active local storage workspace (or demo lavish), keep live local storage synced too
+  try {
+    const activeDb = storage.getDatabase();
+    const activeSub = (activeDb.profile?.subdomain || '').toLowerCase();
+    if (tenant.subdomain === 'lavish' || (activeSub && activeSub === tenant.subdomain.toLowerCase())) {
+      storage.saveDatabase({
+        customers: nextDb.customers,
+        parts: nextDb.parts,
+        jobCards: nextDb.jobCards,
+      });
+    }
+  } catch {
+    // Non-blocking local storage sync
   }
 
   logs.push({
@@ -2350,7 +2383,98 @@ export function commitMigrationToTenantWorkspace(params: {
     logs,
     failedRowsPreview,
     preMigrationSnapshotJson: preMigrationSnapshotJson.length < 400_000 ? preMigrationSnapshotJson : undefined,
+    nextDb,
   };
+}
+
+/**
+ * Full-stack migration commit: hydrates target tenant's real Cloud Firestore workspace first (when authenticated),
+ * applies migrated records with Passenger UIDs, persists to tenant local snapshot, AND writes directly to Cloud Firestore
+ * under the target tenant's ownerUid so migrated data appears immediately in the workshop workspace.
+ */
+export async function commitAndSyncMigrationToTenantWorkspace(params: {
+  tenant: TenantRecord;
+  branchName: string;
+  assignedBrands: string[];
+  sourceSystem: SourceSystemType;
+  sourceFileName: string;
+  domain: MigrationDomain;
+  duplicatePolicy: DuplicatePolicy;
+  validatedRows: ValidatedMigrationRow[];
+  executedBy: string;
+}): Promise<MigrationHistoryRecord> {
+  const { tenant } = params;
+  const localSnapshot = loadDemoTenantWorkspaceSnapshot(tenant);
+  let mergedBaseDb: AppDatabase = localSnapshot;
+  let cloudAvailable = false;
+
+  if (auth.currentUser && tenant.ownerUid) {
+    try {
+      const cloudLoaded = await firestoreSync.loadWorkspace(tenant.ownerUid);
+      cloudAvailable = true;
+      if (cloudLoaded.exists && cloudLoaded.partialDb) {
+        const cloudDb = cloudLoaded.partialDb;
+        mergedBaseDb = {
+          ...localSnapshot,
+          ...cloudDb,
+          profile: cloudDb.profile || localSnapshot.profile,
+          users: (cloudDb.users && cloudDb.users.length > 0) ? cloudDb.users : localSnapshot.users,
+          customers: cloudDb.customers || localSnapshot.customers || [],
+          parts: cloudDb.parts || localSnapshot.parts || [],
+          jobCards: cloudDb.jobCards || localSnapshot.jobCards || [],
+          appointments: cloudDb.appointments || localSnapshot.appointments || [],
+          invoices: cloudDb.invoices || localSnapshot.invoices || [],
+          gatePasses: cloudDb.gatePasses || localSnapshot.gatePasses || [],
+          servicePriceBook: (cloudDb.servicePriceBook && cloudDb.servicePriceBook.length > 0)
+            ? cloudDb.servicePriceBook
+            : localSnapshot.servicePriceBook,
+          bays: (cloudDb.bays && cloudDb.bays.length > 0) ? cloudDb.bays : localSnapshot.bays,
+          technicians: (cloudDb.technicians && cloudDb.technicians.length > 0)
+            ? cloudDb.technicians
+            : localSnapshot.technicians,
+        };
+      }
+    } catch (err) {
+      console.warn('Could not pre-hydrate cloud workspace before migration, falling back to local snapshot:', err);
+    }
+  }
+
+  const result = commitMigrationToTenantWorkspace({
+    ...params,
+    baseDbOverride: mergedBaseDb,
+  });
+
+  const nextDb = result.nextDb;
+  delete result.nextDb;
+
+  if (nextDb && auth.currentUser && tenant.ownerUid) {
+    try {
+      const syncStats = await firestoreSync.syncDatabaseDiff(tenant.ownerUid, nextDb, {
+        allowDeletes: false,
+        isAdmin: true,
+      });
+      result.logs.push({
+        time: new Date().toISOString(),
+        level: 'success',
+        message: `Synced ${syncStats.written} document(s) directly to Cloud Firestore for ${tenant.companyName} (ownerUid: ${tenant.ownerUid}). Workshop side will load migrated records immediately.`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      result.logs.push({
+        time: new Date().toISOString(),
+        level: 'warn',
+        message: `Local tenant workspace updated, but Cloud Firestore sync encountered an error (${msg}).`,
+      });
+    }
+  } else if (!cloudAvailable) {
+    result.logs.push({
+      time: new Date().toISOString(),
+      level: 'info',
+      message: `Committed to local workspace snapshot for ${tenant.subdomain} (Demo/Offline mode).`,
+    });
+  }
+
+  return result;
 }
 
 export function rollbackMigrationCheckpoint(
@@ -2369,6 +2493,116 @@ export function rollbackMigrationCheckpoint(
       });
     }
     return Boolean(actorEmail);
+  } catch {
+    return false;
+  }
+}
+
+export async function rollbackAndSyncMigrationCheckpoint(
+  record: MigrationHistoryRecord,
+  tenant: TenantRecord | undefined,
+  actorEmail: string
+): Promise<boolean> {
+  const ok = rollbackMigrationCheckpoint(record, actorEmail);
+  if (!ok || !record.preMigrationSnapshotJson) return ok;
+  if (auth.currentUser && tenant?.ownerUid) {
+    try {
+      const restored = JSON.parse(record.preMigrationSnapshotJson) as AppDatabase;
+      await firestoreSync.syncDatabaseDiff(tenant.ownerUid, restored, {
+        allowDeletes: true,
+        isAdmin: true,
+      });
+    } catch (err) {
+      console.warn('Rollback synced locally but failed to sync to Cloud Firestore:', err);
+    }
+  }
+  return true;
+}
+
+export interface TenantStaffApprovalEntry {
+  key: string;
+  docId?: string;
+  ownerUid: string;
+  tenantSubdomain: string;
+  tenantName: string;
+  source: 'cloud' | 'local';
+  user: UserAccount;
+}
+
+export function listLocalDemoStaffApprovals(tenants: TenantRecord[]): TenantStaffApprovalEntry[] {
+  const entries: TenantStaffApprovalEntry[] = [];
+  tenants.forEach((tenant) => {
+    try {
+      const snap = loadDemoTenantWorkspaceSnapshot(tenant);
+      (snap.users || []).forEach((u) => {
+        entries.push({
+          key: `local:${tenant.subdomain}:${u.id}`,
+          ownerUid: tenant.ownerUid,
+          tenantSubdomain: tenant.subdomain,
+          tenantName: tenant.companyName,
+          source: 'local',
+          user: {
+            ...u,
+            verificationStatus: u.verificationStatus || 'Verified',
+          },
+        });
+      });
+    } catch {
+      // ignore invalid snapshot
+    }
+  });
+  return entries;
+}
+
+export function updateLocalDemoStaffVerificationStatus(params: {
+  tenant: TenantRecord;
+  userId: string;
+  status: StaffVerificationStatus;
+  actorEmail: string;
+  rejectionReason?: string;
+}): boolean {
+  const { tenant, userId, status, actorEmail, rejectionReason } = params;
+  const nowIso = new Date().toISOString();
+  try {
+    const snap = loadDemoTenantWorkspaceSnapshot(tenant);
+    let updated = false;
+    const nextUsers = (snap.users || []).map((u) => {
+      if (u.id !== userId) return u;
+      updated = true;
+      return {
+        ...u,
+        verificationStatus: status,
+        isActive: status === 'Verified',
+        approvedBy: actorEmail,
+        approvedAt: nowIso,
+        rejectionReason: status === 'Rejected' ? rejectionReason : undefined,
+      };
+    });
+    if (!updated) return false;
+    saveDemoTenantWorkspaceSnapshot(tenant.subdomain, { ...snap, users: nextUsers });
+    try {
+      const activeDb = storage.getDatabase();
+      const activeSub = (activeDb.profile?.subdomain || '').toLowerCase();
+      if (tenant.subdomain === 'lavish' || (activeSub && activeSub === tenant.subdomain.toLowerCase())) {
+        storage.saveDatabase({
+          users: (activeDb.users || []).map((u) =>
+            u.id === userId
+              ? {
+                  ...u,
+                  verificationStatus: status,
+                  isActive: status === 'Verified',
+                  approvedBy: actorEmail,
+                  approvedAt: nowIso,
+                  rejectionReason: status === 'Rejected' ? rejectionReason : undefined,
+                }
+              : u
+          ),
+        });
+      }
+    } catch {
+      // non-blocking
+    }
+    return true;
   } catch {
     return false;
   }

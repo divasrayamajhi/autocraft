@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { printElement } from '../../utils/printDocument';
 import { 
   Package, 
@@ -28,7 +28,9 @@ import {
   ShoppingCart,
   ArrowDownCircle,
   Clock,
-  Wrench
+  Wrench,
+  Camera,
+  Check
 } from 'lucide-react';
 import { DraggableTabBar } from '../common/DraggableTabBar';
 import { PaginationBar } from '../common/PaginationBar';
@@ -85,9 +87,23 @@ interface InventoryManagementProps {
   onGenerateOtcInvoice?: (order: PartsSalesOrder) => void;
   isIrdMode?: boolean;
   onOpenOtcEstimateBill?: (order: PartsSalesOrder) => void;
+  externalSubTab?: string;
+  onSubTabChange?: (subTab: string) => void;
 }
 
 type InventorySubTab = 'master' | 'suppliers' | 'purchase_orders' | 'replenishment' | 'fms_abc' | 'otc_sales' | 'quotations' | 'substitutes' | 'returns';
+
+const VALID_INVENTORY_SUBTABS: InventorySubTab[] = [
+  'master',
+  'suppliers',
+  'purchase_orders',
+  'replenishment',
+  'fms_abc',
+  'otc_sales',
+  'quotations',
+  'substitutes',
+  'returns',
+];
 
 export const InventoryManagement: React.FC<InventoryManagementProps> = ({
   parts = [],
@@ -112,9 +128,22 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
   onViewInvoice,
   onGenerateOtcInvoice,
   isIrdMode = true,
-  onOpenOtcEstimateBill
+  onOpenOtcEstimateBill,
+  externalSubTab,
+  onSubTabChange
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<InventorySubTab>('master');
+
+  useEffect(() => {
+    if (externalSubTab && VALID_INVENTORY_SUBTABS.includes(externalSubTab as InventorySubTab)) {
+      setActiveSubTab(externalSubTab as InventorySubTab);
+    }
+  }, [externalSubTab]);
+
+  useEffect(() => {
+    onSubTabChange?.(activeSubTab);
+  }, [activeSubTab]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [fmsFilter, setFmsFilter] = useState('All');
@@ -138,6 +167,21 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
   const [barcodeModalPart, setBarcodeModalPart] = useState<SparePart | null>(null);
   const barcodePrintRef = useRef<HTMLDivElement>(null);
 
+  // IoT Barcode Scanner & Auto-Fill State
+  const [isIoTScannerOpen, setIsIoTScannerOpen] = useState(false);
+  const [iotScanInput, setIotScanInput] = useState('');
+  const [iotMatchedPart, setIotMatchedPart] = useState<SparePart | null>(null);
+  const [iotStockMode, setIotStockMode] = useState<'set' | 'add'>('set');
+  const [iotStockValue, setIotStockValue] = useState<string>('');
+  const [iotScannerStatus, setIotScannerStatus] = useState<string | null>(null);
+  const [iotCameraActive, setIotCameraActive] = useState(false);
+  const [iotCameraError, setIotCameraError] = useState<string | null>(null);
+  const [scannedBarcodePrefill, setScannedBarcodePrefill] = useState<string>('');
+  const iotScanInputRef = useRef<HTMLInputElement>(null);
+  const iotVideoRef = useRef<HTMLVideoElement>(null);
+  const iotStreamRef = useRef<MediaStream | null>(null);
+  const iotRafRef = useRef<number | null>(null);
+
   // Edit / Add part modal & Supplier Information Directory
   const [isAddPartModalOpen, setIsAddPartModalOpen] = useState(false);
   const [editingPart, setEditingPart] = useState<SparePart | null>(null);
@@ -150,13 +194,184 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
     savePartSuppliers(next);
   };
 
-  const openPartModal = (part: SparePart | null) => {
+  const stopIoTCamera = useCallback(() => {
+    if (iotRafRef.current !== null) {
+      cancelAnimationFrame(iotRafRef.current);
+      iotRafRef.current = null;
+    }
+    if (iotStreamRef.current) {
+      iotStreamRef.current.getTracks().forEach((track) => track.stop());
+      iotStreamRef.current = null;
+    }
+    if (iotVideoRef.current) {
+      iotVideoRef.current.srcObject = null;
+    }
+    setIotCameraActive(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopIoTCamera();
+    };
+  }, [stopIoTCamera]);
+
+  useEffect(() => {
+    if (isIoTScannerOpen && !iotMatchedPart) {
+      const timer = setTimeout(() => {
+        iotScanInputRef.current?.focus();
+      }, 60);
+      return () => clearTimeout(timer);
+    }
+  }, [isIoTScannerOpen, iotMatchedPart]);
+
+  const openPartModal = (part: SparePart | null, prefillBarcode = '') => {
     setEditingPart(part);
+    setScannedBarcodePrefill(part ? '' : prefillBarcode);
     setModalPreferredVendor(
       part?.preferredVendor || suppliers[0]?.name || 'Authorized Importers Nepal'
     );
     setModalLeadTimeDays(part?.leadTimeDays || suppliers[0]?.leadTimeDays || 3);
     setIsAddPartModalOpen(true);
+  };
+
+  const openIoTScannerModal = () => {
+    setIotScanInput('');
+    setIotMatchedPart(null);
+    setIotStockMode('set');
+    setIotStockValue('');
+    setIotScannerStatus(null);
+    setIotCameraError(null);
+    setIsIoTScannerOpen(true);
+  };
+
+  const closeIoTScannerModal = () => {
+    stopIoTCamera();
+    setIsIoTScannerOpen(false);
+    setIotMatchedPart(null);
+    setIotScanInput('');
+    setIotScannerStatus(null);
+    setIotCameraError(null);
+  };
+
+  const performIoTBarcodeLookup = useCallback(
+    (rawBarcode: string) => {
+      const cleaned = rawBarcode.trim();
+      if (!cleaned) return;
+      const needle = cleaned.toLowerCase();
+      const matched = (parts || []).find((p) => {
+        const b = (p.barcode || '').trim().toLowerCase();
+        const s = (p.sku || '').trim().toLowerCase();
+        const pn = (p.partNumber || '').trim().toLowerCase();
+        return (b && b === needle) || (s && s === needle) || (pn && pn === needle);
+      });
+
+      stopIoTCamera();
+
+      if (matched) {
+        setIotMatchedPart(matched);
+        setIotStockMode('set');
+        setIotStockValue(String(matched.currentStock));
+        setIotScannerStatus(
+          `Existing product found (${matched.sku}). Verify details and update available stock quantity only.`
+        );
+      } else {
+        // New barcode not found -> open Add Master Spare Part SKU form with barcode pre-populated
+        setIsIoTScannerOpen(false);
+        setIotMatchedPart(null);
+        setIotScanInput('');
+        setIotScannerStatus(null);
+        openPartModal(null, cleaned);
+      }
+    },
+    [parts, stopIoTCamera]
+  );
+
+  const startIoTCameraScan = async () => {
+    setIotCameraError(null);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setIotCameraError('Camera access is not available in this browser. Use a connected USB/Bluetooth IoT scanner or type the barcode.');
+      return;
+    }
+    const BarcodeDetectorCtor = (window as unknown as { BarcodeDetector?: new (opts?: { formats?: string[] }) => { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> } }).BarcodeDetector;
+    if (!BarcodeDetectorCtor) {
+      setIotCameraError('Live camera barcode decoding is not supported in this browser. Connect your USB/Bluetooth IoT scanner (HID mode) and scan directly into the field above.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+      });
+      iotStreamRef.current = stream;
+      setIotCameraActive(true);
+      const detector = new BarcodeDetectorCtor({
+        formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'qr_code'],
+      });
+      requestAnimationFrame(() => {
+        if (iotVideoRef.current) {
+          iotVideoRef.current.srcObject = stream;
+          void iotVideoRef.current.play();
+        }
+      });
+
+      const scanFrame = async () => {
+        if (!iotStreamRef.current || !iotVideoRef.current) return;
+        try {
+          if (iotVideoRef.current.readyState >= 2) {
+            const barcodes = await detector.detect(iotVideoRef.current);
+            const firstCode = barcodes.find((b) => b.rawValue && b.rawValue.trim())?.rawValue;
+            if (firstCode) {
+              setIotScanInput(firstCode.trim());
+              performIoTBarcodeLookup(firstCode.trim());
+              return;
+            }
+          }
+        } catch {
+          // Ignore single frame detection error
+        }
+        iotRafRef.current = requestAnimationFrame(() => {
+          void scanFrame();
+        });
+      };
+      iotRafRef.current = requestAnimationFrame(() => {
+        void scanFrame();
+      });
+    } catch (err) {
+      stopIoTCamera();
+      setIotCameraError(
+        err instanceof Error
+          ? `Unable to access camera: ${err.message}`
+          : 'Unable to access camera. You can still scan with a USB/Bluetooth IoT scanner.'
+      );
+    }
+  };
+
+  const handleSaveIoTStockUpdate = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!iotMatchedPart) return;
+    const parsedQty = parseInt(iotStockValue, 10);
+    if (Number.isNaN(parsedQty) || parsedQty < 0) {
+      setIotScannerStatus('Please enter a valid non-negative stock quantity.');
+      return;
+    }
+    const nextStock =
+      iotStockMode === 'add'
+        ? Math.max(0, iotMatchedPart.currentStock + parsedQty)
+        : Math.max(0, parsedQty);
+
+    const updatedPart: SparePart = {
+      ...iotMatchedPart,
+      currentStock: nextStock,
+      lastRestockedDate: new Date().toISOString().slice(0, 10),
+    };
+    onUpdatePart(updatedPart);
+    notify(
+      `Stock updated for ${updatedPart.sku} (${updatedPart.name}): ${iotMatchedPart.currentStock} → ${nextStock} ${updatedPart.unit} (no duplicate created)`
+    );
+    setIotMatchedPart(null);
+    setIotScanInput('');
+    setIotStockValue('');
+    setIotScannerStatus(`Saved! Available stock for ${updatedPart.sku} is now ${nextStock} ${updatedPart.unit}. Ready for next scan.`);
+    setTimeout(() => iotScanInputRef.current?.focus(), 60);
   };
 
   // Over the Counter Sale & Return Modals
@@ -281,15 +496,25 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <button
+            type="button"
+            onClick={openIoTScannerModal}
+            className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition cursor-pointer"
+          >
+            <Barcode className="w-4 h-4" />
+            <span>Scan Barcode (IoT)</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setIsNewOrderModal(true)}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-3.5 py-2 bg-[#0F3D5E] hover:bg-[#0A2B43] text-white rounded-lg text-xs font-semibold transition text-center"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-3.5 py-2 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg text-xs font-semibold transition text-center cursor-pointer"
           >
             <ShoppingBag className="w-3.5 h-3.5 text-[#0EA5E9]" />
             <span>Over the Counter Sale</span>
           </button>
           <button
+            type="button"
             onClick={() => openPartModal(null)}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold transition"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Add Master SKU</span>
@@ -351,44 +576,26 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
         </div>
       </div>
 
-      {/* Sub-Navigation Tabs with Draggable & Click Scrolling */}
-      <DraggableTabBar className="mb-2">
-        {[
-          { id: 'master', label: 'Parts Master & Barcodes', icon: Package },
-          { id: 'suppliers', label: 'Supplier Information', icon: Truck, badge: suppliers.length },
-          { id: 'purchase_orders', label: 'Purchase Orders (PO)', icon: ShoppingBag, badge: pendingPOsCount },
-          { id: 'replenishment', label: 'Replenishment & Alerts', icon: AlertTriangle, badge: lowStockParts.length },
-          { id: 'fms_abc', label: 'FMS & ABC Classification', icon: Layers },
-          { id: 'otc_sales', label: 'OTC Spares Sales', icon: ShoppingCart, badge: salesOrders.length },
-          { id: 'quotations', label: 'Quotations', icon: FileText, badge: quotations.length },
-          { id: 'substitutes', label: 'Cross-References & Substitutes', icon: Sparkles },
-          { id: 'returns', label: isIrdMode ? 'Sales Returns (Credit Notes)' : 'Sales Returns & Adjustments', icon: RotateCcw }
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeSubTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveSubTab(tab.id as InventorySubTab)}
-              className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition whitespace-nowrap flex-shrink-0 border ${
-                isActive
-                  ? 'bg-[#0EA5E9] text-white border-[#0EA5E9]'
-                  : 'bg-[#FFFFFF] text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] border-[#E2E8F0]'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{tab.label}</span>
-              {typeof tab.badge === 'number' && tab.badge > 0 && (
-                <span className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                  isActive ? 'bg-[#0284C7] text-white' : 'bg-[#F59E0B] text-white'
-                }`}>
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </DraggableTabBar>
+      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0]">
+        <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {
+            (
+              {
+                master: 'Parts Master & Barcodes',
+                suppliers: `Supplier Information (${suppliers.length})`,
+                purchase_orders: `Purchase Orders (${pendingPOsCount} Pending)`,
+                replenishment: `Replenishment & Alerts (${lowStockParts.length})`,
+                fms_abc: 'FMS & ABC Classification',
+                otc_sales: `OTC Spares Sales (${salesOrders.length})`,
+                quotations: `Quotations (${quotations.length})`,
+                substitutes: 'Cross-References & Substitutes',
+                returns: isIrdMode ? 'Sales Returns (Credit Notes)' : 'Sales Returns & Adjustments',
+              } as Record<InventorySubTab, string>
+            )[activeSubTab]
+          }
+        </h3>
+      </div>
 
       {/* SUBTAB 1: PARTS MASTER & BARCODE TRACKING */}
       {activeSubTab === 'master' && (
@@ -402,7 +609,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 placeholder="Search SKU, OEM #, Part Name, or Vehicle Model..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-8 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg text-xs text-[#0F172A] placeholder:text-[#64748B] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#0EA5E9] outline-none"
+                className="w-full pl-9 pr-8 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg text-xs text-[#0F172A] placeholder:text-[#64748B] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#2450e6] outline-none"
               />
               {searchQuery && (
                 <button
@@ -504,7 +711,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                       </div>
                       <div className="min-w-0">
                         <span className="text-[#64748B] block text-[10px]">Bin / Rack Location</span>
-                        <span className="font-mono font-semibold text-[#0F3D5E] block truncate">
+                        <span className="font-mono font-semibold text-[#2450e6] block truncate">
                           {part.rackLocation}
                         </span>
                       </div>
@@ -526,7 +733,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                         >
                           FMS: {part.fmsClass}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#F1F5F9] text-[#0F3D5E] border border-[#E2E8F0]">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#F1F5F9] text-[#2450e6] border border-[#E2E8F0]">
                           ABC: {part.abcClass}
                         </span>
                       </div>
@@ -567,7 +774,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                       <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                         <button
                           onClick={() => setBarcodeModalPart(part)}
-                          className="px-3 py-2 bg-[#0F3D5E] hover:bg-[#0c314c] text-white rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition"
+                          className="px-3 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition"
                         >
                           <Barcode className="w-3.5 h-3.5" />
                           <span>Barcode</span>
@@ -628,7 +835,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                           </td>
 
                           <td className="p-3.5 whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded font-mono text-[11px] font-semibold bg-[#F1F5F9] text-[#0F3D5E] border border-[#E2E8F0]">
+                            <span className="px-2 py-0.5 rounded font-mono text-[11px] font-semibold bg-[#F1F5F9] text-[#2450e6] border border-[#E2E8F0]">
                               {part.rackLocation}
                             </span>
                           </td>
@@ -656,7 +863,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                               >
                                 {part.fmsClass}
                               </span>
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#F1F5F9] text-[#0F3D5E] border border-[#E2E8F0]">
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#F1F5F9] text-[#2450e6] border border-[#E2E8F0]">
                                 {part.abcClass}
                               </span>
                             </div>
@@ -685,7 +892,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                           <td className="p-3.5 text-center">
                             <button
                               onClick={() => setBarcodeModalPart(part)}
-                              className="p-1.5 text-[#0F3D5E] hover:bg-[#F1F5F9] rounded-lg border border-transparent hover:border-[#E2E8F0] transition"
+                              className="p-1.5 text-[#2450e6] hover:bg-[#F1F5F9] rounded-lg border border-transparent hover:border-[#E2E8F0] transition"
                               title="Print / Scan Barcode"
                             >
                               <Barcode className="w-4 h-4" />
@@ -1124,7 +1331,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
               </div>
               <button
                 onClick={() => setIsNewOrderModal(true)}
-                className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-xl text-xs font-bold shadow-sm flex items-center justify-center space-x-1.5 shrink-0 transition-colors"
+                className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-bold shadow-sm flex items-center justify-center space-x-1.5 shrink-0 transition-colors"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>Over the Counter Sale</span>
@@ -1156,7 +1363,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
               </div>
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
                 <span className="text-[11px] text-slate-500 block">VAT (13%)</span>
-                <span className="text-base font-extrabold text-[#0F3D5E] font-mono">
+                <span className="text-base font-extrabold text-[#2450e6] font-mono">
                   NPR {salesOrders.reduce((sum, o) => sum + o.vatAmount, 0).toLocaleString()}
                 </span>
                 <span className="text-[10px] text-slate-400 block font-semibold">
@@ -1168,7 +1375,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
             {/* Discount & Auto-Deduction Info Strip */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
               <div className="flex items-center space-x-1.5 text-[11px] text-slate-500">
-                <span className="font-semibold text-[#0F3D5E]">OTC Billing:</span>
+                <span className="font-semibold text-[#2450e6]">OTC Billing:</span>
                 <span>
                   {isIrdMode
                     ? 'Supports custom Percent (%) or Amount (NPR) discounts with automatic 13% IRD VAT calculation'
@@ -1183,7 +1390,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-2">
-                <ShoppingBag className="w-4 h-4 text-[#0F3D5E]" />
+                <ShoppingBag className="w-4 h-4 text-[#2450e6]" />
                 <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
                   OTC Sales Orders & Dispatches ({salesOrders.length})
                 </h4>
@@ -1305,7 +1512,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onOpenOtcEstimateBill(order)}
-                                className="px-2.5 py-1 bg-[#0F3D5E] hover:bg-[#0A2B43] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition-colors"
+                                className="px-2.5 py-1 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition-colors"
                                 title="View & Print VAT-Included Estimate Bill & Gate Pass"
                               >
                                 <Printer className="w-3 h-3 text-[#0EA5E9]" />
@@ -1315,7 +1522,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onViewInvoice(linkedInvoice)}
-                                className="px-2.5 py-1 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition-colors"
+                                className="px-2.5 py-1 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition-colors"
                                 title="View & Print A4 Nepal IRD 13% VAT Tax Invoice"
                               >
                                 <Printer className="w-3 h-3" />
@@ -1328,7 +1535,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                                   onGenerateOtcInvoice(order);
                                   notify(`IRD Tax Invoice generated for OTC order ${order.orderNumber}.`);
                                 }}
-                                className="px-2.5 py-1 bg-[#0F3D5E] hover:bg-[#0A2B43] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition-colors"
+                                className="px-2.5 py-1 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition-colors"
                                 title="Generate & Print Nepal IRD 13% VAT Tax Invoice"
                               >
                                 <FileText className="w-3 h-3 text-[#0EA5E9]" />
@@ -1423,7 +1630,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                           <span className="text-[11px] text-slate-400 block">{quot.date}</span>
                           {quot.jobCardNumber && (
                             <div className="mt-1 flex flex-wrap gap-1">
-                              <span className="px-1.5 py-0.5 rounded bg-sky-100 text-[#0F3D5E] text-[10px] font-bold font-mono">
+                              <span className="px-1.5 py-0.5 rounded bg-sky-100 text-[#2450e6] text-[10px] font-bold font-mono">
                                 JC: {quot.jobCardNumber}
                               </span>
                             </div>
@@ -1468,7 +1675,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onViewJobCard(quot.jobCardNumber || '', quot.jobCardId)}
-                                className="px-2.5 py-1 bg-sky-100 hover:bg-sky-200 text-[#0F3D5E] rounded-lg text-[11px] font-bold flex items-center space-x-1 transition-colors"
+                                className="px-2.5 py-1 bg-sky-100 hover:bg-sky-200 text-[#2450e6] rounded-lg text-[11px] font-bold flex items-center space-x-1 transition-colors"
                                 title="Open the linked Job Card from which this quotation was generated"
                               >
                                 <Wrench className="w-3 h-3" />
@@ -1680,7 +1887,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
             </div>
 
             <div ref={barcodePrintRef} className="mt-4 p-4 border-2 border-dashed border-[#CBD5E1] rounded-lg bg-[#FFFFFF] space-y-3">
-              <div className="text-xs font-bold text-[#0F3D5E] tracking-tight uppercase">
+              <div className="text-xs font-bold text-[#2450e6] tracking-tight uppercase">
                 {profile?.name || 'CONTINENTAL AUTO KRAFT'}
               </div>
               <div className="text-xs font-bold text-[#0F172A]">{barcodeModalPart.name}</div>
@@ -1717,7 +1924,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
               </button>
               <button
                 onClick={() => printElement(barcodePrintRef.current, `Barcode-${barcodeModalPart.sku}`)}
-                className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg font-semibold flex items-center space-x-1 transition"
+                className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg font-semibold flex items-center space-x-1 transition"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print Label Tag</span>
@@ -1727,11 +1934,298 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
         </div>
       )}
 
+      {/* MODAL: IOT BARCODE SCANNER & AUTOMATIC PRODUCT LOOKUP */}
+      {isIoTScannerOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 bg-[#2450e6] text-white shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-white/15">
+                  <Barcode className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold">IoT Barcode Scanner — Spare Parts Lookup &amp; Stock Sync</h4>
+                  <p className="text-[11px] text-blue-100">
+                    Scan with USB/Bluetooth IoT scanner or camera to auto-fill existing SKU stock or register a new Master SKU
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeIoTScannerModal}
+                className="p-1.5 rounded-lg text-blue-100 hover:text-white hover:bg-white/10 cursor-pointer"
+                aria-label="Close barcode scanner"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
+              {/* Scanner Capture Bar */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  performIoTBarcodeLookup(iotScanInput);
+                }}
+                className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    IoT HID Scanner Ready — Scan Barcode &amp; Press Enter
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (iotCameraActive) {
+                        stopIoTCamera();
+                      } else {
+                        void startIoTCameraScan();
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                      iotCameraActive
+                        ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>{iotCameraActive ? 'Stop Camera Scan' : 'Use Camera Scanner'}</span>
+                  </button>
+                </div>
+
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Barcode className="w-4 h-4 text-[#2450e6] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      ref={iotScanInputRef}
+                      type="text"
+                      value={iotScanInput}
+                      onChange={(e) => setIotScanInput(e.target.value)}
+                      placeholder="Point IoT scanner here or type Barcode / SKU / Part #..."
+                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-300 rounded-xl font-mono text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-[#2450e6] outline-none"
+                      autoFocus
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-2.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold whitespace-nowrap cursor-pointer"
+                  >
+                    Lookup SKU
+                  </button>
+                </div>
+
+                {iotCameraActive && (
+                  <div className="relative rounded-xl overflow-hidden border border-slate-300 bg-black aspect-[16/9]">
+                    <video
+                      ref={iotVideoRef}
+                      muted
+                      playsInline
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-x-8 top-1/2 -translate-y-1/2 h-0.5 bg-emerald-400/80 shadow-[0_0_8px_#34d399]" />
+                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-mono">
+                      Align spare part barcode inside frame
+                    </span>
+                  </div>
+                )}
+
+                {iotCameraError && (
+                  <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                    {iotCameraError}
+                  </p>
+                )}
+
+                {iotScannerStatus && (
+                  <div className="flex items-center gap-2 text-[11px] font-medium text-[#2450e6] bg-[#EEF2FF] border border-[#C7D2FE] rounded-lg px-3 py-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-[#2450e6]" />
+                    <span>{iotScannerStatus}</span>
+                  </div>
+                )}
+              </form>
+
+              {/* Existing Product Found -> Read-Only Details + Stock Quantity Only Update */}
+              {iotMatchedPart ? (
+                <form onSubmit={handleSaveIoTStockUpdate} className="space-y-4">
+                  <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">
+                          <Check className="w-3 h-3" />
+                          Existing Product Verified — Stock Update Only
+                        </span>
+                        <h5 className="text-sm font-bold text-slate-900 mt-1.5">
+                          {iotMatchedPart.name}
+                        </h5>
+                        <p className="text-[11px] text-slate-500 font-mono">
+                          SKU: {iotMatchedPart.sku} · Barcode: {iotMatchedPart.barcode || 'N/A'}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-[10px] uppercase font-semibold text-slate-500 block">
+                          Current Stock
+                        </span>
+                        <span className="text-lg font-mono font-bold text-emerald-700">
+                          {iotMatchedPart.currentStock} {iotMatchedPart.unit}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Verified Read-Only Master Metadata */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-white p-3 rounded-lg border border-emerald-200/80 text-[11px]">
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Part Number</span>
+                        <span className="font-mono font-semibold text-slate-800">{iotMatchedPart.partNumber}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">OEM Number</span>
+                        <span className="font-mono font-semibold text-slate-800">{iotMatchedPart.oemNumber}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Category</span>
+                        <span className="font-semibold text-slate-800">{iotMatchedPart.category}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Bin / Rack Location</span>
+                        <span className="font-mono font-semibold text-[#2450e6]">{iotMatchedPart.rackLocation}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Cost Price (NPR)</span>
+                        <span className="font-mono font-semibold text-slate-800">Rs. {iotMatchedPart.costPrice.toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Selling Price (NPR)</span>
+                        <span className="font-mono font-bold text-slate-900">Rs. {iotMatchedPart.sellingPrice.toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Min / Max Threshold</span>
+                        <span className="font-mono text-slate-700">
+                          {iotMatchedPart.minReorderLevel} / {iotMatchedPart.maxStockLevel} {iotMatchedPart.unit}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">FMS / ABC Class</span>
+                        <span className="font-semibold text-slate-800">
+                          {iotMatchedPart.fmsClass} · Class {iotMatchedPart.abcClass}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Preferred Supplier</span>
+                        <span className="font-medium text-slate-800 truncate block">{iotMatchedPart.preferredVendor}</span>
+                      </div>
+                    </div>
+
+                    {/* Editable Stock Quantity ONLY */}
+                    <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="font-bold text-slate-900 text-xs">
+                          Update Available Stock Quantity ({iotMatchedPart.unit})
+                        </label>
+                        <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIotStockMode('set');
+                              setIotStockValue(String(iotMatchedPart.currentStock));
+                            }}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                              iotStockMode === 'set'
+                                ? 'bg-[#2450e6] text-white'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            Set Available Stock
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIotStockMode('add');
+                              setIotStockValue('1');
+                            }}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                              iotStockMode === 'add'
+                                ? 'bg-[#2450e6] text-white'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            Add Stock (+Qty)
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        <input
+                          type="number"
+                          min={0}
+                          required
+                          value={iotStockValue}
+                          onChange={(e) => setIotStockValue(e.target.value)}
+                          className="w-full sm:w-44 font-mono font-bold text-sm border border-[#2450e6] rounded-xl px-3.5 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
+                        />
+                        <div className="text-[11px] text-slate-600">
+                          New Stock After Save:{' '}
+                          <span className="font-mono font-bold text-emerald-700 text-xs">
+                            {(() => {
+                              const n = parseInt(iotStockValue, 10);
+                              if (Number.isNaN(n) || n < 0) return '—';
+                              return iotStockMode === 'add'
+                                ? `${iotMatchedPart.currentStock + n} ${iotMatchedPart.unit}`
+                                : `${n} ${iotMatchedPart.unit}`;
+                            })()}
+                          </span>
+                          <span className="block text-[10px] text-slate-400">
+                            All other master SKU fields remain locked to prevent duplicate or accidental edits.
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIotMatchedPart(null);
+                        setIotScanInput('');
+                        setIotScannerStatus(null);
+                        setTimeout(() => iotScanInputRef.current?.focus(), 40);
+                      }}
+                      className="px-4 py-2 border border-slate-300 rounded-lg font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Scan Different Barcode
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Save Updated Stock</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 text-slate-600 space-y-2">
+                  <p className="font-semibold text-slate-800">How Automatic Barcode Lookup Works:</p>
+                  <ul className="list-disc pl-4 space-y-1 text-[11px]">
+                    <li>
+                      <strong>Existing Product Found:</strong> Automatically retrieves all master product information for verification and allows updating <strong>only the available stock quantity</strong> without creating a duplicate SKU.
+                    </li>
+                    <li>
+                      <strong>New Product Not Found:</strong> Automatically opens the <strong>Add Master Spare Part SKU</strong> form with the scanned barcode pre-populated so you can enter the remaining product details and initial stock.
+                    </li>
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL: ADD / EDIT PART MASTER WITH SUPPLIER INFORMATION TABLE */}
       {isAddPartModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-2.5 sm:p-4">
           <div className="bg-white rounded-2xl shadow-xl max-w-3xl w-full border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-100 shrink-0">
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-100 shrink-0">
               <div>
                 <h4 className="text-sm font-bold text-slate-900">
                   {editingPart ? `Edit SKU: ${editingPart.sku}` : 'Add Master Spare Part SKU'}
@@ -1740,17 +2234,47 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                   Configure SKU pricing, stock thresholds, and manage preferred suppliers below
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsAddPartModalOpen(false)}
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                aria-label="Close modal"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {!editingPart && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAddPartModalOpen(false);
+                      openIoTScannerModal();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-semibold cursor-pointer"
+                  >
+                    <Barcode className="w-3.5 h-3.5" />
+                    <span>Scan Barcode (IoT)</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddPartModalOpen(false);
+                    setScannedBarcodePrefill('');
+                  }}
+                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  aria-label="Close modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
+            {!editingPart && scannedBarcodePrefill && (
+              <div className="mx-4 sm:mx-6 mt-3 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Barcode className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    New barcode <strong className="font-mono">{scannedBarcodePrefill}</strong> captured via IoT Scanner — pre-populated below. Enter remaining product details and initial stock.
+                  </span>
+                </div>
+              </div>
+            )}
+
             <form
+              key={editingPart?.id || `new-${scannedBarcodePrefill || 'manual'}`}
               onSubmit={(e) => {
                 e.preventDefault();
                 const form = e.currentTarget;
@@ -1761,6 +2285,31 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 const getInt = (name: string, fallback = 0) =>
                   parseInt((form.elements.namedItem(name) as HTMLInputElement)?.value || '', 10) || fallback;
 
+                const enteredSku = getVal('sku', `SKU-PART-${Math.floor(100 + Math.random()*900)}`);
+                const enteredBarcode = getVal('barcode', scannedBarcodePrefill || ('8901234' + Math.floor(10000 + Math.random()*90000)));
+
+                // Prevent duplicate SKU/Barcode when adding a new master part: redirect straight to stock-only update
+                if (!editingPart) {
+                  const duplicate = (parts || []).find((p) => {
+                    const bMatch = enteredBarcode && (p.barcode || '').trim().toLowerCase() === enteredBarcode.toLowerCase();
+                    const sMatch = enteredSku && (p.sku || '').trim().toLowerCase() === enteredSku.toLowerCase();
+                    return Boolean(bMatch || sMatch);
+                  });
+                  if (duplicate) {
+                    setIsAddPartModalOpen(false);
+                    setScannedBarcodePrefill('');
+                    setIotScanInput(enteredBarcode || enteredSku);
+                    setIotMatchedPart(duplicate);
+                    setIotStockMode('set');
+                    setIotStockValue(String(duplicate.currentStock));
+                    setIotScannerStatus(
+                      `Product "${duplicate.name}" (${duplicate.sku}) already exists. Update available stock quantity only to avoid duplicate SKUs.`
+                    );
+                    setIsIoTScannerOpen(true);
+                    return;
+                  }
+                }
+
                 const cost = getNum('cost', 0);
                 const selling = getNum('selling', 0);
                 const modelsStr = getVal('models', 'Creta, Seltos, Venue');
@@ -1768,14 +2317,14 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
 
                 const partObj: SparePart = {
                   id: editingPart?.id || `PART-${Date.now().toString().slice(-4)}`,
-                  sku: getVal('sku', `SKU-PART-${Math.floor(100 + Math.random()*900)}`),
+                  sku: enteredSku,
                   partNumber: getVal('partNumber', 'GEN-PART'),
                   oemNumber: getVal('oemNumber', 'OEM-PART'),
                   name: getVal('name', 'Spare Part'),
                   category: (getVal('category', 'Filters & Fluids') as any),
                   compatibleModels: models.length > 0 ? models : ['Universal'],
                   rackLocation: getVal('rack', 'Bin-A1-01'),
-                  barcode: getVal('barcode', '8901234' + Math.floor(10000 + Math.random()*90000)),
+                  barcode: enteredBarcode,
                   costPrice: cost,
                   sellingPrice: selling,
                   vatRate: 13,
@@ -1801,6 +2350,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                   onAddPart(partObj);
                   notify(`New Master Part ${partObj.sku} registered`);
                 }
+                setScannedBarcodePrefill('');
                 setIsAddPartModalOpen(false);
               }}
               className="p-4 sm:p-6 space-y-3.5 text-xs overflow-y-auto flex-1"
@@ -1910,7 +2460,16 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 </div>
                 <div>
                   <label className="block font-semibold text-[#0F172A] mb-1">Barcode / EAN</label>
-                  <input name="barcode" defaultValue={editingPart?.barcode || ''} placeholder="890..." className="w-full font-mono border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none" />
+                  <input
+                    name="barcode"
+                    defaultValue={editingPart?.barcode || scannedBarcodePrefill || ''}
+                    placeholder="890..."
+                    className={`w-full font-mono border rounded-lg px-3 py-2 outline-none ${
+                      !editingPart && scannedBarcodePrefill
+                        ? 'border-emerald-400 bg-emerald-50/50 font-bold text-emerald-900'
+                        : 'border-[#E2E8F0]'
+                    }`}
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-[#0F172A] mb-1">Preferred Supplier</label>
@@ -1919,7 +2478,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                     value={modalPreferredVendor}
                     onChange={(e) => setModalPreferredVendor(e.target.value)}
                     placeholder="Select from table below"
-                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none font-semibold text-[#0F3D5E]"
+                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none font-semibold text-[#2450e6]"
                     required
                   />
                 </div>
@@ -1953,14 +2512,17 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
               <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsAddPartModalOpen(false)}
-                  className="min-h-[40px] px-4 py-2 border border-[#E2E8F0] rounded-lg font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                  onClick={() => {
+                    setIsAddPartModalOpen(false);
+                    setScannedBarcodePrefill('');
+                  }}
+                  className="min-h-[40px] px-4 py-2 border border-[#E2E8F0] rounded-lg font-semibold text-[#0F172A] hover:bg-[#F1F5F9] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[40px] px-5 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg font-semibold"
+                  className="min-h-[40px] px-5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg font-semibold cursor-pointer"
                 >
                   Save Master SKU
                 </button>

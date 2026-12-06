@@ -26,12 +26,24 @@ import {
   ReadyNotificationLog,
   ManualInvoiceRecord,
   SalesPaymentReceipt,
-  ManualSalesReturnRecord
+  ManualSalesReturnRecord,
+  DeliveryChallan,
+  PurchaseReturnRecord,
+  AreaAgentRecord,
+  BankReconciliationEntry,
+  VoucherLockConfig,
+  TenantAuditLogEntry,
+  PostDatedCheque,
+  LetterOfCredit,
+  ImportCostingRecord,
+  BillingTemplateConfig,
+  CbmsSubmissionLog
 } from '../types';
 import {
   recomputeGlBalancesFromJournal,
   STANDARD_GL_ACCOUNT_TEMPLATES,
 } from '../utils/accountingEngine';
+import { ensureCustomerUid } from '../utils/customerUid';
 
 const STORAGE_KEY = 'NEPAL_WORKSHOP_ERP_V2';
 const ACTIVE_USER_KEY = 'NEPAL_WORKSHOP_CURRENT_USER';
@@ -140,6 +152,17 @@ export interface AppDatabase {
   manualInvoices: ManualInvoiceRecord[];
   manualSalesPayments: SalesPaymentReceipt[];
   manualSalesReturns: ManualSalesReturnRecord[];
+  deliveryChallans?: DeliveryChallan[];
+  purchaseReturns?: PurchaseReturnRecord[];
+  areaAgents?: AreaAgentRecord[];
+  bankReconciliations?: BankReconciliationEntry[];
+  voucherLockConfig?: VoucherLockConfig;
+  tenantAuditLogs?: TenantAuditLogEntry[];
+  postDatedCheques?: PostDatedCheque[];
+  lettersOfCredit?: LetterOfCredit[];
+  importCostings?: ImportCostingRecord[];
+  billingTemplateConfig?: BillingTemplateConfig;
+  cbmsLogs?: CbmsSubmissionLog[];
   lastCloudSync: string;
   isCloudSynced: boolean;
 }
@@ -1542,10 +1565,12 @@ export class StorageService {
       };
     });
 
-    const customers = (Array.isArray(parsed.customers) && parsed.customers.length > 0 ? parsed.customers : fallback.customers).map((c: any) => ({
-      ...c,
-      vehicles: Array.isArray(c.vehicles) ? c.vehicles : []
-    }));
+    const customers = (Array.isArray(parsed.customers) && parsed.customers.length > 0 ? parsed.customers : fallback.customers).map((c: any) =>
+      ensureCustomerUid({
+        ...c,
+        vehicles: Array.isArray(c.vehicles) ? c.vehicles : []
+      })
+    );
 
     const invoices = (Array.isArray(parsed.invoices) && parsed.invoices.length > 0 ? parsed.invoices : fallback.invoices).map((inv: any) => {
       const createdAt = typeof inv.createdAt === 'string' && inv.createdAt ? inv.createdAt : (typeof inv.date === 'string' && inv.date ? `${inv.date}T00:00:00Z` : new Date().toISOString());
@@ -1660,6 +1685,33 @@ export class StorageService {
       manualInvoices: Array.isArray(parsed.manualInvoices) ? parsed.manualInvoices : INITIAL_MANUAL_INVOICES,
       manualSalesPayments: Array.isArray(parsed.manualSalesPayments) ? parsed.manualSalesPayments : INITIAL_MANUAL_SALES_PAYMENTS,
       manualSalesReturns: Array.isArray(parsed.manualSalesReturns) ? parsed.manualSalesReturns : [],
+      deliveryChallans: Array.isArray(parsed.deliveryChallans) ? parsed.deliveryChallans : [],
+      purchaseReturns: Array.isArray(parsed.purchaseReturns) ? parsed.purchaseReturns : [],
+      areaAgents: Array.isArray(parsed.areaAgents) && parsed.areaAgents.length > 0 ? parsed.areaAgents : [
+        { id: 'AREA-01', code: 'KTM-RING', name: 'Kathmandu Ring Road Zone', type: 'Area', region: 'Bagmati Province', assignedCustomersCount: 12, active: true },
+        { id: 'AREA-02', code: 'LAL-PATAN', name: 'Lalitpur & Patan Industrial Area', type: 'Area', region: 'Bagmati Province', assignedCustomersCount: 8, active: true },
+        { id: 'AGT-01', code: 'AGT-001', name: 'Prakash Adhikari (Fleet Sales)', type: 'Sales Agent', region: 'Kathmandu Valley', contactPhone: '+977-9851122334', commissionRatePct: 2.5, assignedCustomersCount: 6, active: true },
+      ],
+      bankReconciliations: Array.isArray(parsed.bankReconciliations) ? parsed.bankReconciliations : [],
+      voucherLockConfig: parsed.voucherLockConfig || {
+        voucherLockedBeforeDate: '',
+        auditorLocked: false,
+        requireMakerCheckerForVouchers: false,
+      },
+      tenantAuditLogs: Array.isArray(parsed.tenantAuditLogs) ? parsed.tenantAuditLogs : [],
+      postDatedCheques: Array.isArray(parsed.postDatedCheques) ? parsed.postDatedCheques : [],
+      lettersOfCredit: Array.isArray(parsed.lettersOfCredit) ? parsed.lettersOfCredit : [],
+      importCostings: Array.isArray(parsed.importCostings) ? parsed.importCostings : [],
+      billingTemplateConfig: parsed.billingTemplateConfig || {
+        headerTitle: parsed.profile?.name || fallback.profile.name,
+        footerNote: 'Thank you for servicing your vehicle with us. Subject to Kathmandu jurisdiction.',
+        showLogo: true,
+        showTerms: true,
+        termsText: '1. Goods once sold can be returned within 7 days in original packaging.\n2. Warranty applies as per OEM terms.',
+        paperSize: 'A4',
+        posQuickPrintEnabled: true,
+      },
+      cbmsLogs: Array.isArray(parsed.cbmsLogs) ? parsed.cbmsLogs : [],
       lastCloudSync: parsed.lastCloudSync || new Date().toISOString(),
       isCloudSynced: typeof parsed.isCloudSynced === 'boolean' ? parsed.isCloudSynced : true
     };

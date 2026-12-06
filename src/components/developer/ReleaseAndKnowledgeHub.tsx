@@ -141,7 +141,7 @@ export const ReleaseManagementView: React.FC<ReleaseManagementViewProps> = ({
             <span className="font-medium">Upcoming Release Candidate</span>
             <GitBranch className="w-4 h-4 text-purple-600" />
           </div>
-          <p className="text-2xl font-bold text-[#0F3D5E] font-mono mt-1">{upcomingRelease?.version || 'v3.9.0-rc1'}</p>
+          <p className="text-2xl font-bold text-[#2450e6] font-mono mt-1">{upcomingRelease?.version || 'v3.9.0-rc1'}</p>
           <p className="text-xs text-[#64748B] mt-1">Target Date: {upcomingRelease?.releaseDate || 'TBD'}</p>
         </div>
 
@@ -189,7 +189,7 @@ export const ReleaseManagementView: React.FC<ReleaseManagementViewProps> = ({
                         {tenant.subdomain}.{APP_ROOT_DOMAIN}
                       </p>
                     </td>
-                    <td className="px-4 py-3 font-mono font-bold text-[#0F3D5E]">{state.currentVersion}</td>
+                    <td className="px-4 py-3 font-mono font-bold text-[#2450e6]">{state.currentVersion}</td>
                     <td className="px-4 py-3">
                       <select
                         value={state.channel}
@@ -234,7 +234,7 @@ export const ReleaseManagementView: React.FC<ReleaseManagementViewProps> = ({
                               `Rolled out ${stableRelease?.version || 'v3.8.2'} to ${tenant.companyName}.`
                             )
                           }
-                          className="px-2.5 py-1 rounded bg-[#0F3D5E] text-white text-[11px] font-semibold cursor-pointer"
+                          className="px-2.5 py-1 rounded bg-[#2450e6] text-white text-[11px] font-semibold cursor-pointer"
                         >
                           Deploy {stableRelease?.version || 'v3.8.2'}
                         </button>
@@ -291,7 +291,7 @@ export const ReleaseManagementView: React.FC<ReleaseManagementViewProps> = ({
             <div key={rel.id} className="bg-white rounded-xl border border-[#E2E8F0] p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-sm font-bold text-[#0F3D5E]">{rel.version}</span>
+                  <span className="font-mono text-sm font-bold text-[#2450e6]">{rel.version}</span>
                   <span
                     className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
                       rel.channel === 'Stable'
@@ -393,7 +393,7 @@ export const ReleaseManagementView: React.FC<ReleaseManagementViewProps> = ({
             </div>
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
               <span>Add Maintenance Window</span>
@@ -571,13 +571,13 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search developer guides, API docs, schema, error codes, or FAQs..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]/30"
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#2450e6]/30"
             />
           </div>
           <button
             type="button"
             onClick={() => setIsAddOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
             <span>Add Documentation</span>
@@ -592,7 +592,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
               onClick={() => setSelectedCategory(cat)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                 selectedCategory === cat
-                  ? 'bg-[#0F3D5E] text-white'
+                  ? 'bg-[#2450e6] text-white'
                   : 'bg-[#F8FAFC] text-[#475569] border border-[#E2E8F0] hover:bg-[#F1F5F9]'
               }`}
             >
@@ -655,7 +655,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
               </div>
 
               {activeArticle.videoChapters && activeArticle.videoChapters.length > 0 && (
-                <div className="p-4 rounded-xl bg-[#0F3D5E] text-white space-y-3">
+                <div className="p-4 rounded-xl bg-[#2450e6] text-white space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold flex items-center gap-2">
                       <PlayCircle className="w-4 h-4 text-[#0EA5E9]" />
@@ -815,7 +815,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#0F3D5E] text-white text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#2450e6] text-white text-xs font-semibold cursor-pointer"
                 >
                   Publish Article
                 </button>
@@ -896,7 +896,7 @@ export const FeatureFlagManagerView: React.FC<FeatureFlagManagerViewProps> = ({
               <span>{preset.name}</span>
             </div>
             <p className="text-[11px] text-[#64748B] leading-relaxed">{preset.description}</p>
-            <p className="text-[10px] font-mono text-[#0F3D5E] pt-1">
+            <p className="text-[10px] font-mono text-[#2450e6] pt-1">
               {preset.modules.length} modules enabled
             </p>
           </div>
@@ -1006,7 +1006,7 @@ export const FeatureFlagManagerView: React.FC<FeatureFlagManagerViewProps> = ({
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <p className="text-xs font-bold text-[#0F172A] truncate">{mod.label}</p>
                           {isMandatory && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#0F3D5E] text-white">
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#2450e6] text-white">
                               Default
                             </span>
                           )}

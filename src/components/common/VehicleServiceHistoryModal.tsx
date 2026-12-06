@@ -78,9 +78,9 @@ export const VehicleServiceHistoryModal: React.FC<VehicleServiceHistoryModalProp
     <div className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto">
       <div ref={printHistoryRef} className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col border border-[#E2E8F0] overflow-hidden">
         {/* Header Bar */}
-        <div className="bg-[#0F3D5E] text-white px-5 py-4 flex items-center justify-between">
+        <div className="bg-[#2450e6] text-white px-5 py-4 flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-lg bg-[#0EA5E9] flex items-center justify-center text-white font-bold">
+            <div className="w-9 h-9 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center text-white font-bold">
               <History className="w-5 h-5" />
             </div>
             <div>
@@ -88,11 +88,11 @@ export const VehicleServiceHistoryModal: React.FC<VehicleServiceHistoryModalProp
                 <h3 className="text-sm sm:text-base font-bold tracking-tight">
                   Vehicle Service History
                 </h3>
-                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white/15 text-sky-100 font-mono">
+                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white/15 text-white font-mono">
                   {matchedJobCards.length} Visits
                 </span>
               </div>
-              <p className="text-xs text-sky-200">
+              <p className="text-xs text-white/80">
                 {vehicleReg} · {primaryVehicle?.brand || 'Multi-Brand'} {primaryVehicle?.model || ''} · Owner: {customerName || latestCard?.customerName || 'Customer'}
               </p>
             </div>
@@ -101,14 +101,14 @@ export const VehicleServiceHistoryModal: React.FC<VehicleServiceHistoryModalProp
           <div className="flex items-center space-x-2 print:hidden">
             <button
               onClick={() => printElement(printHistoryRef.current, `Service-History-${vehicleReg}`)}
-              className="px-3 py-1.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold flex items-center space-x-1 transition"
+              className="px-3 py-1.5 bg-white hover:bg-[#EEF2FF] text-[#2450e6] rounded-lg text-xs font-semibold flex items-center space-x-1 transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print Log</span>
             </button>
             <button
               onClick={onClose}
-              className="p-1.5 text-sky-200 hover:text-white rounded-lg hover:bg-white/10 transition"
+              className="p-1.5 text-white/80 hover:text-white rounded-lg hover:bg-white/10 transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

@@ -13,12 +13,10 @@ import {
   Trash2, 
   Save, 
   X,
-  FileCheck,
   ShieldAlert,
-  Server
+  Clock
 } from 'lucide-react';
 import { DraggableTabBar } from '../common/DraggableTabBar';
-import { TenantSaasSettingsPanel } from './TenantSaasSettingsPanel';
 import { 
   UserAccount, 
   WorkshopProfile, 
@@ -41,6 +39,9 @@ interface AdminMasterSettingsProps {
   bays?: WorkshopBay[];
   technicians?: Technician[];
   userRole?: UserRole;
+  currentUser?: UserAccount;
+  externalSubTab?: string;
+  onSubTabChange?: (subTab: string) => void;
   targetOwnerUid?: string;
   onSwitchUser?: (userId: string) => void;
   onUpdateProfile: (profile: WorkshopProfile) => void;
@@ -52,30 +53,27 @@ interface AdminMasterSettingsProps {
   onUpdateTechnicians: (technicians: Technician[]) => void;
 }
 
-type AdminSubTab = 'staff' | 'services' | 'bays' | 'technicians' | 'parts' | 'profile' | 'ird_config' | 'tenant_saas';
+type AdminSubTab = 'staff' | 'services' | 'bays' | 'technicians' | 'profile';
+
+const VALID_ADMIN_SUBTABS: AdminSubTab[] = ['staff', 'services', 'bays', 'technicians', 'profile'];
 
 export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
   profile,
   users = [],
-  customers = [],
-  parts = [],
   priceBook = [],
   bays = [],
   technicians = [],
   userRole = 'Admin',
-  targetOwnerUid,
-  onSwitchUser,
+  currentUser,
+  externalSubTab,
+  onSubTabChange,
   onUpdateProfile,
   onUpdateUsers,
-  onUpdateCustomers,
-  onUpdateParts,
   onUpdatePriceBook,
   onUpdateBays,
   onUpdateTechnicians
 }) => {
   const safeUsers = Array.isArray(users) ? users : [];
-  const safeCustomers = Array.isArray(customers) ? customers : [];
-  const safeParts = Array.isArray(parts) ? parts : [];
   const safePriceBook = Array.isArray(priceBook) ? priceBook : [];
   const safeBays = Array.isArray(bays) ? bays : [];
   const safeTechnicians = Array.isArray(technicians) ? technicians : [];
@@ -84,6 +82,17 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
   const [profileForm, setProfileForm] = useState<WorkshopProfile>(profile);
   const [savedSuccess, setSavedSuccess] = useState<string | null>(null);
   const [viewReadOnly, setViewReadOnly] = useState(false);
+
+  React.useEffect(() => {
+    if (externalSubTab && VALID_ADMIN_SUBTABS.includes(externalSubTab as AdminSubTab)) {
+      setActiveSubTab(externalSubTab as AdminSubTab);
+    }
+  }, [externalSubTab]);
+
+  const handleSelectSubTab = (tab: AdminSubTab) => {
+    setActiveSubTab(tab);
+    onSubTabChange?.(tab);
+  };
 
   React.useEffect(() => {
     if (profile) {
@@ -163,14 +172,29 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
       return;
     }
 
+    const isPrimaryAdmin = editingUser?.id === 'USR-01';
+    if (!isPrimaryAdmin && user.role === 'Admin') {
+      setStaffFormError('Only one primary Admin account is allowed per tenant workspace.');
+      return;
+    }
+
     if (editingUser) {
       const updated = safeUsers.map((u) => (u.id === user.id ? user : u));
       onUpdateUsers(updated);
       showNotification(`Staff User "${user.name}" Updated`);
     } else {
-      const newUser: UserAccount = { ...user, id: `USR-${Date.now().toString().slice(-4)}` };
+      const newUser: UserAccount = {
+        ...user,
+        id: `USR-${Date.now().toString().slice(-4)}`,
+        isActive: false,
+        verificationStatus: 'Pending Developer Approval',
+        requestedBy: currentUser?.name || currentUser?.email || 'Workshop Co-Admin',
+        requestedAt: new Date().toISOString(),
+      };
       onUpdateUsers([...safeUsers, newUser]);
-      showNotification(`New User Account "${user.name}" (@${newUser.username}) Created`);
+      showNotification(
+        `User "${user.name}" (@${newUser.username}) created as Unverified — awaiting Developer Portal approval`
+      );
     }
     setEditingUser(null);
     setIsNewUserModal(false);
@@ -179,6 +203,15 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
 
   const handleToggleUserActive = (target: UserAccount) => {
     if (userRole !== 'Admin' || target.id === 'USR-01') return;
+    if (
+      target.verificationStatus === 'Pending Developer Approval' ||
+      target.verificationStatus === 'Rejected'
+    ) {
+      showNotification(
+        `Account "@${target.username}" is unverified and must be approved by a Platform Developer before activation.`
+      );
+      return;
+    }
     const updated = safeUsers.map((u) =>
       u.id === target.id ? { ...u, isActive: !u.isActive } : u
     );
@@ -245,7 +278,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
             Master Settings
           </h2>
           <p className="text-xs text-[#64748B] max-w-2xl mt-1">
-            Configure staff role-based access, fixed-price labor catalog, workshop bays, technician master, legal workshop profile, and Nepal IRD 13% VAT settings.
+            Configure staff role-based access, fixed-price labor catalog, workshop bays, technician master, and legal workshop profile.
           </p>
         </div>
 
@@ -257,35 +290,22 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
         )}
       </div>
 
-      {/* Sub-Navigation Tabs with Click & Drag Scrolling */}
-      <DraggableTabBar className="mb-4">
-        {[
-          { id: 'staff', label: 'Staff & Roles (RBAC)', icon: Users },
-          { id: 'services', label: 'Labor Price Book', icon: DollarSign },
-          { id: 'bays', label: 'Workshop Bays & Lifts', icon: Layers },
-          { id: 'technicians', label: 'Technician Master', icon: Wrench },
-          { id: 'profile', label: 'Workshop Profile', icon: Building2 },
-          { id: 'ird_config', label: 'Nepal IRD E-Billing (13% VAT)', icon: FileCheck },
-          { id: 'tenant_saas', label: 'SaaS Tenant & Integrations', icon: Server }
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeSubTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveSubTab(tab.id as AdminSubTab)}
-              className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-semibold transition whitespace-nowrap flex-shrink-0 border ${
-                isActive
-                  ? 'bg-[#0EA5E9] text-white border-[#0EA5E9]'
-                  : 'bg-[#FFFFFF] text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] border-[#E2E8F0]'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </DraggableTabBar>
+      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0]">
+        <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {
+            (
+              {
+                staff: 'Staff & Roles (RBAC)',
+                services: 'Labor Price Book',
+                bays: 'Workshop Bays & Lifts',
+                technicians: 'Technician Master',
+                profile: 'Workshop Profile',
+              } as Record<AdminSubTab, string>
+            )[activeSubTab]
+          }
+        </h3>
+      </div>
 
       {/* SUBTAB 1: STAFF & USER ROLES (RBAC) */}
       {activeSubTab === 'staff' && (
@@ -305,7 +325,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 setStaffFormError(null);
                 setIsNewUserModal(true);
               }}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-xl text-xs font-bold shadow-sm transition"
+              className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-bold shadow-sm transition"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Create Extra User</span>
@@ -315,14 +335,17 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {safeUsers.map((u) => {
               const isPrimaryAdmin = u.id === 'USR-01';
+              const verificationStatus = u.verificationStatus || 'Verified';
+              const isPendingApproval = verificationStatus === 'Pending Developer Approval';
+              const isRejected = verificationStatus === 'Rejected';
               return (
                 <div key={u.id} className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-sm hover:shadow transition flex flex-col justify-between">
                   <div>
                     <div className="flex items-start justify-between">
                       <div>
-                        <div className="flex items-center space-x-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                            u.role === 'Admin' ? 'bg-sky-100 text-[#0F3D5E]' :
+                            u.role === 'Admin' ? 'bg-sky-100 text-[#2450e6]' :
                             u.role === 'Service Advisor' ? 'bg-blue-100 text-blue-800' :
                             u.role === 'Technician' ? 'bg-amber-100 text-amber-800' :
                             u.role === 'Inventory Manager' ? 'bg-teal-100 text-teal-800' : 'bg-rose-100 text-rose-800'
@@ -330,8 +353,24 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                             {u.role}
                           </span>
                           {isPrimaryAdmin && (
-                            <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-[#0F3D5E] text-white uppercase">
+                            <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-[#2450e6] text-white uppercase">
                               Main Account
+                            </span>
+                          )}
+                          {isPendingApproval && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200 uppercase">
+                              <Clock className="w-2.5 h-2.5" />
+                              Unverified
+                            </span>
+                          )}
+                          {isRejected && (
+                            <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-red-50 text-red-700 border border-red-200 uppercase">
+                              Rejected
+                            </span>
+                          )}
+                          {!isPrimaryAdmin && !isPendingApproval && !isRejected && (
+                            <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase">
+                              Verified
                             </span>
                           )}
                         </div>
@@ -347,7 +386,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                             setStaffFormError(null);
                             setIsNewUserModal(true);
                           }}
-                          className="p-1.5 text-[#64748B] hover:text-[#0284C7] hover:bg-sky-50 rounded-lg transition"
+                          className="p-1.5 text-[#64748B] hover:text-[#0284C7] hover:bg-sky-50 rounded-lg transition cursor-pointer"
                           title="Edit Staff Account"
                         >
                           <Edit3 className="w-4 h-4" />
@@ -356,7 +395,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                           <button
                             type="button"
                             onClick={() => handleDeleteUser(u)}
-                            className="p-1.5 text-[#64748B] hover:text-[#DC2626] hover:bg-red-50 rounded-lg transition"
+                            className="p-1.5 text-[#64748B] hover:text-[#DC2626] hover:bg-red-50 rounded-lg transition cursor-pointer"
                             title="Remove Staff Account"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -369,9 +408,19 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                       <p><span className="font-semibold text-[#64748B]">Email:</span> {u.email}</p>
                       <p><span className="font-semibold text-[#64748B]">Phone:</span> {u.phone}</p>
                       <p>
+                        <span className="font-semibold text-[#64748B]">Verification:</span>{' '}
+                        {isPendingApproval ? (
+                          <span className="text-amber-700 font-semibold">Pending Developer Approval</span>
+                        ) : isRejected ? (
+                          <span className="text-[#DC2626] font-semibold">Rejected by Developer</span>
+                        ) : (
+                          <span className="text-[#16A34A] font-semibold">Verified</span>
+                        )}
+                      </p>
+                      <p>
                         <span className="font-semibold text-[#64748B]">Status:</span>{' '}
-                        <span className={u.isActive ? 'text-[#16A34A] font-semibold' : 'text-[#DC2626] font-semibold'}>
-                          {u.isActive ? 'Active' : 'Disabled'}
+                        <span className={u.isActive && !isPendingApproval && !isRejected ? 'text-[#16A34A] font-semibold' : 'text-[#DC2626] font-semibold'}>
+                          {isPendingApproval ? 'Locked (Unverified)' : isRejected ? 'Disabled' : u.isActive ? 'Active' : 'Disabled'}
                         </span>
                       </p>
                     </div>
@@ -392,12 +441,16 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                   <div className="mt-4 pt-3 border-t border-[#E2E8F0] flex items-center justify-between text-[11px] text-[#64748B]">
                     <span className="font-mono">ID: {u.id}</span>
                     {isPrimaryAdmin ? (
-                      <span className="font-semibold text-[#0F3D5E]">Master Governance</span>
+                      <span className="font-semibold text-[#2450e6]">Master Governance</span>
+                    ) : isPendingApproval ? (
+                      <span className="font-semibold text-amber-700">Awaiting Developer Approval</span>
+                    ) : isRejected ? (
+                      <span className="font-semibold text-[#DC2626]">Approval Rejected</span>
                     ) : (
                       <button
                         type="button"
                         onClick={() => handleToggleUserActive(u)}
-                        className="font-semibold text-[#0284C7] hover:underline"
+                        className="font-semibold text-[#0284C7] hover:underline cursor-pointer"
                       >
                         {u.isActive ? 'Disable Account' : 'Enable Account'}
                       </button>
@@ -746,97 +799,6 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
         </form>
       )}
 
-      {/* SUBTAB 6: NEPAL IRD CBMS 13% VAT CONFIGURATION */}
-      {activeSubTab === 'ird_config' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm max-w-4xl space-y-6">
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="flex items-center space-x-2">
-                <FileCheck className="w-5 h-5 text-emerald-600" />
-                <h3 className="text-base font-bold text-slate-900">Inland Revenue Department (IRD) Nepal Compliance</h3>
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Centralized Billing Monitoring System (CBMS) real-time API sync and strict invoice immutability enforcement.
-              </p>
-            </div>
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center space-x-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-              <span>CBMS API Live</span>
-            </span>
-          </div>
-
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-900 space-y-2">
-            <div className="flex items-center space-x-2 font-bold text-amber-950">
-              <ShieldAlert className="w-4 h-4 text-amber-700" />
-              <span>Nepal E-Billing Legal Mandate: Immutability Guarantee</span>
-            </div>
-            <p>
-              As per the directives of the Inland Revenue Department (IRD) of Nepal:
-              <strong> Once an invoice or job card is officially sealed and assigned a fiscal bill number, it CANNOT BE EDITED OR DELETED BY ANYONE, INCLUDING THE SYSTEM ADMINISTRATOR.</strong> If errors occur, an official Credit Note / Debit Note must be generated.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">IRD CBMS Endpoint</label>
-              <input
-                type="text"
-                readOnly
-                value={profileForm.irdApiUrl}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-mono text-slate-600"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Registered CBMS Seller PAN</label>
-              <input
-                type="text"
-                readOnly
-                value={profileForm.panVatNumber}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-mono font-bold text-slate-800"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">CBMS Machine ID / Terminal Code</label>
-              <input
-                type="text"
-                readOnly
-                value="KTM-SUKEDHARA-TERM-01"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-mono text-slate-700"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Standard VAT Rate</label>
-              <input
-                type="text"
-                readOnly
-                value="13% (Value Added Tax, Nepal)"
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-semibold text-indigo-700"
-              />
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
-            <span className="text-xs text-slate-500">Last IRD Handshake: Today at 08:30:15 NPT • Status: 200 OK</span>
-            <button
-              onClick={() => showNotification('IRD Centralized Server Pinged Successfully! Latency: 42ms')}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
-            >
-              Test IRD Server Ping
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* SUBTAB: MULTI-TENANT SAAS & ENCRYPTED INTEGRATIONS */}
-      {activeSubTab === 'tenant_saas' && (
-        <TenantSaasSettingsPanel
-          customers={safeCustomers}
-          parts={safeParts}
-          targetOwnerUid={targetOwnerUid}
-          onNotify={showNotification}
-        />
-      )}
-
       {/* MODAL: STAFF USER EDIT / CREATE EXTRA USER (ADMIN ONLY) */}
       {isNewUserModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
@@ -856,11 +818,17 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                   setIsNewUserModal(false);
                   setStaffFormError(null);
                 }}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {!editingUser && (
+              <div className="mt-3 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
+                <strong>Developer Verification Required:</strong> Newly created staff accounts stay <strong>Unverified</strong> on the tenant side until approved by a Platform Developer.
+              </div>
+            )}
 
             {staffFormError && (
               <div className="mt-3 p-2.5 rounded-lg bg-red-50 border border-red-200 text-[#DC2626] text-xs font-semibold">
@@ -874,13 +842,20 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 const form = e.currentTarget;
                 const getVal = (name: string, fallback = '') =>
                   ((form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)?.value || fallback).trim();
-                const role = (editingUser?.id === 'USR-01' ? 'Admin' : selectedModalRole);
+                const safeRole: UserRole =
+                  editingUser?.id === 'USR-01'
+                    ? 'Admin'
+                    : selectedModalRole === 'Admin'
+                    ? 'Service Advisor'
+                    : selectedModalRole;
+                const role = safeRole;
                 const passwordVal = getVal('password');
                 if (!editingUser && passwordVal.length < 4) {
                   setStaffFormError('Please enter a password of at least 4 characters for the new user.');
                   return;
                 }
                 const updated: UserAccount = {
+                  ...(editingUser || {}),
                   id: editingUser?.id || `USR-${Date.now().toString().slice(-4)}`,
                   name: getVal('name', 'Staff Member'),
                   username: getVal('username', `user.${Date.now().toString().slice(-4)}`).toLowerCase().replace(/\s+/g, '.'),
@@ -888,7 +863,8 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                   phone: getVal('phone', '+977-9800000000'),
                   role,
                   password: passwordVal || editingUser?.password || 'password123',
-                  isActive: editingUser ? editingUser.isActive : true,
+                  isActive: editingUser ? editingUser.isActive : false,
+                  verificationStatus: editingUser ? (editingUser.verificationStatus || 'Verified') : 'Pending Developer Approval',
                   permissions: getDefaultPermissionsForRole(role)
                 };
                 handleSaveUser(updated);
@@ -901,7 +877,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                   name="name"
                   defaultValue={editingUser?.name || ''}
                   placeholder="e.g. Aayush Thapa"
-                  className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
                   required
                 />
               </div>
@@ -913,7 +889,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                     name="username"
                     defaultValue={editingUser?.username || ''}
                     placeholder="e.g. aayush.advisor"
-                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                     required
                   />
                 </div>
@@ -926,7 +902,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                     type="password"
                     defaultValue=""
                     placeholder={editingUser ? 'Leave blank to keep' : 'Min 4 characters'}
-                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#0EA5E9] font-mono"
+                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
                     required={!editingUser}
                   />
                 </div>
@@ -936,24 +912,41 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 <label className="block font-semibold text-[#0F172A] mb-1">Defined Role Assignment *</label>
                 <select
                   name="role"
-                  value={editingUser?.id === 'USR-01' ? 'Admin' : selectedModalRole}
+                  value={
+                    editingUser?.id === 'USR-01'
+                      ? 'Admin'
+                      : selectedModalRole === 'Admin'
+                      ? 'Service Advisor'
+                      : selectedModalRole
+                  }
                   disabled={editingUser?.id === 'USR-01'}
                   onChange={(e) => setSelectedModalRole(e.target.value as UserRole)}
-                  className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#0EA5E9] bg-white font-semibold disabled:bg-slate-100"
+                  className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6] bg-white font-semibold disabled:bg-slate-100"
                 >
                   <option value="Service Advisor">Service Advisor (Intake, Job Cards, Garages)</option>
                   <option value="Technician">Technician (Bay Tasks &amp; Part Requisitions)</option>
                   <option value="Inventory Manager">Inventory Manager (Stock Master, Barcode, Sales)</option>
                   <option value="Cashier">Cashier / Accountant (Billing, Payments, VAT)</option>
-                  <option value="Admin">Admin (Full Control of Masters &amp; Settings)</option>
+                  {editingUser?.id === 'USR-01' && (
+                    <option value="Admin">Admin (Primary Tenant Administrator)</option>
+                  )}
                 </select>
+                {editingUser?.id !== 'USR-01' && (
+                  <p className="text-[11px] text-[#64748B] mt-1">
+                    Each tenant workspace has one primary Admin. Extra accounts can be assigned operational roles only.
+                  </p>
+                )}
               </div>
 
               {/* Live Role Permission Preview */}
               {(() => {
-                const previewPerms = getDefaultPermissionsForRole(
-                  editingUser?.id === 'USR-01' ? 'Admin' : selectedModalRole
-                );
+                const effectivePreviewRole: UserRole =
+                  editingUser?.id === 'USR-01'
+                    ? 'Admin'
+                    : selectedModalRole === 'Admin'
+                    ? 'Service Advisor'
+                    : selectedModalRole;
+                const previewPerms = getDefaultPermissionsForRole(effectivePreviewRole);
                 return (
                   <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
@@ -977,7 +970,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                   <input
                     name="phone"
                     defaultValue={editingUser?.phone || '+977-'}
-                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
                     required
                   />
                 </div>
@@ -988,7 +981,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                     type="email"
                     defaultValue={editingUser?.email || ''}
                     placeholder="name@workshop.com.np"
-                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
                     required
                   />
                 </div>
@@ -1007,7 +1000,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-xl font-bold"
+                  className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-bold"
                 >
                   {editingUser ? 'Save Changes' : 'Create User Account'}
                 </button>

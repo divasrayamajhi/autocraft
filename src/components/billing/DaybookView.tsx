@@ -580,12 +580,12 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
             for (let y = BS_YEAR_START; y <= BS_YEAR_END; y++) bsYears.push(y);
             return (
               <div className="flex items-center space-x-1 bg-sky-50 border border-sky-200 rounded-lg px-2 py-1 text-[11px]">
-                <span className="font-bold text-[#0F3D5E] uppercase mr-1">B.S.</span>
+                <span className="font-bold text-[#2450e6] uppercase mr-1">B.S.</span>
                 <select
                   aria-label="Daybook B.S. Year"
                   value={bs.year}
                   onChange={(e) => setSelectedDate(bsToAd(Number(e.target.value), bs.month, bs.day))}
-                  className="bg-transparent font-mono font-bold text-[#0F3D5E] outline-none"
+                  className="bg-transparent font-mono font-bold text-[#2450e6] outline-none"
                 >
                   {bsYears.map((y) => (
                     <option key={y} value={y}>{y}</option>
@@ -605,7 +605,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                   aria-label="Daybook B.S. Day"
                   value={bs.day}
                   onChange={(e) => setSelectedDate(bsToAd(bs.year, bs.month, Number(e.target.value)))}
-                  className="bg-transparent font-mono font-bold text-[#0F3D5E] outline-none"
+                  className="bg-transparent font-mono font-bold text-[#2450e6] outline-none"
                 >
                   {Array.from({ length: maxDay }, (_, i) => i + 1).map((d) => (
                     <option key={d} value={d}>{String(d).padStart(2, '0')}</option>
@@ -662,7 +662,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
 
           <button
             onClick={() => setIsPrintModalOpen(true)}
-            className="px-3.5 py-2 bg-[#0F3D5E] hover:bg-[#0c314c] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+            className="px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print A4 Daybook</span>
@@ -673,7 +673,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
             className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center space-x-1.5 border transition ${
               isDayClosed
                 ? 'bg-emerald-50 text-[#16A34A] border-emerald-200'
-                : 'bg-[#0EA5E9] hover:bg-[#0284C7] text-white border-[#0EA5E9]'
+                : 'bg-[#2450e6] hover:bg-[#1d42c4] text-white border-[#0EA5E9]'
             }`}
           >
             {isDayClosed ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
@@ -744,7 +744,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
           </span>
         </div>
 
-        <div className="bg-[#0F3D5E] p-4 rounded-xl text-white col-span-2 lg:col-span-1">
+        <div className="bg-[#2450e6] p-4 rounded-xl text-white col-span-2 lg:col-span-1">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-sky-200 uppercase tracking-wider">
               Closing Drawer Cash
@@ -776,7 +776,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter by voucher #, invoice #, account head, received from / paid to, reference, or particulars..."
-            className="w-full pl-9 pr-3 py-2 text-xs bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+            className="w-full pl-9 pr-3 py-2 text-xs bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
           />
         </div>
 
@@ -838,7 +838,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                       ? 'bg-red-50 text-[#DC2626]'
                       : tx.entryKind === 'Prior Invoice Settlement'
                       ? 'bg-emerald-50 text-[#16A34A]'
-                      : 'bg-[#F1F5F9] text-[#0F3D5E]'
+                      : 'bg-[#F1F5F9] text-[#2450e6]'
                   }`}
                 >
                   {tx.entryKind}
@@ -853,7 +853,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                     ? `Paid To: ${tx.partyName}`
                     : tx.partyName}
                 </div>
-                <div className="text-[11px] text-[#0F3D5E] font-medium">{tx.accountHead}</div>
+                <div className="text-[11px] text-[#2450e6] font-medium">{tx.accountHead}</div>
                 <div className="text-[11px] text-[#64748B] mt-0.5">{tx.particulars}</div>
                 {tx.referenceNumber && (
                   <div className="text-[10px] text-[#64748B] font-mono mt-0.5">Ref: {tx.referenceNumber}</div>
@@ -883,7 +883,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                   {tx.rawInvoice && onPrintInvoice && (
                     <button
                       onClick={() => onPrintInvoice(tx.rawInvoice!)}
-                      className="p-1.5 text-[#0F3D5E] bg-[#F1F5F9] rounded-lg"
+                      className="p-1.5 text-[#2450e6] bg-[#F1F5F9] rounded-lg"
                       title="Print Invoice"
                     >
                       <Printer className="w-3.5 h-3.5" />
@@ -892,7 +892,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                   {tx.rawVoucher && (
                     <button
                       onClick={() => setPrintVoucher(tx.rawVoucher!)}
-                      className="p-1.5 text-[#0F3D5E] bg-[#F1F5F9] rounded-lg"
+                      className="p-1.5 text-[#2450e6] bg-[#F1F5F9] rounded-lg"
                       title="Print Cash Voucher"
                     >
                       <Printer className="w-3.5 h-3.5" />
@@ -955,7 +955,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                             ? 'bg-red-50 text-[#DC2626]'
                             : tx.entryKind === 'Prior Invoice Settlement'
                             ? 'bg-emerald-50 text-[#16A34A]'
-                            : 'bg-[#F1F5F9] text-[#0F3D5E]'
+                            : 'bg-[#F1F5F9] text-[#2450e6]'
                         }`}
                       >
                         {tx.entryKind}
@@ -963,7 +963,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                     </td>
                     <td className="p-3">
                       <div className="font-semibold text-[#0F172A]">{tx.partyName}</div>
-                      <div className="text-[11px] text-[#0F3D5E] font-medium">{tx.accountHead}</div>
+                      <div className="text-[11px] text-[#2450e6] font-medium">{tx.accountHead}</div>
                       {tx.entryKind === 'Cash In' && (
                         <span className="text-[10px] text-[#16A34A]">Received From</span>
                       )}
@@ -1006,7 +1006,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                       {tx.rawInvoice && onPrintInvoice && (
                         <button
                           onClick={() => onPrintInvoice(tx.rawInvoice!)}
-                          className="p-1.5 text-[#0F3D5E] hover:bg-[#F1F5F9] rounded-lg transition"
+                          className="p-1.5 text-[#2450e6] hover:bg-[#F1F5F9] rounded-lg transition"
                           title="Print Tax Invoice"
                         >
                           <Printer className="w-3.5 h-3.5" />
@@ -1015,7 +1015,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                       {tx.rawVoucher && (
                         <button
                           onClick={() => setPrintVoucher(tx.rawVoucher!)}
-                          className="p-1.5 text-[#0F3D5E] hover:bg-[#F1F5F9] rounded-lg transition"
+                          className="p-1.5 text-[#2450e6] hover:bg-[#F1F5F9] rounded-lg transition"
                           title="Print Cash Receipt / Payment Voucher"
                         >
                           <Printer className="w-3.5 h-3.5" />
@@ -1059,7 +1059,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
           <div className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-2xl w-full border border-[#E2E8F0] overflow-hidden my-auto max-h-[94vh] flex flex-col">
             <div
               className={`px-5 py-4 text-white flex items-center justify-between shrink-0 ${
-                vType === 'Cash In' ? 'bg-[#0F3D5E]' : 'bg-[#0F3D5E]'
+                vType === 'Cash In' ? 'bg-[#2450e6]' : 'bg-[#2450e6]'
               }`}
             >
               <div className="flex items-center space-x-2.5">
@@ -1157,7 +1157,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                     value={vNumber}
                     onChange={(e) => setVNumber(e.target.value)}
                     placeholder={vType === 'Cash In' ? 'CRV-81-0001' : 'CPV-81-0001'}
-                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono font-bold text-[#0F3D5E] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono font-bold text-[#2450e6] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                     required
                   />
                 </div>
@@ -1172,7 +1172,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                   <select
                     value={vAccountHead}
                     onChange={(e) => setVAccountHead(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-medium text-[#0F172A] outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-medium text-[#0F172A] outline-none focus:ring-2 focus:ring-[#2450e6]"
                     required
                   >
                     {contextualAccountHeads.map((head) => (
@@ -1189,7 +1189,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                     type="text"
                     value="Cash"
                     readOnly
-                    className="w-full px-3 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg font-bold text-[#0F3D5E] cursor-not-allowed"
+                    className="w-full px-3 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg font-bold text-[#2450e6] cursor-not-allowed"
                   />
                   <span className="text-[10px] text-[#64748B] mt-0.5 block">
                     Cashier Drawer — GL 1010 Cash in Hand
@@ -1215,7 +1215,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                         ? 'e.g. Customer Name / Counter Desk'
                         : 'e.g. Store Runner / NEA Electricity / Technician'
                     }
-                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                     required
                   />
                 </div>
@@ -1231,7 +1231,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                     value={vAmount}
                     onChange={(e) => setVAmount(e.target.value)}
                     placeholder="0.00"
-                    className={`w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono font-bold text-sm focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] ${
+                    className={`w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono font-bold text-sm focus:outline-none focus:ring-2 focus:ring-[#2450e6] ${
                       vType === 'Cash In' ? 'text-[#16A34A]' : 'text-[#DC2626]'
                     }`}
                     required
@@ -1254,7 +1254,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                         ? 'e.g. Booking advance received for full body repaint'
                         : 'e.g. Local spares purchase / tea & workshop consumables'
                     }
-                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                     required
                   />
                 </div>
@@ -1268,7 +1268,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                     value={vReference}
                     onChange={(e) => setVReference(e.target.value)}
                     placeholder="Invoice / Bill / Receipt #"
-                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                   />
                 </div>
               </div>
@@ -1283,7 +1283,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                   value={vRemarks}
                   onChange={(e) => setVRemarks(e.target.value)}
                   placeholder="Optional audit remarks, bill attachment note, or authorization context..."
-                  className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                 />
               </div>
 
@@ -1310,7 +1310,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                     value={vApprovedBy}
                     onChange={(e) => setVApprovedBy(e.target.value)}
                     placeholder="e.g. Workshop Manager / Chief Accountant"
-                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                   />
                 </div>
               </div>
@@ -1347,7 +1347,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
       {printVoucher && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[#FFFFFF] w-full max-w-3xl rounded-xl shadow-2xl border border-[#E2E8F0] overflow-hidden flex flex-col max-h-[92vh]">
-            <div className="bg-[#0F3D5E] text-white px-5 py-3.5 flex items-center justify-between">
+            <div className="bg-[#2450e6] text-white px-5 py-3.5 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold">
                   {printVoucher.transactionType === 'Cash In'
@@ -1367,7 +1367,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                       `${printVoucher.transactionType === 'Cash In' ? 'CRV' : 'CPV'}-${printVoucher.voucherNumber}`
                     )
                   }
-                  className="px-4 py-1.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5"
+                  className="px-4 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print A4 / Save PDF</span>
@@ -1386,9 +1386,9 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                 ref={printVoucherRef}
                 className="a4-sheet bg-[#FFFFFF] p-8 border border-[#E2E8F0] text-[#0F172A] text-xs space-y-5"
               >
-                <div className="flex justify-between items-start border-b-2 border-[#0F3D5E] pb-4">
+                <div className="flex justify-between items-start border-b-2 border-[#2450e6] pb-4">
                   <div>
-                    <h1 className="text-lg font-extrabold uppercase text-[#0F3D5E]">{workshopName}</h1>
+                    <h1 className="text-lg font-extrabold uppercase text-[#2450e6]">{workshopName}</h1>
                     <p className="text-[11px] text-[#64748B]">{workshopAddress}</p>
                     <p className="text-[11px] font-mono font-bold text-[#0F172A]">
                       PAN / VAT No.: {workshopPan}
@@ -1426,7 +1426,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                     <span className="text-[#64748B] block uppercase text-[10px] font-bold">
                       Account Head &amp; Payment Mode
                     </span>
-                    <strong className="text-[#0F3D5E]">
+                    <strong className="text-[#2450e6]">
                       {printVoucher.accountHead}
                       {printVoucher.glAccountCode ? ` (GL ${printVoucher.glAccountCode})` : ''}
                     </strong>
@@ -1436,7 +1436,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
 
                 <table className="w-full border-collapse border border-[#CBD5E1] text-[11px]">
                   <thead>
-                    <tr className="bg-[#0F3D5E] text-white">
+                    <tr className="bg-[#2450e6] text-white">
                       <th className="p-2.5 text-left border-r border-white/20">Particulars / Description</th>
                       <th className="p-2.5 text-left border-r border-white/20 w-36">Reference #</th>
                       <th className="p-2.5 text-right w-36">Amount (NPR)</th>
@@ -1510,7 +1510,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
       {isPrintModalOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-[#FFFFFF] w-full max-w-4xl rounded-xl shadow-2xl border border-[#E2E8F0] overflow-hidden flex flex-col max-h-[92vh]">
-            <div className="bg-[#0F3D5E] text-white px-5 py-3.5 flex items-center justify-between">
+            <div className="bg-[#2450e6] text-white px-5 py-3.5 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold">Daily Cashier Daybook &amp; Tax Summary (A4)</h3>
                 <p className="text-[11px] text-sky-200">
@@ -1520,7 +1520,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
               <div className="flex items-center space-x-2">
                 <button
                   onClick={() => printElement(printDaybookRef.current, `Daybook-${selectedDate}`)}
-                  className="px-4 py-1.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5"
+                  className="px-4 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print A4 / Save PDF</span>
@@ -1539,8 +1539,8 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                 ref={printDaybookRef}
                 className="a4-sheet bg-[#FFFFFF] p-8 border border-[#E2E8F0] text-[#0F172A] text-xs space-y-5"
               >
-                <div className="text-center border-b-2 border-[#0F3D5E] pb-4">
-                  <h1 className="text-lg font-bold uppercase tracking-tight text-[#0F3D5E]">
+                <div className="text-center border-b-2 border-[#2450e6] pb-4">
+                  <h1 className="text-lg font-bold uppercase tracking-tight text-[#2450e6]">
                     {workshopName}
                   </h1>
                   <p className="text-[11px] text-[#64748B]">
@@ -1621,7 +1621,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
 
                 <div className="grid grid-cols-2 gap-6 pt-2 text-[11px]">
                   <div className="border border-[#CBD5E1] rounded p-3 space-y-1.5">
-                    <div className="font-bold uppercase text-[#0F3D5E] border-b border-[#E2E8F0] pb-1">
+                    <div className="font-bold uppercase text-[#2450e6] border-b border-[#E2E8F0] pb-1">
                       Daily Tax &amp; Billing Summary
                     </div>
                     <div className="flex justify-between">
@@ -1643,7 +1643,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                   </div>
 
                   <div className="border border-[#CBD5E1] rounded p-3 space-y-1.5">
-                    <div className="font-bold uppercase text-[#0F3D5E] border-b border-[#E2E8F0] pb-1">
+                    <div className="font-bold uppercase text-[#2450e6] border-b border-[#E2E8F0] pb-1">
                       Physical Cash Drawer Reconciliation
                     </div>
                     <div className="flex justify-between">

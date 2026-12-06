@@ -1,11 +1,16 @@
 import {
+  AccountingDocumentSource,
   CashierVoucher,
   GLAccount,
   GLJournalEntry,
   GLJournalLine,
   Invoice,
+  ManualInvoiceRecord,
+  ManualSalesReturnRecord,
   NepalPaymentMethod,
   PurchaseOrder,
+  PurchaseReturnRecord,
+  SalesPaymentReceipt,
 } from '../types';
 import { adToBs, getNepalFiscalYearFromAd } from './nepaliDate';
 
@@ -271,6 +276,83 @@ const makeVoucherNumber = (existingCount: number, prefix = 'JV', adDateStr?: str
 };
 
 /**
+ * Generates a deterministic idempotency key for any accounting source transaction.
+ * Prevents duplicate ledger posting across retries, module toggles, and Non-IRD -> IRD migrations.
+ */
+export const makePostingKey = (
+  documentSource: AccountingDocumentSource,
+  sourceIdentifier: string
+): string => `${documentSource}::${String(sourceIdentifier || '').trim().toUpperCase()}`;
+
+export const hasAlreadyPostedTransaction = (
+  existingEntries: GLJournalEntry[],
+  postingKey?: string,
+  sourceDocument?: string,
+  documentSource?: AccountingDocumentSource
+): boolean => {
+  if (!Array.isArray(existingEntries) || existingEntries.length === 0) return false;
+  if (postingKey) {
+    if (existingEntries.some((e) => e.postingKey === postingKey)) return true;
+  }
+  if (sourceDocument && documentSource) {
+    const normDoc = sourceDocument.trim().toUpperCase();
+    return existingEntries.some(
+      (e) =>
+        e.documentSource === documentSource &&
+        String(e.sourceDocument || '').trim().toUpperCase() === normDoc
+    );
+  }
+  return false;
+};
+
+/**
+ * Idempotently posts a balanced double-entry journal voucher into the shared GL ledger.
+ * Guarantees:
+ * 1. Total Debits === Total Credits (within 0.01 NPR tolerance).
+ * 2. The exact same transaction (by postingKey or documentSource+sourceDocument) is NEVER posted twice.
+ */
+export const postJournalEntryIdempotent = (
+  existingEntries: GLJournalEntry[],
+  glAccounts: GLAccount[],
+  entry: GLJournalEntry | null
+): {
+  posted: boolean;
+  duplicatePrevented: boolean;
+  journalEntries: GLJournalEntry[];
+  glAccounts: GLAccount[];
+} => {
+  if (!entry) {
+    return { posted: false, duplicatePrevented: false, journalEntries: existingEntries, glAccounts };
+  }
+  const totalDr = round2((entry.lines || []).reduce((s, l) => s + (Number(l.debit) || 0), 0));
+  const totalCr = round2((entry.lines || []).reduce((s, l) => s + (Number(l.credit) || 0), 0));
+  if (Math.abs(totalDr - totalCr) > 0.01 || totalDr <= 0) {
+    return { posted: false, duplicatePrevented: false, journalEntries: existingEntries, glAccounts };
+  }
+
+  const key =
+    entry.postingKey ||
+    (entry.documentSource ? makePostingKey(entry.documentSource, entry.sourceDocument) : undefined);
+
+  if (hasAlreadyPostedTransaction(existingEntries, key, entry.sourceDocument, entry.documentSource)) {
+    return { posted: false, duplicatePrevented: true, journalEntries: existingEntries, glAccounts };
+  }
+
+  const stampedEntry: GLJournalEntry = {
+    ...entry,
+    postingKey: key,
+    createdAt: entry.createdAt || new Date().toISOString(),
+  };
+
+  return {
+    posted: true,
+    duplicatePrevented: false,
+    journalEntries: [stampedEntry, ...existingEntries],
+    glAccounts: applyJournalEntryToAccounts(glAccounts, stampedEntry),
+  };
+};
+
+/**
  * Builds a balanced Double-Entry Journal Voucher for a Sales Tax Invoice.
  * Dr Accounts Receivable (1100) [or Cash/Bank if settled immediately]
  *   Cr Service Labor Revenue (4010)
@@ -382,7 +464,10 @@ export const buildInvoiceJournalEntry = (
     entryNumber: makeVoucherNumber(existingEntriesCount, 'JV', entryDate),
     date: entryDate,
     sourceDocument: inv.invoiceNumber,
-    narration: `Sales Invoice ${inv.invoiceNumber} — ${inv.customerName} (${inv.vehicleReg || 'Workshop'}) [Taxable + 13% IRD VAT]`,
+    documentSource: 'ird_invoice',
+    postingKey: makePostingKey('ird_invoice', inv.id || inv.invoiceNumber),
+    voucherType: 'Sales',
+    narration: `IRD Tax Invoice ${inv.invoiceNumber} — ${inv.customerName} (${inv.vehicleReg || 'Workshop'}) [Taxable + 13% IRD VAT]`,
     totalAmount: balancedTotal,
     lines,
   };
@@ -411,6 +496,9 @@ export const buildPaymentJournalEntry = (
     entryNumber: makeVoucherNumber(existingEntriesCount, 'RV', entryDate),
     date: entryDate,
     sourceDocument: reference || inv.invoiceNumber,
+    documentSource: 'payment_receipt',
+    postingKey: makePostingKey('payment_receipt', `${inv.id}:${reference || entryDate}:${amt}`),
+    voucherType: cashAcc.accountCode === '1010' ? 'Cash Receipt' : 'Bank Receipt',
     narration: `Payment receipt via ${method} against ${inv.invoiceNumber} from ${inv.customerName}`,
     totalAmount: amt,
     lines: [
@@ -494,6 +582,9 @@ export const buildCreditNoteJournalEntry = (
     entryNumber: makeVoucherNumber(existingEntriesCount, 'CN', entryDate),
     date: entryDate,
     sourceDocument: creditNote.invoiceNumber,
+    documentSource: 'ird_credit_note',
+    postingKey: makePostingKey('ird_credit_note', creditNote.id || creditNote.invoiceNumber),
+    voucherType: 'Credit Note',
     narration: `IRD Credit Note ${creditNote.invoiceNumber} issued to ${creditNote.customerName} (${creditNote.vehicleModel || 'Sales Return'})`,
     totalAmount: balancedTotal,
     lines,
@@ -556,6 +647,9 @@ export const buildPurchaseReceiptJournalEntry = (
     entryNumber: makeVoucherNumber(existingEntriesCount, 'PV', poDate),
     date: poDate,
     sourceDocument: po.poNumber,
+    documentSource: 'purchase_order',
+    postingKey: makePostingKey('purchase_order', po.id || po.poNumber),
+    voucherType: 'Purchase',
     narration: `Goods Received Note (GRN) for ${po.poNumber} from ${po.supplierName} (PAN: ${po.supplierPanVat || 'N/A'})`,
     totalAmount: round2(lines.reduce((s, l) => s + l.debit, 0)),
     lines,
@@ -658,10 +752,447 @@ export const buildCashierVoucherJournalEntry = (
     entryNumber: makeVoucherNumber(existingEntriesCount, isCashIn ? 'CRV' : 'CPV', entryDate),
     date: entryDate,
     sourceDocument: voucher.voucherNumber,
+    documentSource: 'cashier_voucher',
+    postingKey: makePostingKey('cashier_voucher', voucher.id || voucher.voucherNumber),
+    voucherType: isCashIn ? 'Cash Receipt' : 'Cash Payment',
     narration: `${voucher.transactionType} (${voucher.accountHead}) — ${partyPrefix} ${voucher.partyName}: ${voucher.particulars}${
       voucher.referenceNumber ? ` [Ref: ${voucher.referenceNumber}]` : ''
     }`,
     totalAmount: amt,
     lines,
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — NON-IRD MANUAL INVOICE JOURNAL ENTRY
+ * Posts permitted physical/manual sales invoices into the exact same tenant double-entry GL.
+ * Preserves documentSource: 'manual_invoice' so manual records are never confused with IRD electronic tax invoices.
+ */
+export const buildManualInvoiceJournalEntry = (
+  inv: ManualInvoiceRecord,
+  existingEntriesCount: number
+): GLJournalEntry | null => {
+  const grandTotal = round2(inv.totalAmount || 0);
+  if (grandTotal <= 0) return null;
+
+  const subtotal = round2(inv.subtotal || round2(grandTotal / (1 + (inv.vatRate || 0) / 100)));
+  const vat = round2(inv.vatAmount ?? round2(grandTotal - subtotal));
+  const paidAmt = round2(Math.min(grandTotal, Math.max(0, inv.paidAmount || 0)));
+  const arAmt = round2(Math.max(0, grandTotal - paidAmt));
+
+  const lines: GLJournalLine[] = [];
+  if (paidAmt > 0) {
+    const cashAcc = getCashBankAccountForMethod(inv.paymentMethod || 'Cash');
+    lines.push({
+      accountCode: cashAcc.accountCode,
+      accountName: cashAcc.accountName,
+      debit: paidAmt,
+      credit: 0,
+    });
+  }
+  if (arAmt > 0) {
+    lines.push({
+      accountCode: '1100',
+      accountName: 'Accounts Receivable - Trade Debtors',
+      debit: arAmt,
+      credit: 0,
+    });
+  }
+
+  const isServiceSource = inv.sourceType === 'Job Card';
+  lines.push({
+    accountCode: isServiceSource ? '4010' : '4020',
+    accountName: isServiceSource ? 'Service Labor Revenue' : 'Spare Parts Sales Revenue',
+    debit: 0,
+    credit: subtotal,
+  });
+
+  if (vat > 0) {
+    lines.push({
+      accountCode: '2020',
+      accountName: 'Nepal IRD VAT Output Payable (13%)',
+      debit: 0,
+      credit: vat,
+    });
+  }
+
+  const totalDr = round2(lines.reduce((s, l) => s + l.debit, 0));
+  const totalCr = round2(lines.reduce((s, l) => s + l.credit, 0));
+  const diff = round2(totalDr - totalCr);
+  if (Math.abs(diff) > 0.001) {
+    lines.push({
+      accountCode: '6090',
+      accountName: 'Invoice Rounding Adjustment',
+      debit: diff < 0 ? Math.abs(diff) : 0,
+      credit: diff > 0 ? diff : 0,
+    });
+  }
+
+  const entryDate = (inv.invoiceDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  return {
+    id: generateUniqueId('JV-MINV'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, 'SV', entryDate),
+    date: entryDate,
+    sourceDocument: inv.erpSalesId,
+    documentSource: 'manual_invoice',
+    postingKey: makePostingKey('manual_invoice', inv.id || inv.erpSalesId),
+    voucherType: 'Sales',
+    narration: `Manual Sales Invoice ${inv.erpSalesId} (Physical #${inv.physicalInvoiceNumber}) — ${inv.customerName} [${inv.sourceType}]`,
+    totalAmount: round2(lines.reduce((s, l) => s + l.debit, 0)),
+    lines,
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — PAYMENT COLLECTION AGAINST MANUAL INVOICE
+ */
+export const buildManualPaymentJournalEntry = (
+  receipt: SalesPaymentReceipt,
+  existingEntriesCount: number
+): GLJournalEntry | null => {
+  const amt = round2(receipt.amount || 0);
+  if (amt <= 0) return null;
+
+  const cashAcc = getCashBankAccountForMethod(receipt.method || 'Cash');
+  const entryDate = (receipt.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  return {
+    id: generateUniqueId('JV-MPAY'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, 'RV', entryDate),
+    date: entryDate,
+    sourceDocument: receipt.receiptNumber,
+    documentSource: 'payment_receipt',
+    postingKey: makePostingKey('payment_receipt', receipt.id || receipt.receiptNumber),
+    voucherType: cashAcc.accountCode === '1010' ? 'Cash Receipt' : 'Bank Receipt',
+    narration: `Payment receipt ${receipt.receiptNumber} via ${receipt.method} against Manual Sale ${receipt.erpSalesId} from ${receipt.customerName}`,
+    totalAmount: amt,
+    lines: [
+      { accountCode: cashAcc.accountCode, accountName: cashAcc.accountName, debit: amt, credit: 0 },
+      { accountCode: '1100', accountName: 'Accounts Receivable - Trade Debtors', debit: 0, credit: amt },
+    ],
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — MANUAL SALES RETURN / INTERNAL CREDIT NOTE
+ */
+export const buildManualSalesReturnJournalEntry = (
+  ret: ManualSalesReturnRecord,
+  existingEntriesCount: number
+): GLJournalEntry | null => {
+  const absGrand = round2(Math.abs(ret.totalAdjustment || 0));
+  if (absGrand <= 0) return null;
+
+  const absTaxable = round2(Math.abs(ret.subtotalAdjustment || round2(absGrand / 1.13)));
+  const absVat = round2(Math.abs(ret.vatAdjustment ?? round2(absGrand - absTaxable)));
+  const revAcc =
+    ret.sourceType === 'Service'
+      ? { accountCode: '4010', accountName: 'Service Labor Revenue' }
+      : { accountCode: '4020', accountName: 'Spare Parts Sales Revenue' };
+
+  const lines: GLJournalLine[] = [
+    { accountCode: revAcc.accountCode, accountName: revAcc.accountName, debit: absTaxable, credit: 0 },
+  ];
+  if (absVat > 0) {
+    lines.push({
+      accountCode: '2020',
+      accountName: 'Nepal IRD VAT Output Payable (13%)',
+      debit: absVat,
+      credit: 0,
+    });
+  }
+
+  const creditAcc =
+    ret.refundMethod === 'Credit'
+      ? { accountCode: '1100', accountName: 'Accounts Receivable - Trade Debtors' }
+      : getCashBankAccountForMethod(ret.refundMethod || 'Cash');
+
+  lines.push({
+    accountCode: creditAcc.accountCode,
+    accountName: creditAcc.accountName,
+    debit: 0,
+    credit: absGrand,
+  });
+
+  const totalDr = round2(lines.reduce((s, l) => s + l.debit, 0));
+  const totalCr = round2(lines.reduce((s, l) => s + l.credit, 0));
+  const diff = round2(totalDr - totalCr);
+  if (Math.abs(diff) > 0.001) {
+    lines.push({
+      accountCode: '6090',
+      accountName: 'Invoice Rounding Adjustment',
+      debit: diff < 0 ? Math.abs(diff) : 0,
+      credit: diff > 0 ? diff : 0,
+    });
+  }
+
+  const entryDate = (ret.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  return {
+    id: generateUniqueId('JV-MSRET'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, 'SR', entryDate),
+    date: entryDate,
+    sourceDocument: ret.returnNumber,
+    documentSource: 'sales_return',
+    postingKey: makePostingKey('sales_return', ret.id || ret.returnNumber),
+    voucherType: 'Credit Note',
+    narration: `Manual Sales Return ${ret.returnNumber} (${ret.creditNoteNumber}) for ${ret.customerName} — ${ret.reason}`,
+    totalAmount: round2(lines.reduce((s, l) => s + l.debit, 0)),
+    lines,
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — PURCHASE RETURN (SUPPLIER DEBIT NOTE)
+ * Dr Accounts Payable (2010)
+ *   Cr Spare Parts Inventory Asset (1200)
+ *   Cr Nepal IRD VAT Input Tax Credit 13% (1250)
+ */
+export const buildPurchaseReturnJournalEntry = (
+  ret: PurchaseReturnRecord,
+  existingEntriesCount: number
+): GLJournalEntry | null => {
+  const total = round2(Math.abs(ret.totalAmount || 0));
+  if (total <= 0) return null;
+
+  const subtotal = round2(Math.abs(ret.subtotal || round2(total / (1 + (ret.vatRate || 13) / 100))));
+  const vat = round2(Math.abs(ret.vatAmount ?? round2(total - subtotal)));
+
+  const lines: GLJournalLine[] = [
+    { accountCode: '2010', accountName: 'Accounts Payable - Parts Vendors', debit: total, credit: 0 },
+    { accountCode: '1200', accountName: 'Spare Parts Inventory Asset', debit: 0, credit: subtotal },
+  ];
+  if (vat > 0) {
+    lines.push({
+      accountCode: '1250',
+      accountName: 'Nepal IRD VAT Input Tax Credit (13%)',
+      debit: 0,
+      credit: vat,
+    });
+  }
+
+  const totalDr = round2(lines.reduce((s, l) => s + l.debit, 0));
+  const totalCr = round2(lines.reduce((s, l) => s + l.credit, 0));
+  const diff = round2(totalDr - totalCr);
+  if (Math.abs(diff) > 0.001) {
+    lines.push({
+      accountCode: '6090',
+      accountName: 'Invoice Rounding Adjustment',
+      debit: diff < 0 ? Math.abs(diff) : 0,
+      credit: diff > 0 ? diff : 0,
+    });
+  }
+
+  const entryDate = (ret.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  return {
+    id: generateUniqueId('JV-PRDN'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, 'DN', entryDate),
+    date: entryDate,
+    sourceDocument: ret.debitNoteNumber,
+    documentSource: 'purchase_return',
+    postingKey: makePostingKey('purchase_return', ret.id || ret.debitNoteNumber),
+    voucherType: 'Debit Note',
+    narration: `Purchase Return Debit Note ${ret.debitNoteNumber} against ${ret.originalPoNumber} to ${ret.supplierName} — ${ret.reason}`,
+    totalAmount: round2(lines.reduce((s, l) => s + l.debit, 0)),
+    lines,
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — CASH / BANK RECEIPT & PAYMENT VOUCHERS
+ */
+export const buildBankOrCashVoucherJournalEntry = (
+  params: {
+    id?: string;
+    voucherNumber: string;
+    date: string;
+    voucherType: 'Cash Receipt' | 'Cash Payment' | 'Bank Receipt' | 'Bank Payment';
+    cashBankAccountCode: string; // '1010' | '1020' | '1030' | '1040'
+    cashBankAccountName: string;
+    counterAccountCode: string;
+    counterAccountName: string;
+    amount: number;
+    partyName: string;
+    narration: string;
+    journalNote?: string;
+    createdBy?: string;
+  },
+  existingEntriesCount: number
+): GLJournalEntry | null => {
+  const amt = round2(Math.abs(params.amount || 0));
+  if (amt <= 0) return null;
+
+  const isReceipt = params.voucherType === 'Cash Receipt' || params.voucherType === 'Bank Receipt';
+  const lines: GLJournalLine[] = isReceipt
+    ? [
+        { accountCode: params.cashBankAccountCode, accountName: params.cashBankAccountName, debit: amt, credit: 0 },
+        { accountCode: params.counterAccountCode, accountName: params.counterAccountName, debit: 0, credit: amt },
+      ]
+    : [
+        { accountCode: params.counterAccountCode, accountName: params.counterAccountName, debit: amt, credit: 0 },
+        { accountCode: params.cashBankAccountCode, accountName: params.cashBankAccountName, debit: 0, credit: amt },
+      ];
+
+  const isBank = params.voucherType.startsWith('Bank');
+  const prefix = isBank ? (isReceipt ? 'BRV' : 'BPV') : isReceipt ? 'CRV' : 'CPV';
+  const entryDate = (params.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+
+  return {
+    id: params.id || generateUniqueId('JV-CBV'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, prefix, entryDate),
+    date: entryDate,
+    sourceDocument: params.voucherNumber,
+    documentSource: isBank ? 'bank_voucher' : 'cashier_voucher',
+    postingKey: makePostingKey(isBank ? 'bank_voucher' : 'cashier_voucher', params.id || params.voucherNumber),
+    voucherType: params.voucherType,
+    narration: `${params.voucherType} — ${params.partyName}: ${params.narration}`,
+    journalNote: params.journalNote,
+    createdBy: params.createdBy,
+    totalAmount: amt,
+    lines,
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — CASH FLOW STATEMENT (INDIRECT / DIRECT OPERATING, INVESTING, FINANCING)
+ */
+export interface CashFlowSummary {
+  operatingCashInflow: number;
+  operatingCashOutflow: number;
+  netOperatingCashFlow: number;
+  investingCashFlow: number;
+  financingCashFlow: number;
+  netChangeInCash: number;
+  endingCashAndBankBalance: number;
+  cashDrawerBalance: number;
+  bankAndDigitalBalance: number;
+}
+
+export const computeCashFlowStatement = (
+  glAccounts: GLAccount[],
+  journalEntries: GLJournalEntry[]
+): CashFlowSummary => {
+  const cashAccountCodes = new Set(['1010', '1020', '1030', '1040']);
+  let operatingIn = 0;
+  let operatingOut = 0;
+  let investingNet = 0;
+  let financingNet = 0;
+
+  (journalEntries || []).forEach((entry) => {
+    const cashLines = (entry.lines || []).filter((l) => cashAccountCodes.has(l.accountCode));
+    if (cashLines.length === 0) return;
+
+    const netCashDelta = round2(cashLines.reduce((s, l) => s + (l.debit || 0) - (l.credit || 0), 0));
+    if (Math.abs(netCashDelta) < 0.005) return;
+
+    const nonCashCodes = (entry.lines || [])
+      .filter((l) => !cashAccountCodes.has(l.accountCode))
+      .map((l) => l.accountCode);
+
+    const isInvesting = nonCashCodes.some((c) => c.startsWith('15'));
+    const isFinancing = nonCashCodes.some((c) => c.startsWith('3'));
+
+    if (isInvesting) {
+      investingNet = round2(investingNet + netCashDelta);
+    } else if (isFinancing) {
+      financingNet = round2(financingNet + netCashDelta);
+    } else if (netCashDelta > 0) {
+      operatingIn = round2(operatingIn + netCashDelta);
+    } else {
+      operatingOut = round2(operatingOut + Math.abs(netCashDelta));
+    }
+  });
+
+  const cashDrawerBalance = round2(
+    glAccounts.find((a) => a.accountCode === '1010')?.currentBalance || 0
+  );
+  const bankAndDigitalBalance = round2(
+    glAccounts
+      .filter((a) => a.accountCode === '1020' || a.accountCode === '1030' || a.accountCode === '1040')
+      .reduce((s, a) => s + (a.currentBalance || 0), 0)
+  );
+  const netOperatingCashFlow = round2(operatingIn - operatingOut);
+  const netChangeInCash = round2(netOperatingCashFlow + investingNet + financingNet);
+
+  return {
+    operatingCashInflow: operatingIn,
+    operatingCashOutflow: operatingOut,
+    netOperatingCashFlow,
+    investingCashFlow: investingNet,
+    financingCashFlow: financingNet,
+    netChangeInCash,
+    endingCashAndBankBalance: round2(cashDrawerBalance + bankAndDigitalBalance),
+    cashDrawerBalance,
+    bankAndDigitalBalance,
+  };
+};
+
+/**
+ * UNIFIED VAT SUMMARY (Works identically for Non-IRD and IRD-Integrated tenants!)
+ * Merges IRD Tax Invoices + Manual Invoices + Manual Sales Returns + Purchase Orders + Purchase Returns
+ * while keeping documentSource cleanly distinguishable.
+ */
+export interface UnifiedVatSummary {
+  irdSalesTaxable: number;
+  irdSalesVat: number;
+  manualSalesTaxable: number;
+  manualSalesVat: number;
+  totalSalesTaxable: number;
+  totalOutputVat: number;
+  totalPurchaseTaxable: number;
+  totalInputVat: number;
+  netVatPayable: number;
+}
+
+export const computeUnifiedVatSummary = (
+  invoices: Invoice[],
+  manualInvoices: ManualInvoiceRecord[],
+  purchaseOrders: PurchaseOrder[],
+  purchaseReturns: PurchaseReturnRecord[] = [],
+  manualSalesReturns: ManualSalesReturnRecord[] = []
+): UnifiedVatSummary => {
+  const irdSalesTaxable = round2(
+    (invoices || []).reduce((s, i) => s + (i.taxableAmount ?? i.subTotal ?? 0), 0)
+  );
+  const irdSalesVat = round2(
+    (invoices || []).reduce((s, i) => s + (i.vatAmount ?? 0), 0)
+  );
+
+  const manualGrossTaxable = round2(
+    (manualInvoices || []).reduce((s, m) => s + (m.subtotal || 0), 0)
+  );
+  const manualGrossVat = round2(
+    (manualInvoices || []).reduce((s, m) => s + (m.vatAmount || 0), 0)
+  );
+  const manualReturnTaxable = round2(
+    (manualSalesReturns || []).reduce((s, r) => s + Math.abs(r.subtotalAdjustment || 0), 0)
+  );
+  const manualReturnVat = round2(
+    (manualSalesReturns || []).reduce((s, r) => s + Math.abs(r.vatAdjustment || 0), 0)
+  );
+
+  const manualSalesTaxable = round2(manualGrossTaxable - manualReturnTaxable);
+  const manualSalesVat = round2(manualGrossVat - manualReturnVat);
+
+  const poReceived = (purchaseOrders || []).filter((p) => p.status === 'Received');
+  const poTaxable = round2(poReceived.reduce((s, p) => s + (p.taxableAmount ?? p.subtotal ?? 0), 0));
+  const poVat = round2(poReceived.reduce((s, p) => s + (p.vatTotal ?? 0), 0));
+
+  const prTaxable = round2((purchaseReturns || []).reduce((s, r) => s + Math.abs(r.subtotal || 0), 0));
+  const prVat = round2((purchaseReturns || []).reduce((s, r) => s + Math.abs(r.vatAmount || 0), 0));
+
+  const totalSalesTaxable = round2(irdSalesTaxable + manualSalesTaxable);
+  const totalOutputVat = round2(irdSalesVat + manualSalesVat);
+  const totalPurchaseTaxable = round2(Math.max(0, poTaxable - prTaxable));
+  const totalInputVat = round2(Math.max(0, poVat - prVat));
+
+  return {
+    irdSalesTaxable,
+    irdSalesVat,
+    manualSalesTaxable,
+    manualSalesVat,
+    totalSalesTaxable,
+    totalOutputVat,
+    totalPurchaseTaxable,
+    totalInputVat,
+    netVatPayable: round2(totalOutputVat - totalInputVat),
   };
 };

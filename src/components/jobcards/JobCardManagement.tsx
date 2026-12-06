@@ -44,7 +44,8 @@ import {
   Users,
   Share2,
   Copy,
-  MessageSquare
+  MessageSquare,
+  Fingerprint
 } from 'lucide-react';
 import { JobCardDetailModal } from './JobCardDetailModal';
 import { ServicePriceItem, WorkshopBay } from '../../types';
@@ -57,6 +58,7 @@ import {
   getNepalFiscalYear,
   getNextSequentialDocNumber,
 } from '../../utils/accountingEngine';
+import { ensureCustomerUid, generatePassengerUid } from '../../utils/customerUid';
 
 interface JobCardManagementProps {
   jobCards: JobCard[];
@@ -92,15 +94,17 @@ interface JobCardManagementProps {
   openIntakeTrigger?: number;
   initialOpenJobCardRef?: { jobCardId?: string; jobCardNumber?: string; nonce: number } | null;
   onConsumeInitialOpenJobCard?: () => void;
+  externalSubTab?: string;
+  onSubTabChange?: (subTab: string) => void;
 }
 
 const KANBAN_COLUMNS: { id: JobCardStatus; title: string; accent: string; badgeBg: string }[] = [
   { id: 'Vehicle Check-in', title: 'Vehicle Check-in', accent: '#64748B', badgeBg: 'bg-[#F1F5F9] text-[#0F172A]' },
   { id: 'Bay Assigned (In Progress)', title: 'In Bay (Repairs)', accent: '#0EA5E9', badgeBg: 'bg-sky-50 text-[#0284C7]' },
   { id: 'Awaiting Spares', title: 'Awaiting Spares', accent: '#F59E0B', badgeBg: 'bg-amber-50 text-[#B45309]' },
-  { id: 'Quality Check', title: 'Quality Check', accent: '#0284C7', badgeBg: 'bg-sky-50 text-[#0F3D5E]' },
+  { id: 'Quality Check', title: 'Quality Check', accent: '#0284C7', badgeBg: 'bg-sky-50 text-[#2450e6]' },
   { id: 'Ready for Billing', title: 'Ready for Billing', accent: '#16A34A', badgeBg: 'bg-green-50 text-[#16A34A]' },
-  { id: 'Delivered', title: 'Delivered', accent: '#0F3D5E', badgeBg: 'bg-[#F1F5F9] text-[#0F3D5E]' }
+  { id: 'Delivered', title: 'Delivered', accent: '#2450e6', badgeBg: 'bg-[#F1F5F9] text-[#2450e6]' }
 ];
 
 export const JobCardManagement: React.FC<JobCardManagementProps> = ({
@@ -131,15 +135,31 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
   onPrepareEstimateBillAndGatePass,
   openIntakeTrigger,
   initialOpenJobCardRef,
-  onConsumeInitialOpenJobCard
+  onConsumeInitialOpenJobCard,
+  externalSubTab,
+  onSubTabChange
 }) => {
   const safeJobCards = jobCards || [];
   const safeAppointments = appointments || [];
-  const safeCustomers = customers || [];
+  const safeCustomers = useMemo(
+    () => (customers || []).map((c) => ensureCustomerUid(c)),
+    [customers]
+  );
   const safeTechnicians = technicians || [];
   const safeAvailableParts = availableParts || [];
 
   const [activeSubTab, setActiveSubTab] = useState<'kanban' | 'list' | 'appointments'>('kanban');
+
+  useEffect(() => {
+    if (externalSubTab === 'kanban' || externalSubTab === 'list' || externalSubTab === 'appointments') {
+      setActiveSubTab(externalSubTab);
+    }
+  }, [externalSubTab]);
+
+  useEffect(() => {
+    onSubTabChange?.(activeSubTab);
+  }, [activeSubTab]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedJobCard, setSelectedJobCard] = useState<JobCard | null>(null);
   const kanbanScrollRef = useRef<HTMLDivElement>(null);
@@ -162,6 +182,8 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
 
   // New Job Card Intake Modal State (kept blank by default so unmatched searches never display stale/fake data)
   const [isIntakeModalOpen, setIsIntakeModalOpen] = useState(false);
+  const [intakeCustomerUidQuery, setIntakeCustomerUidQuery] = useState('');
+  const [intakeUidLookupMsg, setIntakeUidLookupMsg] = useState<{ type: 'success' | 'warn'; text: string } | null>(null);
   const [intakeReg, setIntakeReg] = useState('');
   const [intakeBrand, setIntakeBrand] = useState('');
   const [intakeModel, setIntakeModel] = useState('');
@@ -818,10 +840,11 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
     let assignedCustomerId = existingCustomer?.id;
 
     if (!existingCustomer && onAddCustomer) {
-      // Completely new customer and vehicle: automatically register in Customer Directory under their customer garage
+      // Completely new customer and vehicle: automatically register in Customer Directory with a unique Passenger UID
       assignedCustomerId = generateUniqueId('CUST');
       const newCustomer: Customer = {
         id: assignedCustomerId,
+        customerUid: generatePassengerUid(safeCustomers),
         name: cleanCustName,
         phone: cleanCustPhone,
         email: `${cleanCustName.toLowerCase().replace(/\s+/g, '.')}@nepalmail.com`,
@@ -1105,42 +1128,21 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
     <div className="space-y-5">
       {/* Top Toolbar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[#FFFFFF] p-4 rounded-xl border border-[#E2E8F0]">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setActiveSubTab('kanban')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center space-x-2 transition border ${
-              activeSubTab === 'kanban'
-                ? 'bg-[#0EA5E9] text-white border-[#0EA5E9]'
-                : 'bg-[#FFFFFF] text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] border-[#E2E8F0]'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>Agile Kanban Board</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('list')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center space-x-2 transition border ${
-              activeSubTab === 'list'
-                ? 'bg-[#0EA5E9] text-white border-[#0EA5E9]'
-                : 'bg-[#FFFFFF] text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] border-[#E2E8F0]'
-            }`}
-          >
-            <Wrench className="w-3.5 h-3.5" />
-            <span>Job Card Register ({safeJobCards.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('appointments')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center space-x-2 transition border ${
-              activeSubTab === 'appointments'
-                ? 'bg-[#0EA5E9] text-white border-[#0EA5E9]'
-                : 'bg-[#FFFFFF] text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] border-[#E2E8F0]'
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>Appointments ({safeAppointments.length})</span>
-          </button>
+        <div>
+          <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+            {activeSubTab === 'kanban'
+              ? 'Agile Kanban Board'
+              : activeSubTab === 'list'
+              ? `Job Card Register (${safeJobCards.length})`
+              : `Appointments (${safeAppointments.length})`}
+          </h2>
+          <p className="text-xs text-[#64748B]">
+            {activeSubTab === 'kanban'
+              ? 'Live workshop bay workflow & service stage tracking'
+              : activeSubTab === 'list'
+              ? 'Complete register of active, completed & billed job cards'
+              : 'Scheduled customer service bookings & bay calendar'}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1151,7 +1153,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
               placeholder="Search Reg, Job Card, Customer..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-7 py-2 text-xs bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] placeholder:text-[#64748B] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] focus:bg-[#FFFFFF] w-full sm:w-60 transition"
+              className="pl-9 pr-7 py-2 text-xs bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] placeholder:text-[#64748B] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2450e6] focus:bg-[#FFFFFF] w-full sm:w-60 transition"
             />
             {searchQuery && (
               <button
@@ -1182,7 +1184,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
           {activeSubTab === 'appointments' ? (
             <button
               onClick={() => setIsNewAptModalOpen(true)}
-              className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+              className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
             >
               <Plus className="w-4 h-4" />
               <span>Book Appointment</span>
@@ -1193,7 +1195,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                 resetIntakeForm();
                 setIsIntakeModalOpen(true);
               }}
-              className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+              className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
             >
               <Plus className="w-4 h-4" />
               <span>Create Job Card</span>
@@ -1438,7 +1440,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                     </div>
                     <div className="mt-1 flex items-center justify-between text-[11px] text-[#64748B]">
                       <span>Stage Value</span>
-                      <span className="font-mono font-semibold text-[#0F3D5E] tabular-nums">
+                      <span className="font-mono font-semibold text-[#2450e6] tabular-nums">
                         Rs. {columnTotal.toLocaleString('en-IN')}
                       </span>
                     </div>
@@ -1478,12 +1480,12 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                               setDragOverColumn(null);
                             }}
                             onClick={() => setSelectedJobCard(jc)}
-                            className={`bg-[#FFFFFF] rounded-xl p-3.5 border transition-all duration-150 cursor-pointer group ${
+                            className={`bg-[#FFFFFF] rounded-xl p-3.5 border transition-colors duration-150 cursor-pointer group ${
                               isDragging
                                 ? 'opacity-50 border-[#0EA5E9] shadow-lg'
                                 : jc.isLocked
                                   ? 'border-amber-300 bg-amber-50/35 hover:border-amber-400 shadow-xs hover:shadow-md'
-                                  : 'border-[#E2E8F0] hover:border-[#0EA5E9] shadow-xs hover:shadow-md hover:-translate-y-0.5'
+                                  : 'border-[#E2E8F0] hover:border-[#2450e6] shadow-xs hover:shadow-md'
                             }`}
                           >
                             {/* Row 1: Job Card # & Lock/Drag */}
@@ -1492,7 +1494,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                                 {!jc.isLocked && (
                                   <GripVertical className="w-3.5 h-3.5 text-[#CBD5E1] group-hover:text-[#64748B] flex-shrink-0 cursor-grab" />
                                 )}
-                                <span className="font-mono text-[11px] font-bold text-[#0F3D5E] truncate">
+                                <span className="font-mono text-[11px] font-bold text-[#2450e6] truncate">
                                   {jc.jobCardNumber}
                                 </span>
                               </div>
@@ -1591,7 +1593,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                               [col.id]: (prev[col.id] || 30) + 30,
                             }))
                           }
-                          className="w-full py-2 px-3 rounded-lg bg-[#FFFFFF] border border-[#E2E8F0] hover:border-[#0EA5E9] hover:bg-sky-50 text-[11px] font-semibold text-[#0F3D5E] transition text-center"
+                          className="w-full py-2 px-3 rounded-lg bg-[#FFFFFF] border border-[#E2E8F0] hover:border-[#0EA5E9] hover:bg-sky-50 text-[11px] font-semibold text-[#2450e6] transition text-center"
                         >
                           Show 30 more ({remainingInLane.toLocaleString()} remaining)
                         </button>
@@ -1631,7 +1633,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
 
                 return (
                   <tr key={jc.id} className="hover:bg-slate-50/80 transition">
-                    <td className="p-3.5 font-mono font-bold text-[#0F3D5E]">
+                    <td className="p-3.5 font-mono font-bold text-[#2450e6]">
                       <div>{jc.jobCardNumber}</div>
                       <span
                         className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${
@@ -1883,7 +1885,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                     value={intakeEntryTime}
                     onChange={e => setIntakeEntryTime(e.target.value)}
                     placeholder="e.g. 09:30 AM"
-                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none bg-white font-medium font-mono focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none bg-white font-medium font-mono focus:ring-2 focus:ring-[#2450e6]"
                     required
                   />
                 </div>
@@ -1905,7 +1907,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                     onClick={() => setIntakeServiceBillingType('Paid Service')}
                     className={`py-2 px-3 rounded-lg border text-xs font-bold transition text-center ${
                       intakeServiceBillingType === 'Paid Service'
-                        ? 'bg-[#0F3D5E] text-white border-[#0F3D5E]'
+                        ? 'bg-[#2450e6] text-white border-[#2450e6]'
                         : 'bg-white text-[#64748B] border-[#E2E8F0] hover:bg-[#F1F5F9]'
                     }`}
                   >
@@ -1926,6 +1928,86 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                 {intakeServiceBillingType === 'Free Service' && (
                   <p className="text-[10px] text-[#16A34A] font-medium">
                     Free Service waives labor only for Periodic Maintenance Service (PMS) - 45-Point Checkup. Other labor tasks &amp; spare parts remain billable.
+                  </p>
+                )}
+              </div>
+
+              {/* Quick Lookup by Passenger UID (auto-fills personal & primary vehicle info) */}
+              <div className="p-3 rounded-xl bg-[#EEF2FF]/60 border border-[#C7D2FE] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-[#2450e6] uppercase tracking-wide flex items-center gap-1.5">
+                    <Fingerprint className="w-3.5 h-3.5" />
+                    <span>Lookup Existing Passenger / Customer by UID</span>
+                  </label>
+                  <span className="text-[10px] text-[#475569]">
+                    New customers automatically receive a unique UID on save
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={intakeCustomerUidQuery}
+                    onChange={(e) => {
+                      setIntakeCustomerUidQuery(e.target.value);
+                      if (intakeUidLookupMsg) setIntakeUidLookupMsg(null);
+                    }}
+                    placeholder="Enter Passenger UID (e.g. ACP-UID-482910)"
+                    className="flex-1 font-mono uppercase text-xs border border-[#C7D2FE] bg-white rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-[#2450e6]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const q = intakeCustomerUidQuery.trim().toUpperCase();
+                      if (!q) {
+                        setIntakeUidLookupMsg({ type: 'warn', text: 'Enter a Passenger UID to fetch details.' });
+                        return;
+                      }
+                      const found = safeCustomers.find(
+                        (c) =>
+                          (c.customerUid || '').toUpperCase() === q ||
+                          (c.customerUid || '').toUpperCase().includes(q)
+                      );
+                      if (!found) {
+                        setIntakeUidLookupMsg({
+                          type: 'warn',
+                          text: `No customer found for UID "${q}". Complete the form below to generate a new UID.`,
+                        });
+                        return;
+                      }
+                      setIntakeCustName(found.name || '');
+                      setIntakeCustPhone(found.phone || '');
+                      const primaryVeh = Array.isArray(found.vehicles) ? found.vehicles[0] : undefined;
+                      if (primaryVeh && typeof primaryVeh === 'object') {
+                        setIntakeReg(primaryVeh.registrationNumber || '');
+                        setIntakeBrand(primaryVeh.brand || primaryVeh.make || '');
+                        setIntakeModel(primaryVeh.model || '');
+                        if (primaryVeh.vinNumber || primaryVeh.chassisNumber) {
+                          setIntakeVin(primaryVeh.vinNumber || primaryVeh.chassisNumber || '');
+                        }
+                        if (primaryVeh.engineNumber) {
+                          setIntakeEngineNo(primaryVeh.engineNumber);
+                        }
+                        if (primaryVeh.odometerReading) {
+                          setIntakeOdo(Number(primaryVeh.odometerReading) || 0);
+                        }
+                      }
+                      setIntakeUidLookupMsg({
+                        type: 'success',
+                        text: `Auto-filled personal & vehicle details from ${found.customerUid} (${found.name}).`,
+                      });
+                    }}
+                    className="px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer"
+                  >
+                    Fetch UID
+                  </button>
+                </div>
+                {intakeUidLookupMsg && (
+                  <p
+                    className={`text-[11px] font-medium ${
+                      intakeUidLookupMsg.type === 'success' ? 'text-emerald-700' : 'text-amber-700'
+                    }`}
+                  >
+                    {intakeUidLookupMsg.text}
                   </p>
                 )}
               </div>
@@ -1957,7 +2039,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSearchRegistration()}
-                    className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition whitespace-nowrap"
+                    className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition whitespace-nowrap"
                   >
                     <Search className="w-3.5 h-3.5" />
                     <span>Search Vehicle</span>

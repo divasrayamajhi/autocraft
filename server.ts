@@ -4,23 +4,33 @@ import path from 'path';
 import {
   bulkSeedTenantRecords,
   createCustomer,
+  createEncryptedTenantBackup,
   createInvoice,
   createTenantWithOwner,
+  deactivateTenantIrdDb,
   deleteCustomer,
   deleteInventoryItem,
   deleteInvoice,
   deleteTenantIntegration,
   findTenantBySubdomain,
+  getTenantBillingConfig,
   getTenantDashboardStats,
   listCustomersPaginated,
   listInventoryPaginated,
   listInvoicesPaginated,
+  listTenantAuditLogsDb,
+  listTenantBackupsDb,
   listTenantIntegrations,
+  listTenantMigrationsDb,
   recordPaymentWebhookEvent,
+  restoreTenantBackupDb,
   updateCustomer,
   updateInvoice,
+  upgradeTenantToIrdDb,
   upsertInventoryItem,
+  upsertTenantBillingConfig,
   upsertTenantIntegration,
+  verifyTenantBackupDb,
 } from './src/server/db.ts';
 import { encryptCredentials } from './src/server/crypto.ts';
 import { verifyFirebaseIdToken } from './src/server/firebaseAdmin.ts';
@@ -44,21 +54,30 @@ import {
   type TenantAuthenticatedRequest,
 } from './src/server/middleware/tenantAuth.ts';
 import {
+  createBackupSchema,
   createCustomerSchema,
   createInvoiceSchema,
+  deactivateIrdSchema,
   paginationQuerySchema,
   paymentWebhookPayloadSchema,
   providerParamSchema,
   registerTenantSchema,
+  restoreBackupSchema,
   seedTenantSchema,
+  toAuditLogDto,
+  toBackupDto,
+  toBillingConfigDto,
   toCustomerDto,
   toIntegrationDto,
   toInventoryDto,
   toInvoiceDto,
+  toMigrationDto,
   toTenantDto,
   toUserDto,
+  updateBillingConfigSchema,
   updateCustomerSchema,
   updateInvoiceSchema,
+  upgradeToIrdSchema,
   upsertIntegrationSchema,
   upsertInventorySchema,
   uuidParamSchema,
@@ -417,6 +436,28 @@ async function startServer() {
     validateStrictBody(createInvoiceSchema),
     async (req: TenantAuthenticatedRequest, res: Response) => {
       try {
+        const cfg = await getTenantBillingConfig(req.tenantId!);
+        const isManualInvoice = req.body.documentSource === 'manual_invoice';
+
+        if (!isManualInvoice) {
+          if (!cfg.ird_cbms_enabled || !cfg.enabled_modules.includes('billing')) {
+            res.status(403).json({
+              error:
+                'Forbidden: Non-IRD tenants cannot generate CBMS/IRD electronic tax invoices. Record physical bills with documentSource="manual_invoice" or upgrade to IRD-Integrated billing.',
+            });
+            return;
+          }
+        } else {
+          if (!cfg.enabled_modules.includes('sales_billing')) {
+            res.status(403).json({
+              error: 'Forbidden: Sales & Purchase module is not enabled for this workspace.',
+            });
+            return;
+          }
+          // Manual invoices must never claim CBMS/IRD electronic sync
+          req.body.irdSynced = false;
+        }
+
         const created = await createInvoice(req.tenantId!, req.body);
         res.status(201).json(toInvoiceDto(created));
       } catch (err) {
@@ -581,6 +622,221 @@ async function startServer() {
       }
     }
   );
+
+  // =========================================================================
+  // Tenant Billing Configuration (Non-IRD vs IRD-Integrated) & Module Matrix
+  // =========================================================================
+  tenantRouter.get('/billing-config', async (req: TenantAuthenticatedRequest, res: Response) => {
+    try {
+      const cfg = await getTenantBillingConfig(req.tenantId!);
+      res.json(toBillingConfigDto(cfg));
+    } catch (err) {
+      console.error('Failed to load billing config:', err);
+      res.status(500).json({ error: 'Failed to load billing configuration.' });
+    }
+  });
+
+  tenantRouter.put(
+    '/billing-config',
+    validateStrictBody(updateBillingConfigSchema),
+    async (req: TenantAuthenticatedRequest, res: Response) => {
+      if (req.user?.role !== 'owner' && req.user?.role !== 'admin') {
+        res.status(403).json({ error: 'Forbidden: Only tenant admins can update billing configuration.' });
+        return;
+      }
+      try {
+        // Automatic encrypted backup before any module/billing configuration change
+        const backup = await createEncryptedTenantBackup(req.tenantId!, {
+          backupType: 'automatic_module_change',
+          createdBy: req.user.email,
+          notes: req.body.reason || 'Automatic pre-change backup before billing config update',
+        });
+
+        const updated = await upsertTenantBillingConfig(req.tenantId!, {
+          ...req.body,
+          updatedBy: req.user.email,
+          backupId: backup.id,
+        });
+        res.json({
+          billingConfig: toBillingConfigDto(updated),
+          backup: toBackupDto(backup),
+        });
+      } catch (err) {
+        console.error('Failed to update billing config:', err);
+        res.status(500).json({ error: 'Failed to update billing configuration.' });
+      }
+    }
+  );
+
+  // =========================================================================
+  // Encrypted Tenant Backups (AES-256-GCM + SHA-256 Verification + Restore)
+  // =========================================================================
+  tenantRouter.get('/backups', async (req: TenantAuthenticatedRequest, res: Response) => {
+    try {
+      const items = await listTenantBackupsDb(req.tenantId!);
+      res.json({ items: items.map(toBackupDto) });
+    } catch (err) {
+      console.error('Failed to list tenant backups:', err);
+      res.status(500).json({ error: 'Failed to load tenant backups.' });
+    }
+  });
+
+  tenantRouter.post(
+    '/backups',
+    validateStrictBody(createBackupSchema),
+    async (req: TenantAuthenticatedRequest, res: Response) => {
+      if (req.user?.role !== 'owner' && req.user?.role !== 'admin') {
+        res.status(403).json({ error: 'Forbidden: Only tenant admins can trigger backups.' });
+        return;
+      }
+      try {
+        const created = await createEncryptedTenantBackup(req.tenantId!, {
+          backupType: req.body.backupType,
+          createdBy: req.user.email,
+          notes: req.body.notes,
+        });
+        res.status(201).json(toBackupDto(created));
+      } catch (err) {
+        console.error('Failed to create tenant backup:', err);
+        res.status(500).json({ error: 'Failed to create encrypted backup.' });
+      }
+    }
+  );
+
+  tenantRouter.post(
+    '/backups/:id/verify',
+    async (req: TenantAuthenticatedRequest, res: Response) => {
+      if (req.user?.role !== 'owner' && req.user?.role !== 'admin') {
+        res.status(403).json({ error: 'Forbidden: Only tenant admins can verify backups.' });
+        return;
+      }
+      const idCheck = uuidParamSchema.safeParse(req.params.id);
+      if (!idCheck.success) {
+        res.status(400).json({ error: 'Invalid backup ID format.' });
+        return;
+      }
+      try {
+        const result = await verifyTenantBackupDb(req.tenantId!, idCheck.data, req.user.email);
+        if (!result.backup) {
+          res.status(404).json({ error: 'Backup not found for this tenant.' });
+          return;
+        }
+        res.json({
+          verified: result.verified,
+          reason: result.reason ?? null,
+          backup: toBackupDto(result.backup),
+        });
+      } catch (err) {
+        console.error('Failed to verify backup:', err);
+        res.status(500).json({ error: 'Failed to verify backup integrity.' });
+      }
+    }
+  );
+
+  tenantRouter.post(
+    '/backups/:id/restore',
+    validateStrictBody(restoreBackupSchema),
+    async (req: TenantAuthenticatedRequest, res: Response) => {
+      if (req.user?.role !== 'owner' && req.user?.role !== 'admin') {
+        res.status(403).json({ error: 'Forbidden: Only tenant admins can restore backups.' });
+        return;
+      }
+      const idCheck = uuidParamSchema.safeParse(req.params.id);
+      if (!idCheck.success) {
+        res.status(400).json({ error: 'Invalid backup ID format.' });
+        return;
+      }
+      try {
+        const result = await restoreTenantBackupDb(req.tenantId!, idCheck.data, req.user.email);
+        if (!result.restored || !result.billingConfig) {
+          res.status(400).json({ error: result.reason || 'Backup restore failed verification.' });
+          return;
+        }
+        res.json({
+          restored: true,
+          billingConfig: toBillingConfigDto(result.billingConfig),
+        });
+      } catch (err) {
+        console.error('Failed to restore backup:', err);
+        res.status(500).json({ error: 'Failed to restore tenant backup.' });
+      }
+    }
+  );
+
+  // =========================================================================
+  // Zero-Loss Non-IRD <-> IRD Migration & Controlled Deactivation Routes
+  // =========================================================================
+  tenantRouter.get('/migrations', async (req: TenantAuthenticatedRequest, res: Response) => {
+    try {
+      const items = await listTenantMigrationsDb(req.tenantId!);
+      res.json({ items: items.map(toMigrationDto) });
+    } catch (err) {
+      console.error('Failed to list tenant migrations:', err);
+      res.status(500).json({ error: 'Failed to load migration history.' });
+    }
+  });
+
+  tenantRouter.post(
+    '/migrations/upgrade-to-ird',
+    validateStrictBody(upgradeToIrdSchema),
+    async (req: TenantAuthenticatedRequest, res: Response) => {
+      if (req.user?.role !== 'owner' && req.user?.role !== 'admin') {
+        res.status(403).json({ error: 'Forbidden: Only tenant admins can run billing migrations.' });
+        return;
+      }
+      try {
+        const result = await upgradeTenantToIrdDb(req.tenantId!, {
+          ...req.body,
+          performedBy: req.user.email,
+        });
+        res.status(result.success ? 200 : 409).json({
+          success: result.success,
+          billingConfig: toBillingConfigDto(result.billingConfig),
+          backup: toBackupDto(result.backup),
+          migration: toMigrationDto(result.migration),
+        });
+      } catch (err) {
+        console.error('IRD upgrade migration failed:', err);
+        res.status(500).json({ error: 'Failed to execute Non-IRD to IRD migration.' });
+      }
+    }
+  );
+
+  tenantRouter.post(
+    '/migrations/deactivate-ird',
+    validateStrictBody(deactivateIrdSchema),
+    async (req: TenantAuthenticatedRequest, res: Response) => {
+      if (req.user?.role !== 'owner' && req.user?.role !== 'admin') {
+        res.status(403).json({ error: 'Forbidden: Only tenant admins can deactivate IRD billing.' });
+        return;
+      }
+      try {
+        const result = await deactivateTenantIrdDb(req.tenantId!, {
+          performedBy: req.user.email,
+          reason: req.body.reason,
+        });
+        res.json({
+          billingConfig: toBillingConfigDto(result.billingConfig),
+          backup: toBackupDto(result.backup),
+          migration: toMigrationDto(result.migration),
+        });
+      } catch (err) {
+        console.error('Controlled IRD deactivation failed:', err);
+        res.status(500).json({ error: 'Failed to deactivate IRD billing.' });
+      }
+    }
+  );
+
+  // Security & Compliance Audit Trail
+  tenantRouter.get('/audit-logs', async (req: TenantAuthenticatedRequest, res: Response) => {
+    try {
+      const items = await listTenantAuditLogsDb(req.tenantId!, 100);
+      res.json({ items: items.map(toAuditLogDto) });
+    } catch (err) {
+      console.error('Failed to load audit logs:', err);
+      res.status(500).json({ error: 'Failed to load audit logs.' });
+    }
+  });
 
   app.use('/api', tenantRouter);
 

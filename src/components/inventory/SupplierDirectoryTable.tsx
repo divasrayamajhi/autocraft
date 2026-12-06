@@ -295,13 +295,13 @@ export const SupplierDirectoryTable: React.FC<SupplierDirectoryTableProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search supplier..."
-              className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white text-[11px] outline-none focus:ring-2 focus:ring-[#0EA5E9]/30"
+              className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-[#CBD5E1] bg-white text-[11px] outline-none focus:ring-2 focus:ring-[#2450e6]/30"
             />
           </div>
           <button
             type="button"
             onClick={openAddForm}
-            className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0A2B43] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
+            className="min-h-[34px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1735a3] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
             <span>Add Supplier</span>
@@ -313,7 +313,7 @@ export const SupplierDirectoryTable: React.FC<SupplierDirectoryTableProps> = ({
       {isEditorOpen && (
         <div className="p-3.5 sm:p-4 bg-sky-50/70 border-b border-sky-200 space-y-3 text-xs">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-[#0F3D5E] flex items-center gap-1.5">
+            <span className="font-bold text-[#2450e6] flex items-center gap-1.5">
               <Building2 className="w-3.5 h-3.5 text-[#0284C7]" />
               <span>{editingId ? 'Edit Existing Supplier Details' : 'Register New Parts Supplier'}</span>
             </span>
@@ -450,7 +450,7 @@ export const SupplierDirectoryTable: React.FC<SupplierDirectoryTableProps> = ({
               type="button"
               onClick={handleSaveSupplier}
               disabled={!form.name.trim()}
-              className="px-3.5 py-1.5 rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] text-white text-[11px] font-semibold disabled:opacity-50"
+              className="px-3.5 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-[11px] font-semibold disabled:opacity-50"
             >
               {editingId ? 'Update Supplier' : 'Save New Supplier'}
             </button>
@@ -505,7 +505,7 @@ export const SupplierDirectoryTable: React.FC<SupplierDirectoryTableProps> = ({
                         </p>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-[#0F3D5E] whitespace-nowrap">
+                    <td className="py-2.5 px-3 font-mono text-[11px] text-[#2450e6] whitespace-nowrap">
                       {sup.panVatNumber || '—'}
                     </td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
@@ -533,7 +533,7 @@ export const SupplierDirectoryTable: React.FC<SupplierDirectoryTableProps> = ({
                         <button
                           type="button"
                           onClick={() => openEditForm(sup)}
-                          className="p-1.5 rounded border border-[#E2E8F0] hover:bg-[#F1F5F9] text-[#0F3D5E]"
+                          className="p-1.5 rounded border border-[#E2E8F0] hover:bg-[#F1F5F9] text-[#2450e6]"
                           title="Edit Supplier Details"
                         >
                           <Edit3 className="w-3.5 h-3.5" />

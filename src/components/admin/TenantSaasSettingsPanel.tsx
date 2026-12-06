@@ -149,7 +149,7 @@ export const TenantSaasSettingsPanel: React.FC<TenantSaasSettingsPanelProps> = (
       <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-[#0F3D5E] text-white flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[#2450e6] text-white flex items-center justify-center">
               <Building2 className="w-5 h-5 text-[#0EA5E9]" />
             </div>
             <div>
@@ -160,7 +160,7 @@ export const TenantSaasSettingsPanel: React.FC<TenantSaasSettingsPanelProps> = (
                 <Globe className="w-3.5 h-3.5 text-[#0284C7]" />
                 <span>{dashboard ? `${dashboard.tenant.subdomain}.${APP_ROOT_DOMAIN}` : 'Resolving subdomain...'}</span>
                 {dashboard?.user.role && (
-                  <span className="px-2 py-0.5 rounded bg-sky-50 text-[#0F3D5E] font-sans font-bold text-[10px]">
+                  <span className="px-2 py-0.5 rounded bg-sky-50 text-[#2450e6] font-sans font-bold text-[10px]">
                     Role: {dashboard.user.role}
                   </span>
                 )}
@@ -173,7 +173,7 @@ export const TenantSaasSettingsPanel: React.FC<TenantSaasSettingsPanelProps> = (
               type="button"
               onClick={handleSyncCatalog}
               disabled={isLoading}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-sm transition cursor-pointer"
+              className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] disabled:opacity-60 text-white rounded-xl text-xs font-bold shadow-sm transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               <span>Sync Catalog to Tenant API</span>
@@ -258,7 +258,7 @@ export const TenantSaasSettingsPanel: React.FC<TenantSaasSettingsPanelProps> = (
           <button
             type="submit"
             disabled={isLoading}
-            className="px-4 py-2 bg-[#0F3D5E] hover:bg-[#0c314c] text-white rounded-xl font-bold transition cursor-pointer"
+            className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-bold transition cursor-pointer"
           >
             Encrypt &amp; Save
           </button>
@@ -311,7 +311,7 @@ export const TenantSaasSettingsPanel: React.FC<TenantSaasSettingsPanelProps> = (
                 setCustomerPage(1);
               }}
               placeholder="Search by name, phone, or email..."
-              className="w-full pl-8 pr-3 py-2 border border-[#E2E8F0] rounded-xl text-xs bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+              className="w-full pl-8 pr-3 py-2 border border-[#E2E8F0] rounded-xl text-xs bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
             />
           </div>
 
@@ -378,7 +378,7 @@ export const TenantSaasSettingsPanel: React.FC<TenantSaasSettingsPanelProps> = (
                 setInvPage(1);
               }}
               placeholder="Search by SKU or part name..."
-              className="w-full pl-8 pr-3 py-2 border border-[#E2E8F0] rounded-xl text-xs bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+              className="w-full pl-8 pr-3 py-2 border border-[#E2E8F0] rounded-xl text-xs bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
             />
           </div>
 

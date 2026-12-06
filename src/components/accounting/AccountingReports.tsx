@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import {
+  BankReconciliationEntry,
   Invoice,
+  ManualInvoiceRecord,
   SparePart,
   WorkshopProfile,
   GLAccount,
@@ -37,16 +39,25 @@ import {
   round2,
 } from '../../utils/accountingEngine';
 
+import { FinancialAccountingExtrasPanel } from './FinancialAccountingExtrasPanel';
+
 interface AccountingReportsProps {
   invoices: Invoice[];
+  manualInvoices?: ManualInvoiceRecord[];
+  bankReconciliations?: BankReconciliationEntry[];
   parts: SparePart[];
   profile: WorkshopProfile;
   glAccounts: GLAccount[];
   journalEntries: GLJournalEntry[];
   purchaseOrders?: PurchaseOrder[];
+  currentUserName?: string;
+  isIrdMode?: boolean;
   onAddJournalEntry?: (entry: GLJournalEntry) => void;
   onAddGLAccount?: (account: GLAccount) => void;
+  onUpsertBankRecon?: (entry: BankReconciliationEntry) => void;
   userRole: UserRole;
+  externalSubTab?: string;
+  onSubTabChange?: (subTab: string) => void;
 }
 
 type AccountingTab =
@@ -54,23 +65,61 @@ type AccountingTab =
   | 'vat_purchases'
   | 'vat_return'
   | 'gl_accounts'
+  | 'cash_bank_vouchers'
   | 'journal_entries'
+  | 'cash_bank_books'
   | 'account_ledger'
   | 'trial_balance'
+  | 'ar_ap'
+  | 'bank_recon'
   | 'pnl'
   | 'balance_sheet'
-  | 'ar_ap';
+  | 'cash_flow';
+
+const VALID_ACCOUNTING_TABS: AccountingTab[] = [
+  'vat_sales',
+  'vat_purchases',
+  'vat_return',
+  'gl_accounts',
+  'cash_bank_vouchers',
+  'journal_entries',
+  'cash_bank_books',
+  'account_ledger',
+  'trial_balance',
+  'ar_ap',
+  'bank_recon',
+  'pnl',
+  'balance_sheet',
+  'cash_flow',
+];
 
 export const AccountingReports: React.FC<AccountingReportsProps> = ({
   invoices = [],
+  manualInvoices = [],
+  bankReconciliations = [],
   profile,
   glAccounts = [],
   journalEntries = [],
   purchaseOrders = [],
+  currentUserName,
+  isIrdMode = true,
   onAddJournalEntry,
   onAddGLAccount,
+  onUpsertBankRecon,
+  externalSubTab,
+  onSubTabChange,
 }) => {
-  const [activeTab, setActiveTab] = useState<AccountingTab>('vat_sales');
+  const [activeTab, setActiveTab] = useState<AccountingTab>('gl_accounts');
+
+  React.useEffect(() => {
+    if (externalSubTab && VALID_ACCOUNTING_TABS.includes(externalSubTab as AccountingTab)) {
+      setActiveTab(externalSubTab as AccountingTab);
+    }
+  }, [externalSubTab]);
+
+  React.useEffect(() => {
+    onSubTabChange?.(activeTab);
+  }, [activeTab]);
 
   // Filter & Search States
   const [searchQuery, setSearchQuery] = useState('');
@@ -587,16 +636,20 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
   };
 
   const tabs: { id: AccountingTab; label: string; tag: string; icon: any }[] = [
-    { id: 'vat_sales', label: 'Sales Book', tag: 'Sched 13', icon: FileCheck },
-    { id: 'vat_purchases', label: 'Purchase Book', tag: 'Sched 13', icon: Receipt },
-    { id: 'vat_return', label: 'VAT Return (VAT-01)', tag: 'Sched 10', icon: ShieldCheck },
     { id: 'gl_accounts', label: 'Chart of Accounts', tag: 'COA', icon: BookOpen },
+    { id: 'cash_bank_vouchers', label: 'Cash & Bank Vouchers', tag: 'CBV', icon: Receipt },
     { id: 'journal_entries', label: 'Journal Vouchers', tag: 'JV', icon: FileSpreadsheet },
-    { id: 'account_ledger', label: 'Account Ledger', tag: 'T-Acc', icon: Layers },
+    { id: 'cash_bank_books', label: 'Cash & Bank Books', tag: 'Books', icon: BookOpen },
+    { id: 'account_ledger', label: 'Account Ledger', tag: 'GL', icon: Layers },
     { id: 'trial_balance', label: 'Trial Balance', tag: trialBalanceData.isBalanced ? 'Tallied' : 'Check', icon: CheckCircle2 },
+    { id: 'ar_ap', label: 'AR & AP Aging', tag: 'Aging', icon: Layers },
+    { id: 'bank_recon', label: 'Bank Reconciliation', tag: 'Recon', icon: ShieldCheck },
     { id: 'pnl', label: 'Profit & Loss', tag: 'P&L', icon: TrendingUp },
     { id: 'balance_sheet', label: 'Balance Sheet', tag: balanceSheetData.isBalanced ? 'Balanced' : 'Check', icon: FileSpreadsheet },
-    { id: 'ar_ap', label: 'AR & AP Aging', tag: 'Aging', icon: Layers },
+    { id: 'cash_flow', label: 'Cash Flow & Merged', tag: 'CF', icon: TrendingUp },
+    { id: 'vat_sales', label: 'VAT Sales Book', tag: 'Sched 13', icon: FileCheck },
+    { id: 'vat_purchases', label: 'VAT Purchase Book', tag: 'Sched 13', icon: Receipt },
+    { id: 'vat_return', label: 'VAT Return (VAT-01)', tag: 'Sched 10', icon: ShieldCheck },
   ];
 
   return (
@@ -606,10 +659,13 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">
-              General Ledger, Financial Statements &amp; Nepal IRD VAT
+              Financial Accounting, General Ledger &amp; Statutory Statements
             </h2>
             <span className="px-2 py-0.5 rounded bg-sky-50 text-[#0284C7] border border-sky-200 text-[10px] font-bold">
               FY {profile.fiscalYear} B.S.
+            </span>
+            <span className="px-2 py-0.5 rounded bg-blue-50 text-[#2450e6] border border-blue-200 text-[10px] font-bold">
+              {isIrdMode ? 'Shared Engine · IRD + Manual' : 'Shared Engine · Non-IRD Full Accounting'}
             </span>
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
@@ -624,7 +680,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
             </span>
           </div>
           <p className="text-xs text-[#64748B] mt-1">
-            {profile.name} • PAN/VAT: <span className="font-mono font-semibold text-[#0F172A]">{profile.panVatNumber}</span> • Double-Entry Accrual Accounting (ICAN / Nepal IRD VAT Act 2052)
+            {profile.name} • PAN/VAT: <span className="font-mono font-semibold text-[#0F172A]">{profile.panVatNumber}</span> • Unified Double-Entry Accrual Engine ({manualInvoices.length} Manual + {invoices.length} IRD Invoices)
           </p>
         </div>
 
@@ -640,7 +696,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
               );
               setIsPrintModalOpen(true);
             }}
-            className="px-3.5 py-2 bg-[#0F3D5E] hover:bg-[#0c314c] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+            className="px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print IRD Registers (A4)</span>
@@ -649,7 +705,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
           {onAddJournalEntry && (
             <button
               onClick={() => setIsNewVoucherModalOpen(true)}
-              className="px-3.5 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+              className="px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Post Journal Voucher</span>
@@ -719,38 +775,11 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
         </div>
       </div>
 
-      {/* Draggable Sub-Navigation Tabs */}
-      <div className="bg-[#FFFFFF] p-1.5 rounded-xl border border-[#E2E8F0]">
-        <DraggableTabBar className="flex items-center space-x-1">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => {
-                  setActiveTab(tab.id);
-                  setSearchQuery('');
-                }}
-                className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
-                  isActive
-                    ? 'bg-[#0EA5E9] text-white'
-                    : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]'
-                }`}
-              >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-[#64748B]'}`} />
-                <span>{tab.label}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                    isActive ? 'bg-[#0284C7] text-white' : 'bg-[#F1F5F9] text-[#64748B]'
-                  }`}
-                >
-                  {tab.tag}
-                </span>
-              </button>
-            );
-          })}
-        </DraggableTabBar>
+      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0]">
+        <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {tabs.find((tab) => tab.id === activeTab)?.label || 'Financial Accounting'}
+        </h3>
       </div>
 
       {/* TAB 1: SCHEDULE 13 SALES BOOK */}
@@ -782,7 +811,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                   setSearchQuery(e.target.value);
                   setSalesPage(1);
                 }}
-                className="w-full pl-9 pr-8 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg text-xs focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                className="w-full pl-9 pr-8 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg text-xs focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
               />
               {searchQuery && (
                 <button onClick={() => { setSearchQuery(''); setSalesPage(1); }} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B]">
@@ -953,7 +982,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                   setSearchQuery(e.target.value);
                   setPurchasePage(1);
                 }}
-                className="w-full pl-9 pr-8 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg text-xs focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                className="w-full pl-9 pr-8 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg text-xs focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
               />
             </div>
             <div className="flex items-center space-x-2">
@@ -1103,7 +1132,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                   setPrintModalType('vat_return');
                   setIsPrintModalOpen(true);
                 }}
-                className="px-3.5 py-1.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5"
+                className="px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print A4 Return</span>
@@ -1113,7 +1142,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
             <div className="border border-[#E2E8F0] rounded-xl p-4 space-y-2.5 bg-[#F8FAFC]">
-              <h4 className="font-bold text-[#0F3D5E] uppercase tracking-wider text-[11px] pb-1.5 border-b border-[#E2E8F0]">
+              <h4 className="font-bold text-[#2450e6] uppercase tracking-wider text-[11px] pb-1.5 border-b border-[#E2E8F0]">
                 Section A: Sales &amp; Output VAT (13%)
               </h4>
               <div className="flex justify-between">
@@ -1157,7 +1186,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
             </div>
           </div>
 
-          <div className="p-5 rounded-xl bg-[#0F3D5E] text-white space-y-3">
+          <div className="p-5 rounded-xl bg-[#2450e6] text-white space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-bold">Section C: Net VAT Payable to IRD</span>
               <span className="text-2xl font-bold font-mono tabular-nums text-[#0EA5E9]">
@@ -1193,7 +1222,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 placeholder="Search GL accounts by code, name, or classification..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                className="w-full pl-9 pr-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
               />
             </div>
             <div className="flex items-center space-x-2">
@@ -1212,7 +1241,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
               {onAddGLAccount && (
                 <button
                   onClick={() => setIsNewAccountModalOpen(true)}
-                  className="px-3.5 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5"
+                  className="px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>New Account</span>
@@ -1247,7 +1276,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                         <td className="p-3.5 font-mono font-bold text-[#0284C7]">{acc.accountCode}</td>
                         <td className="p-3.5 font-semibold text-[#0F172A]">{acc.accountName}</td>
                         <td className="p-3.5">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#F1F5F9] text-[#0F3D5E] border border-[#E2E8F0]">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#F1F5F9] text-[#2450e6] border border-[#E2E8F0]">
                             {acc.category}
                           </span>
                         </td>
@@ -1293,13 +1322,13 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                   setSearchQuery(e.target.value);
                   setJournalPage(1);
                 }}
-                className="w-full pl-9 pr-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                className="w-full pl-9 pr-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
               />
             </div>
             {onAddJournalEntry && (
               <button
                 onClick={() => setIsNewVoucherModalOpen(true)}
-                className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 self-start"
+                className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 self-start"
               >
                 <Plus className="w-4 h-4" />
                 <span>New Journal Voucher</span>
@@ -1356,7 +1385,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                         {entry.lines.map((line, lIdx) => (
                           <tr key={lIdx}>
                             <td className="p-2.5">
-                              <span className="font-mono font-bold text-[#0F3D5E] mr-2">{line.accountCode}</span>
+                              <span className="font-mono font-bold text-[#2450e6] mr-2">{line.accountCode}</span>
                               <span className="text-[#0F172A]">{line.accountName}</span>
                             </td>
                             <td className="p-2.5 text-right font-mono tabular-nums font-semibold text-[#0F172A]">
@@ -1414,7 +1443,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
             {selectedAccount && (
               <div className="text-xs flex items-center space-x-2">
                 <span className="text-[#64748B]">Closing Balance:</span>
-                <span className="font-mono font-bold text-sm text-[#0F3D5E] tabular-nums">
+                <span className="font-mono font-bold text-sm text-[#2450e6] tabular-nums">
                   {formatAccountingNPR(selectedAccount.currentBalance)}{' '}
                   <span className="text-[10px] text-[#64748B]">
                     ({['Asset', 'Expense'].includes(selectedAccount.category) ? 'Dr' : 'Cr'})
@@ -1457,7 +1486,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                       <td className="p-3 text-right font-mono tabular-nums whitespace-nowrap">
                         {tx.credit > 0 ? formatAccountingNPR(tx.credit) : '—'}
                       </td>
-                      <td className="p-3 text-right font-mono tabular-nums font-bold text-[#0F3D5E] whitespace-nowrap">
+                      <td className="p-3 text-right font-mono tabular-nums font-bold text-[#2450e6] whitespace-nowrap">
                         {formatAccountingNPR(tx.runningBalance)}
                       </td>
                     </tr>
@@ -1475,7 +1504,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                   <td className="p-3 text-right font-mono tabular-nums">
                     {formatAccountingNPR(ledgerTotals.credit)}
                   </td>
-                  <td className="p-3 text-right font-mono tabular-nums text-[#0F3D5E]">
+                  <td className="p-3 text-right font-mono tabular-nums text-[#2450e6]">
                     {selectedAccount ? formatAccountingNPR(selectedAccount.currentBalance) : '—'}
                   </td>
                 </tr>
@@ -1557,14 +1586,14 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 ))}
               </tbody>
               <tfoot>
-                <tr className="bg-[#F8FAFC] font-bold text-[#0F172A] border-t-2 border-[#0F3D5E]">
+                <tr className="bg-[#F8FAFC] font-bold text-[#0F172A] border-t-2 border-[#2450e6]">
                   <td colSpan={3} className="p-3.5 text-right uppercase">
                     Grand Total (NPR):
                   </td>
-                  <td className="p-3.5 text-right font-mono tabular-nums text-sm text-[#0F3D5E]">
+                  <td className="p-3.5 text-right font-mono tabular-nums text-sm text-[#2450e6]">
                     {formatAccountingNPR(trialBalanceData.totalDebit, true)}
                   </td>
-                  <td className="p-3.5 text-right font-mono tabular-nums text-sm text-[#0F3D5E]">
+                  <td className="p-3.5 text-right font-mono tabular-nums text-sm text-[#2450e6]">
                     {formatAccountingNPR(trialBalanceData.totalCredit, true)}
                   </td>
                 </tr>
@@ -1588,7 +1617,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
 
           <div className="space-y-4 text-xs">
             <div>
-              <h4 className="font-bold text-[#0F3D5E] uppercase tracking-wider text-[11px] mb-2">
+              <h4 className="font-bold text-[#2450e6] uppercase tracking-wider text-[11px] mb-2">
                 1. Operating Revenue (4xxx)
               </h4>
               <div className="space-y-2 bg-[#F8FAFC] p-4 rounded-xl border border-[#E2E8F0]">
@@ -1703,7 +1732,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
             {/* ASSETS */}
             <div className="space-y-3">
-              <h4 className="font-bold text-[#0F3D5E] text-sm border-b border-[#E2E8F0] pb-1.5">
+              <h4 className="font-bold text-[#2450e6] text-sm border-b border-[#E2E8F0] pb-1.5">
                 Assets (1xxx)
               </h4>
               <div className="space-y-2 bg-[#F8FAFC] p-4 rounded-xl border border-[#E2E8F0]">
@@ -1718,7 +1747,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                     </span>
                   </div>
                 ))}
-                <div className="pt-2.5 border-t-2 border-[#0F3D5E] font-bold text-[#0F3D5E] flex justify-between text-sm">
+                <div className="pt-2.5 border-t-2 border-[#2450e6] font-bold text-[#2450e6] flex justify-between text-sm">
                   <span>Total Assets</span>
                   <span className="font-mono tabular-nums">
                     {formatAccountingNPR(balanceSheetData.totalAssets, true)}
@@ -1729,7 +1758,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
 
             {/* LIABILITIES & EQUITY */}
             <div className="space-y-3">
-              <h4 className="font-bold text-[#0F3D5E] text-sm border-b border-[#E2E8F0] pb-1.5">
+              <h4 className="font-bold text-[#2450e6] text-sm border-b border-[#E2E8F0] pb-1.5">
                 Liabilities &amp; Equity (2xxx / 3xxx)
               </h4>
               <div className="space-y-2 bg-[#F8FAFC] p-4 rounded-xl border border-[#E2E8F0]">
@@ -1777,7 +1806,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                   </span>
                 </div>
 
-                <div className="pt-2.5 border-t-2 border-[#0F3D5E] font-bold text-[#0F3D5E] flex justify-between text-sm">
+                <div className="pt-2.5 border-t-2 border-[#2450e6] font-bold text-[#2450e6] flex justify-between text-sm">
                   <span>Total Liabilities &amp; Equity</span>
                   <span className="font-mono tabular-nums">
                     {formatAccountingNPR(balanceSheetData.totalLiabilitiesAndEquity, true)}
@@ -1908,6 +1937,25 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {(activeTab === 'cash_bank_vouchers' ||
+        activeTab === 'cash_bank_books' ||
+        activeTab === 'bank_recon' ||
+        activeTab === 'cash_flow') && (
+        <FinancialAccountingExtrasPanel
+          mode={activeTab}
+          profile={profile}
+          glAccounts={glAccounts}
+          journalEntries={journalEntries}
+          bankReconciliations={bankReconciliations}
+          invoices={invoices}
+          manualInvoices={manualInvoices}
+          purchaseOrders={purchaseOrders}
+          currentUserName={currentUserName}
+          onAddJournalEntry={onAddJournalEntry}
+          onUpsertBankRecon={onUpsertBankRecon}
+        />
       )}
 
       {/* Print Modal */}

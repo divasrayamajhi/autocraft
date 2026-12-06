@@ -4,14 +4,14 @@ import type { NextFunction, Request, Response } from 'express';
 // AutoCraft Pro — Application & Edge-Parity Security Firewall Middleware
 // Enforces:
 //   1. Security Response Headers (iframe-safe for preview, HSTS in HTTPS)
-//   2. Strict Subdomain Host-Header Validation (*.autocraftpro.com.np / *.autocraft.com)
+//   2. Strict Subdomain Host-Header Validation (*.autocraftpro.net)
 //   3. Strict Dynamic CORS Policy (never Access-Control-Allow-Origin: *)
 //   4. OWASP Payload Guard (blocks SQLi, XSS, and path-traversal signatures)
 //   5. Sliding-Window Rate Limiting (100 req/min /api/*, 5 req/min auth endpoints)
 // ============================================================================
 
 const SUBDOMAIN_HOST_REGEX =
-  /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)?(autocraftpro\.com\.np|autocraft\.com)$/;
+  /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)?(autocraftpro\.net)$/;
 
 const ALLOWED_PREVIEW_SUFFIXES = [
   '.run.app',
@@ -114,7 +114,7 @@ export function validateHostHeader(req: Request, res: Response, next: NextFuncti
 /**
  * 3. Strict Dynamic Tenant CORS Policy
  * Never uses Access-Control-Allow-Origin: *. Validates Origin against verified
- * https://<valid-tenant>.autocraftpro.com.np / *.autocraft.com origins.
+ * https://<valid-tenant>.autocraftpro.net origins.
  */
 export function strictTenantCors(req: Request, res: Response, next: NextFunction): void {
   const origin = req.headers.origin;

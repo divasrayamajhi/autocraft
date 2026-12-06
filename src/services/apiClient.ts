@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   query,
   serverTimestamp,
   setDoc,
@@ -22,7 +23,7 @@ import { COLLECTIONS, firestoreSync } from './firestoreSyncService';
 import { AppDatabase, storage } from './storageService';
 
 export const BOOTSTRAPPED_DEVELOPER_EMAIL = 'divasrayamajhi2@gmail.com';
-export const APP_ROOT_DOMAIN = 'autocraftpro.com.np';
+export const APP_ROOT_DOMAIN = 'autocraftpro.net';
 
 const DEFAULT_SUBDOMAIN = 'lavish';
 const DEFAULT_COMPANY_NAME = 'Lavish Mobility';
@@ -31,6 +32,8 @@ const DEMO_SESSION_STORAGE_KEY = 'AUTOCRAFT_DEMO_SESSION';
 const DEMO_SESSION_MODE_KEY = 'AUTOCRAFT_DEMO_SESSION_MODE';
 const DEMO_INTEGRATIONS_STORAGE_KEY = 'AUTOCRAFT_DEMO_INTEGRATIONS';
 const DEMO_TENANTS_STORAGE_KEY = 'AUTOCRAFT_DEMO_TENANTS_V1';
+const LIVE_TENANTS_MIRROR_KEY = 'AUTOCRAFT_LIVE_TENANTS_MIRROR_V1';
+const PLATFORM_SEED_SKIP_KEY = 'AUTOCRAFT_PLATFORM_SEEDED_V1';
 const DEMO_DEVELOPERS_STORAGE_KEY = 'AUTOCRAFT_DEMO_DEVELOPERS_V1';
 const DEMO_AUDIT_LOGS_STORAGE_KEY = 'AUTOCRAFT_DEMO_AUDIT_LOGS_V1';
 const DEMO_PASSWORD_HASHES_KEY = 'AUTOCRAFT_DEMO_PWD_HASHES_V1';
@@ -47,34 +50,97 @@ export type TenantModuleKey =
   | 'customers'
   | 'inventory'
   | 'warranty'
-  | 'billing'
+  | 'sales_billing'
   | 'accounting'
-  | 'analytics';
+  | 'security_audit_vat'
+  | 'trade_reports'
+  | 'analytics'
+  | 'billing';
 
 export const ALL_TENANT_MODULES: Array<{
   key: TenantModuleKey;
   label: string;
   description: string;
+  category: 'core' | 'integration';
   isMandatory?: boolean;
 }> = [
-  { key: 'jobcards', label: 'Job Cards & Bays', description: 'Vehicle intake, bay dispatch, technician allocation & gate locks', isMandatory: true },
-  { key: 'customers', label: 'Customer Garages', description: 'Owner profiles, multi-vehicle history & service reminders' },
-  { key: 'inventory', label: 'Spare Parts Master', description: 'SKU inventory, barcode lookup, POs & OTC counter sales' },
-  { key: 'warranty', label: 'Warranty & Claims', description: 'OEM warranty records, claim lifecycle & insurance tracking' },
-  { key: 'billing', label: 'Invoicing & IRD Tax', description: '13% Nepal VAT CBMS IRD tax invoices, Fonepay/connectIPS & gate passes' },
-  { key: 'accounting', label: 'GL & VAT Ledger', description: 'Double-entry journals, trial balance, P&L & IRD VAT register' },
-  { key: 'analytics', label: 'BI & Performance', description: 'Bay efficiency, parts margin & revenue analytics' },
+  {
+    key: 'jobcards',
+    label: 'Job Cards & Bays',
+    description: 'Vehicle intake, bay dispatch, technician allocation & gate locks',
+    category: 'core',
+    isMandatory: true,
+  },
+  {
+    key: 'customers',
+    label: 'Customer Garages',
+    description: 'Owner profiles, passenger UIDs, multi-vehicle history & service reminders',
+    category: 'core',
+  },
+  {
+    key: 'inventory',
+    label: 'Spare Parts Master & Inventory',
+    description: 'SKU inventory, IoT barcode lookup, stock valuation, POs & OTC counter sales',
+    category: 'core',
+  },
+  {
+    key: 'warranty',
+    label: 'Warranty & Claims',
+    description: 'OEM warranty records, claim lifecycle & insurance tracking',
+    category: 'core',
+  },
+  {
+    key: 'sales_billing',
+    label: 'Sales & Purchase',
+    description: 'Orders, challans, quotations, manual invoice register, sales/purchase returns, payment collection, area/agent & price history',
+    category: 'core',
+  },
+  {
+    key: 'accounting',
+    label: 'Financial Accounting',
+    description: 'Shared double-entry GL, Chart of Accounts, Cash/Bank/Journal Vouchers, Cash & Bank Books, Bank Reconciliation, AR/AP Aging, Trial Balance, P&L, Balance Sheet & Cash Flow',
+    category: 'core',
+  },
+  {
+    key: 'security_audit_vat',
+    label: 'Security, Audit & VAT',
+    description: 'Role-based rights, voucher & auditor locking, encrypted backups, audit trails & statutory VAT registers',
+    category: 'core',
+  },
+  {
+    key: 'trade_reports',
+    label: 'Trade & Reports',
+    description: 'Post-dated cheques, POS & customised billing, sales/marketing reports, LC & import costing, Word/Excel/HTML exports',
+    category: 'core',
+  },
+  {
+    key: 'analytics',
+    label: 'BI & Performance',
+    description: 'Bay efficiency, parts margin, revenue & executive KPI analytics',
+    category: 'core',
+  },
+  {
+    key: 'billing',
+    label: 'Invoicing & IRD Tax (Optional Integration)',
+    description: 'IRD electronic tax invoices, IRD credit notes, CBMS real-time submission/verification/sync, Cashier Day Book & IRD error logs',
+    category: 'integration',
+  },
 ];
 
+export const CORE_TENANT_MODULES: TenantModuleKey[] = ALL_TENANT_MODULES
+  .filter((m) => m.category === 'core')
+  .map((m) => m.key);
+
 export const DEFAULT_ENABLED_MODULES: TenantModuleKey[] = ALL_TENANT_MODULES.map((m) => m.key);
-export const ONBOARDING_DEFAULT_MODULES: TenantModuleKey[] = ['jobcards'];
+export const ONBOARDING_DEFAULT_MODULES: TenantModuleKey[] = [...CORE_TENANT_MODULES];
 
 const VALID_MODULE_KEY_SET = new Set<string>(DEFAULT_ENABLED_MODULES);
 
 /**
  * Enforces AutoCraft Pro module rules:
  * 1. Job Cards & Bays (`jobcards`) is always mandatory.
- * 2. If Invoicing & IRD Tax (`billing`) is enabled, GL & VAT Ledger (`accounting`) is enabled by default.
+ * 2. Financial Accounting (`accounting`) is a shared core module available independently of IRD (`billing`).
+ * 3. Enabling IRD (`billing`) ensures `accounting` and `sales_billing` remain enabled, while disabling IRD NEVER disables accounting or core modules.
  */
 export function enforceModuleDependencies(modules?: TenantModuleKey[] | null): TenantModuleKey[] {
   const picked = new Set<TenantModuleKey>(['jobcards']);
@@ -87,6 +153,7 @@ export function enforceModuleDependencies(modules?: TenantModuleKey[] | null): T
   }
   if (picked.has('billing')) {
     picked.add('accounting');
+    picked.add('sales_billing');
   }
   return ALL_TENANT_MODULES.map((m) => m.key).filter((k) => picked.has(k));
 }
@@ -102,22 +169,20 @@ export function toggleTenantModuleWithDependencies(
   const next = new Set<TenantModuleKey>(normalized);
 
   if (key === 'jobcards') {
-    // Mandatory default module — cannot be disabled
     next.add('jobcards');
     return enforceModuleDependencies(Array.from(next));
   }
 
   if (next.has(key)) {
-    // GL & VAT Ledger cannot be turned off while Invoicing & IRD Tax is active
     if (key === 'accounting' && next.has('billing')) {
       return enforceModuleDependencies(Array.from(next));
     }
     next.delete(key);
   } else {
     next.add(key);
-    // Selecting Invoicing & IRD Tax automatically selects GL & VAT Ledger by default
     if (key === 'billing') {
       next.add('accounting');
+      next.add('sales_billing');
     }
   }
 
@@ -125,14 +190,52 @@ export function toggleTenantModuleWithDependencies(
 }
 
 /**
- * Returns true when the tenant has CBMS/IRD Invoicing & Tax enabled.
- * Returns false when the tenant runs in Non-IRD Sales & Billing mode (Estimate Bills, Gate Passes & Manual Invoice Register).
+ * Returns true when the tenant has CBMS/IRD Invoicing & Tax (`billing`) enabled.
+ * Returns false when the tenant runs in Non-IRD configuration (full Sales & Purchase + Shared Financial Accounting + VAT without CBMS electronic tax invoices).
  */
 export function isIrdBillingMode(tenant?: Pick<TenantInfo, 'enabledModules'> | null): boolean {
   if (!tenant || !Array.isArray(tenant.enabledModules) || tenant.enabledModules.length === 0) {
     return true;
   }
   return tenant.enabledModules.includes('billing');
+}
+
+export function getTenantBillingMode(
+  tenant?: Pick<TenantInfo, 'enabledModules'> | null
+): 'non_ird' | 'ird_integrated' {
+  return isIrdBillingMode(tenant) ? 'ird_integrated' : 'non_ird';
+}
+
+/**
+ * Checks if a tenant is entitled to a given module.
+ * Preserves backward compatibility for legacy tenants provisioned before `sales_billing`, `security_audit_vat`,
+ * and `trade_reports` were added as explicit entitlement keys.
+ */
+export function hasTenantModule(
+  tenant: Pick<TenantInfo, 'enabledModules'> | null | undefined,
+  moduleKey: TenantModuleKey
+): boolean {
+  if (moduleKey === 'jobcards') return true;
+  if (!tenant || !Array.isArray(tenant.enabledModules) || tenant.enabledModules.length === 0) {
+    return true;
+  }
+  if (tenant.enabledModules.includes(moduleKey)) return true;
+
+  // Backward compatibility for existing tenants provisioned with the legacy 7-key set:
+  // if they did not explicitly configure the newly introduced modules, grant them core access cleanly.
+  const hasNewModuleKeysConfigured =
+    tenant.enabledModules.includes('sales_billing') ||
+    tenant.enabledModules.includes('security_audit_vat') ||
+    tenant.enabledModules.includes('trade_reports');
+
+  if (!hasNewModuleKeysConfigured) {
+    if (moduleKey === 'sales_billing') return true;
+    if (moduleKey === 'accounting') return true;
+    if (moduleKey === 'security_audit_vat') return true;
+    if (moduleKey === 'trade_reports') return true;
+  }
+
+  return false;
 }
 
 export interface AuthProvisionStatus {
@@ -429,6 +532,8 @@ export function normalizeCompanySlug(companyInput: string): string {
   cleaned = cleaned.replace(/^https?:\/\//, '').split('/')[0];
   if (cleaned.endsWith(`.${APP_ROOT_DOMAIN}`)) {
     cleaned = cleaned.slice(0, -(`.${APP_ROOT_DOMAIN}`).length);
+  } else if (cleaned.endsWith('.autocraftpro.com.np')) {
+    cleaned = cleaned.slice(0, -'.autocraftpro.com.np'.length);
   } else if (cleaned.endsWith('.autocraftpro.com')) {
     cleaned = cleaned.slice(0, -'.autocraftpro.com'.length);
   }
@@ -436,6 +541,74 @@ export function normalizeCompanySlug(companyInput: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 63);
+}
+
+function compactCompanyKey(value: string): string {
+  return normalizeCompanySlug(value).replace(/[^a-z0-9]/g, '');
+}
+
+export function matchesTenantCompanyInput(
+  tenant: Pick<TenantRecord, 'subdomain' | 'companyName'>,
+  companyInput: string
+): boolean {
+  const cleanInput = companyInput.trim().toLowerCase();
+  const slug = normalizeCompanySlug(companyInput);
+  const compactInput = compactCompanyKey(companyInput);
+  if (!cleanInput || slug.length < 2) return false;
+
+  const sub = tenant.subdomain.trim().toLowerCase();
+  const compactSub = sub.replace(/[^a-z0-9]/g, '');
+  const companyLower = tenant.companyName.trim().toLowerCase();
+  const companySlug = normalizeCompanySlug(tenant.companyName);
+  const compactCompany = compactCompanyKey(tenant.companyName);
+
+  if (
+    sub === slug ||
+    companyLower === cleanInput ||
+    companySlug === slug ||
+    (compactInput.length >= 2 && (compactSub === compactInput || compactCompany === compactInput))
+  ) {
+    return true;
+  }
+
+  // Allow clean prefix matching (e.g., "genoraservice" matching "Genora Service Center")
+  if (
+    compactInput.length >= 4 &&
+    (compactCompany.startsWith(compactInput) || compactSub.startsWith(compactInput))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+export function readLiveTenantsMirror(): TenantRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw =
+      window.localStorage.getItem(LIVE_TENANTS_MIRROR_KEY) ??
+      window.sessionStorage.getItem(LIVE_TENANTS_MIRROR_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as TenantRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLiveTenantsMirror(tenants: TenantRecord[]): void {
+  if (typeof window === 'undefined') return;
+  const serialized = JSON.stringify(tenants);
+  try {
+    window.localStorage.setItem(LIVE_TENANTS_MIRROR_KEY, serialized);
+  } catch {
+    // Ignore storage restrictions
+  }
+  try {
+    window.sessionStorage.setItem(LIVE_TENANTS_MIRROR_KEY, serialized);
+  } catch {
+    // Ignore storage restrictions
+  }
 }
 
 export function isDeveloperSubdomainHost(): boolean {
@@ -512,15 +685,19 @@ export function syncBrowserToTenantSubdomain(
 
   setActiveTenantSubdomain(clean);
 
-  // On the production custom domain (autocraftpro.com.np), route to <tenant>.autocraftpro.com.np
+  // On the production custom domain (autocraftpro.net), optionally redirect to
+  // <tenant>.autocraftpro.net when wildcard DNS + SSL is configured (VITE_ENABLE_SUBDOMAIN_REDIRECT=true).
+  // Otherwise, stay on the apex domain with /workspace?tenant=<clean> so sign-in works immediately.
   const host = window.location.hostname.toLowerCase();
-  if (host === APP_ROOT_DOMAIN || host === `www.${APP_ROOT_DOMAIN}`) {
+  const envMeta = (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
+  const shouldRedirectSubdomain = envMeta.VITE_ENABLE_SUBDOMAIN_REDIRECT === 'true';
+  if (shouldRedirectSubdomain && (host === APP_ROOT_DOMAIN || host === `www.${APP_ROOT_DOMAIN}`)) {
     const demoSuffix = options?.demo ? '?demo=1' : '';
     window.location.assign(`${window.location.protocol}//${clean}.${APP_ROOT_DOMAIN}/${demoSuffix}`);
     return;
   }
 
-  // On Cloud Run / preview / localhost / Firebase Hosting, reflect the workspace portal & tenant cleanly
+  // Reflect the workspace portal & tenant cleanly in the address bar
   syncBrowserPortalPath('/workspace', {
     tenant: clean,
     ...(options?.demo ? { demo: '1' } : {}),
@@ -574,10 +751,22 @@ async function hashSandboxPassword(email: string, password: string): Promise<str
 export async function setDemoAccountPassword(email: string, password: string): Promise<void> {
   if (typeof window === 'undefined') return;
   try {
-    const raw = window.sessionStorage.getItem(DEMO_PASSWORD_HASHES_KEY);
+    const raw =
+      window.localStorage.getItem(DEMO_PASSWORD_HASHES_KEY) ??
+      window.sessionStorage.getItem(DEMO_PASSWORD_HASHES_KEY);
     const map: Record<string, string> = raw ? JSON.parse(raw) : {};
     map[email.trim().toLowerCase()] = await hashSandboxPassword(email, password);
-    window.sessionStorage.setItem(DEMO_PASSWORD_HASHES_KEY, JSON.stringify(map));
+    const serialized = JSON.stringify(map);
+    try {
+      window.localStorage.setItem(DEMO_PASSWORD_HASHES_KEY, serialized);
+    } catch {
+      // Ignore storage errors
+    }
+    try {
+      window.sessionStorage.setItem(DEMO_PASSWORD_HASHES_KEY, serialized);
+    } catch {
+      // Ignore storage errors
+    }
   } catch {
     // Ignore storage errors
   }
@@ -586,7 +775,9 @@ export async function setDemoAccountPassword(email: string, password: string): P
 export async function verifyDemoAccountPassword(email: string, password: string): Promise<boolean> {
   if (typeof window === 'undefined') return password.length >= 6;
   try {
-    const raw = window.sessionStorage.getItem(DEMO_PASSWORD_HASHES_KEY);
+    const raw =
+      window.localStorage.getItem(DEMO_PASSWORD_HASHES_KEY) ??
+      window.sessionStorage.getItem(DEMO_PASSWORD_HASHES_KEY);
     const map: Record<string, string> = raw ? JSON.parse(raw) : {};
     const storedHash = map[email.trim().toLowerCase()];
     if (!storedHash) {
@@ -617,7 +808,7 @@ function readDemoAuditLogs(): DeveloperAuditLogRecord[] {
       action: 'TENANT_ONBOARDED',
       targetType: 'tenant',
       targetId: 'lavish',
-      summary: 'Provisioned Lavish Mobility (lavish.autocraftpro.com.np) with verified admin account.',
+      summary: 'Provisioned Lavish Mobility (lavish.autocraftpro.net) with verified admin account.',
       actorEmail: BOOTSTRAPPED_DEVELOPER_EMAIL,
       actorUid: 'bootstrapped_super_dev',
       createdAt: '2025-11-12T08:30:00.000Z',
@@ -627,7 +818,7 @@ function readDemoAuditLogs(): DeveloperAuditLogRecord[] {
       action: 'DEVELOPER_ADDED',
       targetType: 'developer',
       targetId: 'dev_platform_ops',
-      summary: 'Authorized AutoCraft Platform Ops (dev@autocraftpro.com.np) as Platform Engineer.',
+      summary: 'Authorized AutoCraft Platform Ops (dev@autocraftpro.net) as Platform Engineer.',
       actorEmail: BOOTSTRAPPED_DEVELOPER_EMAIL,
       actorUid: 'bootstrapped_super_dev',
       createdAt: '2026-01-10T09:00:00.000Z',
@@ -747,7 +938,7 @@ function getDefaultDemoDevelopers(): DeveloperAccount[] {
     },
     {
       uid: 'dev_platform_ops',
-      email: 'dev@autocraftpro.com.np',
+      email: 'dev@autocraftpro.net',
       name: 'AutoCraft Platform Ops',
       role: 'Platform Engineer',
       isActive: true,
@@ -1105,31 +1296,57 @@ function getDefaultDemoTenants(): TenantRecord[] {
   ];
 }
 
+function markPlatformTenantSeedSuppressed(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PLATFORM_SEED_SKIP_KEY, '1');
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+function isPlatformTenantSeedSuppressed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(PLATFORM_SEED_SKIP_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 function readDemoTenants(): TenantRecord[] {
   if (typeof window === 'undefined') return getDefaultDemoTenants();
   try {
-    const raw = window.sessionStorage.getItem(DEMO_TENANTS_STORAGE_KEY);
-    if (!raw) {
+    const raw =
+      window.localStorage.getItem(DEMO_TENANTS_STORAGE_KEY) ??
+      window.sessionStorage.getItem(DEMO_TENANTS_STORAGE_KEY);
+    if (raw === null) {
       const defaults = getDefaultDemoTenants();
-      window.sessionStorage.setItem(DEMO_TENANTS_STORAGE_KEY, JSON.stringify(defaults));
+      writeDemoTenants(defaults);
       return defaults;
     }
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
+    if (Array.isArray(parsed)) {
       return parsed as TenantRecord[];
     }
   } catch {
-    // Fallback to defaults
+    // Fallback to defaults only if storage is corrupted
   }
   return getDefaultDemoTenants();
 }
 
 function writeDemoTenants(tenants: TenantRecord[]): void {
   if (typeof window === 'undefined') return;
+  const serialized = JSON.stringify(tenants);
   try {
-    window.sessionStorage.setItem(DEMO_TENANTS_STORAGE_KEY, JSON.stringify(tenants));
+    window.localStorage.setItem(DEMO_TENANTS_STORAGE_KEY, serialized);
   } catch {
-    // Ignore storage quota issues
+    // Ignore localStorage quota issues
+  }
+  try {
+    window.sessionStorage.setItem(DEMO_TENANTS_STORAGE_KEY, serialized);
+  } catch {
+    // Ignore sessionStorage quota issues
   }
 }
 
@@ -1291,7 +1508,9 @@ export const apiClient = {
   }> {
     const cleanInput = companyInput.trim().toLowerCase();
     const slug = normalizeCompanySlug(companyInput);
-    const normalizedEmail = (email || '').trim().toLowerCase();
+    const compactSlug = compactCompanyKey(companyInput);
+    const rawEmail = (email || '').trim();
+    const normalizedEmail = rawEmail.toLowerCase();
 
     if (!cleanInput || slug.length < 2) {
       return { tenant: null, status: 'not_found' };
@@ -1299,12 +1518,9 @@ export const apiClient = {
 
     if (isUsingDemoFallback()) {
       const demoTenants = readDemoTenants();
-      const matched = demoTenants.find(
-        (t) =>
-          t.subdomain.toLowerCase() === slug ||
-          t.companyName.toLowerCase() === cleanInput ||
-          normalizeCompanySlug(t.companyName) === slug
-      );
+      const matched =
+        demoTenants.find((t) => matchesTenantCompanyInput(t, companyInput)) ||
+        readLiveTenantsMirror().find((t) => matchesTenantCompanyInput(t, companyInput));
       if (!matched) {
         return { tenant: null, status: 'not_found' };
       }
@@ -1323,57 +1539,77 @@ export const apiClient = {
     }
 
     // Live Firestore lookup:
-    // 1. Try direct doc get by normalized subdomain (works for both Tenant Admin and Platform Developer via rules)
+    // 1. Try direct doc get by normalized subdomain and compact slug (works for Tenant Admin & Developer via rules)
     let matched: TenantRecord | null = null;
-    if (SUBDOMAIN_PATTERN.test(slug)) {
+    let sawPermissionDenied = false;
+    const directCandidates = Array.from(
+      new Set([slug, compactSlug].filter((candidate) => SUBDOMAIN_PATTERN.test(candidate)))
+    );
+
+    for (const candidate of directCandidates) {
+      if (matched) break;
       try {
-        const directSnap = await getDoc(doc(db, 'tenants', slug));
+        const directSnap = await getDoc(doc(db, 'tenants', candidate));
         if (directSnap.exists()) {
           matched = normalizeTenantDoc(directSnap.id, directSnap.data() as Record<string, unknown>);
         }
-      } catch {
-        // Permission denied means the tenant exists for someone else (unauthorized) or cannot be read
+      } catch (err) {
+        const errCode =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: string }).code)
+            : '';
+        const errMsg = err instanceof Error ? err.message.toLowerCase() : '';
+        if (errCode.includes('permission-denied') || errMsg.includes('permission')) {
+          // Per firestore.rules, resource == null is allowed; permission-denied proves the tenant doc exists for another owner
+          sawPermissionDenied = true;
+        }
       }
     }
 
-    // 2. Fallback: search accessible tenants by company name (for Developer or owned tenant)
+    // 2. Fallback: search accessible tenants by company name / compact slug (for Developer or owned tenant)
+    if (!matched && isDeveloper) {
+      try {
+        const allTenants = await this.listAllTenants();
+        matched = allTenants.find((t) => matchesTenantCompanyInput(t, companyInput)) || null;
+      } catch {
+        // Secondary (non-bootstrapped) developers may not have list permission; fall through to owner/email queries
+      }
+    }
+
     if (!matched) {
-      if (isDeveloper) {
-        try {
-          const allTenants = await this.listAllTenants();
-          matched =
-            allTenants.find(
-              (t) =>
-                t.subdomain.toLowerCase() === slug ||
-                t.companyName.toLowerCase() === cleanInput ||
-                normalizeCompanySlug(t.companyName) === slug
-            ) || null;
-        } catch {
-          // Ignore list error for non-bootstrapped secondary dev if not matched by direct slug
-        }
-      } else {
-        const [byOwner, byEmail] = await Promise.all([
-          getDocs(query(collection(db, 'tenants'), where('ownerUid', '==', uid))),
-          normalizedEmail
-            ? getDocs(query(collection(db, 'tenants'), where('adminEmail', '==', normalizedEmail)))
-            : Promise.resolve(null),
-        ]);
-        const docs = [...byOwner.docs, ...(byEmail ? byEmail.docs : [])];
-        const unique = new Map<string, TenantRecord>();
-        docs.forEach((d) => {
+      const queries: Array<Promise<Awaited<ReturnType<typeof getDocs>> | null>> = [
+        getDocs(query(collection(db, 'tenants'), where('ownerUid', '==', uid))).catch(() => null),
+      ];
+      if (normalizedEmail) {
+        queries.push(
+          getDocs(query(collection(db, 'tenants'), where('adminEmail', '==', normalizedEmail))).catch(
+            () => null
+          )
+        );
+      }
+      if (rawEmail && rawEmail !== normalizedEmail) {
+        queries.push(
+          getDocs(query(collection(db, 'tenants'), where('adminEmail', '==', rawEmail))).catch(
+            () => null
+          )
+        );
+      }
+      const results = await Promise.all(queries);
+      const unique = new Map<string, TenantRecord>();
+      results.forEach((snap) => {
+        if (!snap) return;
+        snap.docs.forEach((d) => {
           unique.set(d.id, normalizeTenantDoc(d.id, d.data() as Record<string, unknown>));
         });
-        matched =
-          Array.from(unique.values()).find(
-            (t) =>
-              t.subdomain.toLowerCase() === slug ||
-              t.companyName.toLowerCase() === cleanInput ||
-              normalizeCompanySlug(t.companyName) === slug
-          ) || null;
-      }
+      });
+      matched =
+        Array.from(unique.values()).find((t) => matchesTenantCompanyInput(t, companyInput)) || null;
     }
 
     if (!matched) {
+      if (sawPermissionDenied) {
+        return { tenant: null, status: 'unauthorized' };
+      }
       return { tenant: null, status: 'not_found' };
     }
 
@@ -1442,27 +1678,48 @@ export const apiClient = {
       } catch {
         allTenants = [];
       }
-      if (allTenants.length === 0 && email?.trim().toLowerCase() === BOOTSTRAPPED_DEVELOPER_EMAIL) {
-        const defaultCreated = await this.createTenantAsDeveloper(
-          {
-            companyName: DEFAULT_COMPANY_NAME,
-            subdomain: DEFAULT_SUBDOMAIN,
-            adminEmail: email || BOOTSTRAPPED_DEVELOPER_EMAIL,
-            adminPassword: '',
-            panVatNumber: '609812453',
-            city: 'Kathmandu',
-            address: 'Ring Road, Sukedhara-04, Kathmandu',
-            contactNumber: '+977-1-4378912',
-            fiscalYear: '2081/2082',
-            storageQuotaMb: 10240,
-            bandwidthQuotaGb: 500,
-            maxStaffUsers: 40,
-          },
-          uid,
-          { skipAuthProvisioning: true }
-        );
-        setActiveTenantSubdomain(defaultCreated.subdomain);
-        return { tenant: defaultCreated, allTenants: [defaultCreated], status: 'ok' };
+
+      if (allTenants.length > 0) {
+        markPlatformTenantSeedSuppressed();
+      } else if (
+        email?.trim().toLowerCase() === BOOTSTRAPPED_DEVELOPER_EMAIL &&
+        !isPlatformTenantSeedSuppressed()
+      ) {
+        // Only auto-provision the starter tenant on a brand-new empty platform that has no prior tenant audit history.
+        // If a tenant was previously deleted or onboarded, NEVER resurrect deleted tenants on refresh.
+        let hasPriorTenantHistory = false;
+        try {
+          const priorLogs = await this.listDeveloperAuditLogs();
+          hasPriorTenantHistory = priorLogs.some((log) => log.targetType === 'tenant');
+        } catch {
+          hasPriorTenantHistory = false;
+        }
+
+        if (hasPriorTenantHistory) {
+          markPlatformTenantSeedSuppressed();
+        } else {
+          const defaultCreated = await this.createTenantAsDeveloper(
+            {
+              companyName: DEFAULT_COMPANY_NAME,
+              subdomain: DEFAULT_SUBDOMAIN,
+              adminEmail: email || BOOTSTRAPPED_DEVELOPER_EMAIL,
+              adminPassword: '',
+              panVatNumber: '609812453',
+              city: 'Kathmandu',
+              address: 'Ring Road, Sukedhara-04, Kathmandu',
+              contactNumber: '+977-1-4378912',
+              fiscalYear: '2081/2082',
+              storageQuotaMb: 10240,
+              bandwidthQuotaGb: 500,
+              maxStaffUsers: 40,
+            },
+            uid,
+            { skipAuthProvisioning: true }
+          );
+          markPlatformTenantSeedSuppressed();
+          setActiveTenantSubdomain(defaultCreated.subdomain);
+          return { tenant: defaultCreated, allTenants: [defaultCreated], status: 'ok' };
+        }
       }
 
       const preferredSub = getActiveTenantSubdomain();
@@ -1989,11 +2246,18 @@ export const apiClient = {
     }
     requireVerifiedUid();
     try {
-      const snap = await getDocs(collection(db, 'tenants'));
+      let snap;
+      try {
+        snap = await getDocsFromServer(collection(db, 'tenants'));
+      } catch {
+        snap = await getDocs(collection(db, 'tenants'));
+      }
       const list = snap.docs.map((d) =>
         normalizeTenantDoc(d.id, d.data() as Record<string, unknown>)
       );
-      return list.sort((a, b) => a.companyName.localeCompare(b.companyName));
+      const sorted = list.sort((a, b) => a.companyName.localeCompare(b.companyName));
+      writeLiveTenantsMirror(sorted);
+      return sorted;
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, 'tenants');
     }
@@ -2176,10 +2440,19 @@ export const apiClient = {
         createdAt: now,
         updatedAt: now,
       });
-      return {
+      const createdWithAuth: TenantRecord = {
         ...normalized,
         authProvisionStatus,
       };
+      // Keep local mirror synced (and preserve fallback password when Firebase Email/Password is disabled)
+      const mirror = readLiveTenantsMirror().filter(
+        (t) => t.subdomain.toLowerCase() !== cleanSub && t.id.toLowerCase() !== cleanSub
+      );
+      writeLiveTenantsMirror([...mirror, createdWithAuth]);
+      if (authProvisionStatus && !authProvisionStatus.authCreated && adminPassword) {
+        await setDemoAccountPassword(cleanAdminEmail, adminPassword);
+      }
+      return createdWithAuth;
     } catch (err) {
       if (err instanceof Error && err.message.includes('already onboarded')) {
         throw err;
@@ -2321,17 +2594,40 @@ export const apiClient = {
   /**
    * Platform Developer Only: remove a tenant record from the registry.
    */
-  async deleteTenantAsDeveloper(subdomain: string): Promise<{ deleted: boolean }> {
+  async deleteTenantAsDeveloper(
+    subdomain: string,
+    tenantDocId?: string
+  ): Promise<{ deleted: boolean }> {
     const cleanSub = subdomain.trim().toLowerCase();
-    if (isUsingDemoFallback()) {
-      const target = readDemoTenants().find((t) => t.subdomain === cleanSub);
-      const list = readDemoTenants().filter((t) => t.subdomain !== cleanSub);
-      writeDemoTenants(list);
-      try {
+    const cleanDocId = (tenantDocId || cleanSub).trim().toLowerCase();
+    markPlatformTenantSeedSuppressed();
+
+    // Remove any cached demo tenant entries and active subdomain reference regardless of mode
+    try {
+      if (typeof window !== 'undefined') {
+        if (window.sessionStorage.getItem(SUBDOMAIN_STORAGE_KEY) === cleanSub) {
+          window.sessionStorage.removeItem(SUBDOMAIN_STORAGE_KEY);
+        }
         window.sessionStorage.removeItem(`${DEMO_TENANT_DB_PREFIX}${cleanSub}`);
-      } catch {
-        // Ignore storage error
+        window.localStorage.removeItem(`${DEMO_TENANT_DB_PREFIX}${cleanSub}`);
       }
+    } catch {
+      // Ignore storage error
+    }
+
+    if (isUsingDemoFallback()) {
+      const current = readDemoTenants();
+      const target = current.find(
+        (t) =>
+          t.subdomain.toLowerCase() === cleanSub ||
+          t.id.toLowerCase() === cleanDocId
+      );
+      const list = current.filter(
+        (t) =>
+          t.subdomain.toLowerCase() !== cleanSub &&
+          t.id.toLowerCase() !== cleanDocId
+      );
+      writeDemoTenants(list);
       await this.recordDeveloperAuditLog({
         action: 'TENANT_REMOVED',
         targetType: 'tenant',
@@ -2340,9 +2636,31 @@ export const apiClient = {
       });
       return { deleted: true };
     }
+
     requireVerifiedUid();
     try {
-      await deleteDoc(doc(db, 'tenants', cleanSub));
+      // Delete primary tenant document by exact Firestore doc ID
+      await deleteDoc(doc(db, 'tenants', cleanDocId));
+      // Also delete by normalized subdomain if it differs from the doc ID
+      if (cleanSub && cleanSub !== cleanDocId) {
+        await deleteDoc(doc(db, 'tenants', cleanSub)).catch(() => undefined);
+      }
+      // Also clean any fallback matching documents queried by subdomain field
+      try {
+        const extraSnap = await getDocs(
+          query(collection(db, 'tenants'), where('subdomain', '==', cleanSub))
+        );
+        await Promise.all(extraSnap.docs.map((d) => deleteDoc(d.ref)));
+      } catch {
+        // Non-fatal if already deleted
+      }
+
+      // Remove from local live mirror so deleted tenants never resurface
+      const nextMirror = readLiveTenantsMirror().filter(
+        (t) => t.subdomain.toLowerCase() !== cleanSub && t.id.toLowerCase() !== cleanDocId
+      );
+      writeLiveTenantsMirror(nextMirror);
+
       await this.recordDeveloperAuditLog({
         action: 'TENANT_REMOVED',
         targetType: 'tenant',
@@ -2351,7 +2669,7 @@ export const apiClient = {
       });
       return { deleted: true };
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `tenants/${cleanSub}`);
+      handleFirestoreError(err, OperationType.DELETE, `tenants/${cleanDocId}`);
     }
   },
 

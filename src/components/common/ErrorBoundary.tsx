@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 import { getFirebaseUpgradeLink } from '../../firebase';
 
 interface ErrorBoundaryProps {
@@ -68,25 +69,28 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   render(): React.ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F1F5F9] flex items-center justify-center p-6 font-sans text-[#0F172A]">
-          <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-[#E2E8F0] overflow-hidden">
-            <div className="bg-[#0F3D5E] text-white px-6 py-4 flex items-center space-x-3">
-              <div className="w-9 h-9 rounded-xl bg-red-500/20 border border-red-400/40 flex items-center justify-center">
-                <AlertTriangle className="w-5 h-5 text-red-300" />
+        <div className="min-h-screen bg-[#F4F6F9] flex items-center justify-center p-6 font-sans text-[#0F172A]">
+          <div className="max-w-md w-full bg-white rounded-xl border border-[#E2E8F0] overflow-hidden">
+            <div className="bg-white border-b border-[#E2E8F0] px-6 py-4 flex items-center justify-between gap-3">
+              <div className="flex flex-col gap-1.5 min-w-0">
+                <BrandLogo size="sm" />
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold text-[#0F172A] tracking-tight truncate">Service Interrupted</h2>
+                  <p className="text-xs text-[#64748B] truncate">Data synchronization encountered an error</p>
+                </div>
               </div>
-              <div>
-                <h2 className="text-sm font-bold tracking-tight">AutoCraft Pro — Service Interrupted</h2>
-                <p className="text-[11px] text-sky-200">Data synchronization encountered an error</p>
+              <div className="w-9 h-9 rounded-lg bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-[#DC2626]" />
               </div>
             </div>
             <div className="p-6 space-y-4 text-xs">
-              <p className="text-[#0F172A] leading-relaxed bg-red-50 border border-red-200 rounded-xl p-3.5 text-red-800 break-words">
+              <p className="leading-relaxed bg-red-50 border border-red-200 rounded-lg p-3.5 text-red-800 break-words">
                 {this.state.errorMessage}
               </p>
 
               {this.state.isQuotaError && (
-                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1.5">
-                  <p className="font-bold">Daily Free-Tier Quota Reached</p>
+                <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 space-y-1.5">
+                  <p className="font-semibold">Daily Free-Tier Quota Reached</p>
                   <p>
                     The free-tier database quota resets the next day. Details are listed under the Spark plan column for Firestore Enterprise edition.
                   </p>
@@ -95,7 +99,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                       href={getFirebaseUpgradeLink()}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-block font-bold text-[#0284C7] underline"
+                      className="inline-block font-semibold text-[#2450e6] underline"
                     >
                       Open Firestore Database Upgrade Options
                     </a>
@@ -106,7 +110,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               <button
                 type="button"
                 onClick={this.handleReload}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#0EA5E9] hover:bg-[#0284C7] text-white font-bold flex items-center justify-center space-x-2 transition shadow-sm"
+                className="w-full py-2.5 px-4 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold flex items-center justify-center space-x-2 transition"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>Reload AutoCraft Pro</span>

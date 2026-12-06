@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import {
   findOrClaimTenantUser,
   findTenantBySubdomain,
+  getTenantBillingConfig,
   type TenantRow,
   type TenantUserRow,
 } from '../db.ts';
@@ -17,7 +18,7 @@ export interface TenantAuthenticatedRequest extends Request {
 }
 
 /**
- * Extracts tenant subdomain from req.hostname (e.g., `lavish` from `lavish.autocraftpro.com.np`).
+ * Extracts tenant subdomain from req.hostname (e.g., `lavish` from `lavish.autocraftpro.net`).
  * On localhost, 127.0.0.1, .run.app, .web.app, .firebaseapp.com, or .ai.studio, reads the
  * `x-tenant-subdomain` header or falls back to 'lavish'.
  */
@@ -41,13 +42,11 @@ export function extractSubdomainFromRequest(req: Request): string | null {
     return DEFAULT_TENANT_SUBDOMAIN;
   }
 
-  // Handle two-part TLDs like .com.np (e.g. lavish.autocraftpro.com.np -> 4 labels)
+  // Handle apex domain autocraftpro.net and www.autocraftpro.net
   const parts = host.split('.').filter(Boolean);
   const isApex =
-    host === 'autocraftpro.com.np' ||
-    host === 'www.autocraftpro.com.np' ||
-    host === 'autocraft.com' ||
-    host === 'www.autocraft.com' ||
+    host === 'autocraftpro.net' ||
+    host === 'www.autocraftpro.net' ||
     parts.length < 3 ||
     parts[0] === 'www';
 
@@ -169,4 +168,42 @@ export async function requireTenantAuth(
     console.error('Tenant middleware error:', err);
     res.status(500).json({ error: 'Internal server error while resolving tenant workspace.' });
   }
+}
+
+/**
+ * Enforces server-side tenant module entitlements (e.g., blocking IRD/CBMS tax
+ * invoice generation when a tenant is in Non-IRD billing mode).
+ */
+export function requireTenantModule(moduleKey: string) {
+  return async (
+    req: TenantAuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    if (!req.tenantId) {
+      res.status(401).json({ error: 'Unauthorized: Missing tenant context.' });
+      return;
+    }
+    try {
+      const cfg = await getTenantBillingConfig(req.tenantId);
+      const hasModule =
+        moduleKey === 'billing'
+          ? cfg.ird_cbms_enabled && cfg.enabled_modules.includes('billing')
+          : cfg.enabled_modules.includes(moduleKey);
+
+      if (!hasModule) {
+        res.status(403).json({
+          error:
+            moduleKey === 'billing'
+              ? 'Forbidden: IRD/CBMS electronic invoicing is not enabled for this Non-IRD tenant.'
+              : `Forbidden: Module "${moduleKey}" is not enabled for this workspace.`,
+        });
+        return;
+      }
+      next();
+    } catch (err) {
+      console.error('Module entitlement check failed:', err);
+      res.status(500).json({ error: 'Failed to verify module entitlement.' });
+    }
+  };
 }

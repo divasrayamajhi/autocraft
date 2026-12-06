@@ -441,7 +441,7 @@ export const ApiIntegrationHub: React.FC<ApiIntegrationHubProps> = ({
               type="button"
               onClick={() => setActiveTab(tab.id)}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
-                active ? 'bg-[#0F3D5E] text-white' : 'text-[#475569] hover:bg-[#F1F5F9]'
+                active ? 'bg-[#2450e6] text-white' : 'text-[#475569] hover:bg-[#F1F5F9]'
               }`}
             >
               <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#0EA5E9]' : 'text-[#64748B]'}`} />
@@ -475,7 +475,7 @@ export const ApiIntegrationHub: React.FC<ApiIntegrationHubProps> = ({
                   <button
                     type="button"
                     onClick={() => handleCopy('fresh_secret', freshlyGeneratedSecret)}
-                    className="p-2 rounded bg-[#0F3D5E] text-white cursor-pointer shrink-0"
+                    className="p-2 rounded bg-[#2450e6] text-white cursor-pointer shrink-0"
                     title="Copy API secret"
                   >
                     {copiedId === 'fresh_secret' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -566,7 +566,7 @@ export const ApiIntegrationHub: React.FC<ApiIntegrationHubProps> = ({
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
               <span>Generate API Key</span>
@@ -721,7 +721,7 @@ export const ApiIntegrationHub: React.FC<ApiIntegrationHubProps> = ({
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
               <span>Add Webhook</span>
@@ -756,7 +756,7 @@ export const ApiIntegrationHub: React.FC<ApiIntegrationHubProps> = ({
                     <button
                       type="button"
                       onClick={() => handleTestWebhook(wh)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0F3D5E] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                     >
                       <Send className="w-3 h-3 text-[#0EA5E9]" />
                       <span>Test Delivery</span>
@@ -867,7 +867,7 @@ export const ApiIntegrationHub: React.FC<ApiIntegrationHubProps> = ({
                   <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />
                   <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
                   <Tooltip />
-                  <Bar dataKey="requestsToday" name="Requests Today" fill="#0F3D5E" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="requestsToday" name="Requests Today" fill="#2450e6" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="rateLimit" name="Rate Limit (req/min)" fill="#0EA5E9" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -955,7 +955,7 @@ export const ApiIntegrationHub: React.FC<ApiIntegrationHubProps> = ({
               <h3 className="text-sm font-bold text-[#0F172A]">REST API Documentation</h3>
             </div>
             <p className="text-xs text-[#475569] leading-relaxed">
-              Base URL: <code className="font-mono text-[#0F3D5E]">https://api.{APP_ROOT_DOMAIN}</code>. All requests require{' '}
+              Base URL: <code className="font-mono text-[#2450e6]">https://api.{APP_ROOT_DOMAIN}</code>. All requests require{' '}
               <code className="font-mono">Authorization: Bearer &lt;api_key&gt;</code> and{' '}
               <code className="font-mono">X-Tenant-Subdomain</code> headers.
             </p>
@@ -1011,7 +1011,7 @@ export const ApiIntegrationHub: React.FC<ApiIntegrationHubProps> = ({
                 <button
                   type="button"
                   onClick={handleRunSandbox}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   <Play className="w-3.5 h-3.5 text-[#0EA5E9]" />
                   <span>Send Sandbox Request</span>

@@ -17,17 +17,17 @@ import {
   Upload,
   XCircle,
 } from 'lucide-react';
-import { TenantRecord } from '../../services/apiClient';
+import { APP_ROOT_DOMAIN, TenantRecord } from '../../services/apiClient';
 import {
   AUTOMOTIVE_BRAND_CATALOG,
   autoSuggestColumnMapping,
-  commitMigrationToTenantWorkspace,
+  commitAndSyncMigrationToTenantWorkspace,
   DuplicatePolicy,
   ERP_SCHEMA_BY_DOMAIN,
   MigrationDomain,
   MigrationHistoryRecord,
   parseMigrationSourceContent,
-  rollbackMigrationCheckpoint,
+  rollbackAndSyncMigrationCheckpoint,
   SAMPLE_MIGRATION_DATA,
   SourceSystemType,
   TenantOnboardingProfile,
@@ -312,35 +312,44 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
       ]);
     }, 750);
 
-    window.setTimeout(() => {
-      const report = commitMigrationToTenantWorkspace({
-        tenant: selectedTenant,
-        branchName: selectedBranch,
-        assignedBrands: selectedBrands,
-        sourceSystem,
-        sourceFileName: sourceFileName || 'pasted_source_data.csv',
-        domain,
-        duplicatePolicy,
-        validatedRows,
-        executedBy: developerEmail,
-      });
-      setExecutionProgress(100);
-      setLiveExecutionLogs(report.logs);
-      setLatestReport(report);
-      onAddMigrationRecord(report);
-      setIsExecuting(false);
-      setStep(7);
-      onNotify(
-        report.failedCount > 0 ? 'error' : 'success',
-        `Migration ${report.id} completed: ${report.succeededCount} imported, ${report.skippedCount} skipped, ${report.failedCount} failed.`
-      );
-    }, 1150);
+    window.setTimeout(async () => {
+      try {
+        const report = await commitAndSyncMigrationToTenantWorkspace({
+          tenant: selectedTenant,
+          branchName: selectedBranch,
+          assignedBrands: selectedBrands,
+          sourceSystem,
+          sourceFileName: sourceFileName || 'pasted_source_data.csv',
+          domain,
+          duplicatePolicy,
+          validatedRows,
+          executedBy: developerEmail,
+        });
+        setExecutionProgress(100);
+        setLiveExecutionLogs(report.logs);
+        setLatestReport(report);
+        onAddMigrationRecord(report);
+        setIsExecuting(false);
+        setStep(7);
+        onNotify(
+          report.failedCount > 0 ? 'error' : 'success',
+          `Migration ${report.id} completed & synced to ${selectedTenant.companyName}: ${report.succeededCount} imported, ${report.skippedCount} skipped, ${report.failedCount} failed.`
+        );
+      } catch (err) {
+        setIsExecuting(false);
+        onNotify(
+          'error',
+          err instanceof Error ? err.message : 'Data migration failed while syncing to tenant workspace.'
+        );
+      }
+    }, 1050);
   };
 
-  const handleRollback = (record: MigrationHistoryRecord) => {
+  const handleRollback = async (record: MigrationHistoryRecord) => {
     if (record.status === 'Rolled Back') return;
+    const matchedTenant = tenants.find((t) => t.subdomain === record.tenantSubdomain);
     if (record.preMigrationSnapshotJson) {
-      rollbackMigrationCheckpoint(record, developerEmail);
+      await rollbackAndSyncMigrationCheckpoint(record, matchedTenant, developerEmail);
     }
     onRollbackMigrationRecord(record.id, developerEmail);
     if (latestReport?.id === record.id) {
@@ -438,7 +447,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                           isDone
                             ? 'bg-[#16A34A] text-white'
                             : isCurrent
-                              ? 'bg-[#0F3D5E] text-white'
+                              ? 'bg-[#2450e6] text-white'
                               : 'bg-[#F1F5F9] text-[#64748B] border border-[#CBD5E1]'
                         }`}
                       >
@@ -446,7 +455,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                       </span>
                       <span
                         className={`text-xs font-semibold ${
-                          isCurrent ? 'text-[#0F3D5E]' : isDone ? 'text-[#0F172A]' : 'text-[#64748B]'
+                          isCurrent ? 'text-[#2450e6]' : isDone ? 'text-[#0F172A]' : 'text-[#64748B]'
                         }`}
                       >
                         {s.title}
@@ -485,11 +494,11 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                   <select
                     value={selectedTenant?.subdomain || ''}
                     onChange={(e) => handleSelectTenant(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                   >
                     {tenants.map((t) => (
                       <option key={t.subdomain} value={t.subdomain}>
-                        {t.companyName} ({t.subdomain}.autocraftpro.com.np)
+                        {t.companyName} ({t.subdomain}.{APP_ROOT_DOMAIN})
                       </option>
                     ))}
                   </select>
@@ -502,7 +511,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                   <select
                     value={selectedBranch}
                     onChange={(e) => setSelectedBranch(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full px-3 py-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                   >
                     {availableBranches.map((br) => (
                       <option key={br} value={br}>
@@ -532,7 +541,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                         onClick={() => toggleBrand(brand)}
                         className={`px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition cursor-pointer truncate ${
                           active
-                            ? 'bg-[#0F3D5E] text-white border-[#0F3D5E]'
+                            ? 'bg-[#2450e6] text-white border-[#2450e6]'
                             : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-white'
                         }`}
                       >
@@ -548,7 +557,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                   type="button"
                   onClick={() => setStep(2)}
                   disabled={!selectedTenant}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                   <span>Continue to Source System</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -616,7 +625,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                         }}
                         className={`p-4 rounded-xl border text-left transition cursor-pointer ${
                           active
-                            ? 'border-[#0F3D5E] bg-[#0F3D5E]/[0.04]'
+                            ? 'border-[#2450e6] bg-[#2450e6]/[0.04]'
                             : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]'
                         }`}
                       >
@@ -649,7 +658,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                 <button
                   type="button"
                   onClick={() => setStep(3)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer"
                 >
                   <span>Continue to Upload &amp; Mapping</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -674,7 +683,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                   <button
                     type="button"
                     onClick={handleLoadSampleTemplate}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F3D5E] cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#2450e6] cursor-pointer whitespace-nowrap"
                   >
                     <Database className="w-3.5 h-3.5 text-[#0284C7]" />
                     <span>Load Sample Legacy Export</span>
@@ -682,7 +691,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                   >
                     <Upload className="w-3.5 h-3.5 text-[#0EA5E9]" />
                     <span>Upload File</span>
@@ -721,7 +730,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                     }
                   }}
                   placeholder="Upload a CSV/SQL/JSON file above, paste tabular data here, or click 'Load Sample Legacy Export'..."
-                  className="w-full px-3 py-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full px-3 py-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                 />
               </div>
 
@@ -770,7 +779,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                                       [field.key]: e.target.value,
                                     }))
                                   }
-                                  className={`w-full max-w-[220px] px-2.5 py-1.5 rounded-md border text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] ${
+                                  className={`w-full max-w-[220px] px-2.5 py-1.5 rounded-md border text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#2450e6] ${
                                     field.required && !mappedCol
                                       ? 'border-[#DC2626] bg-red-50/40'
                                       : 'border-[#CBD5E1] bg-white'
@@ -812,7 +821,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                   type="button"
                   onClick={runValidationEngine}
                   disabled={parsedRows.length === 0 || !requiredFieldsMapped}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                   <span>Run Pre-Import Validation</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -859,7 +868,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                 </div>
                 <div className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
                   <p className="text-xs text-[#64748B]">Duplicates Detected</p>
-                  <p className="text-xl font-bold font-mono tabular-nums text-[#0F3D5E] mt-1">
+                  <p className="text-xl font-bold font-mono tabular-nums text-[#2450e6] mt-1">
                     {validationStats.duplicates}
                   </p>
                 </div>
@@ -932,7 +941,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                   type="button"
                   onClick={() => setStep(5)}
                   disabled={isStrictDomain && !ackFinancialValidation}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                   <span>Preview Migration Batch</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1050,7 +1059,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                 <button
                   type="button"
                   onClick={handleExecuteMigration}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 text-[#0EA5E9]" />
                   <span>Create Checkpoint &amp; Execute Migration</span>
@@ -1069,7 +1078,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                     6. Executing Migration Pipeline...
                   </h3>
                 </div>
-                <span className="text-sm font-bold font-mono tabular-nums text-[#0F3D5E]">
+                <span className="text-sm font-bold font-mono tabular-nums text-[#2450e6]">
                   {executionProgress}%
                 </span>
               </div>
@@ -1232,7 +1241,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
                     setValidatedRows([]);
                     setSourceFileName('');
                   }}
-                  className="px-4 py-2 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer"
                 >
                   Start Another Migration
                 </button>

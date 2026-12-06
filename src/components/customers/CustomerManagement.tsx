@@ -36,11 +36,20 @@ import {
   Check,
   ChevronRight,
   ShieldCheck,
-  ArrowUpDown
+  ArrowUpDown,
+  Camera,
+  Upload,
+  Trash2,
+  Fingerprint
 } from 'lucide-react';
 import { VehicleServiceHistoryModal } from '../common/VehicleServiceHistoryModal';
 import { PaginationBar } from '../common/PaginationBar';
 import { generateUniqueId } from '../../utils/accountingEngine';
+import {
+  compressVehicleImageFile,
+  ensureCustomerUid,
+  generatePassengerUid,
+} from '../../utils/customerUid';
 
 interface CustomerManagementProps {
   customers: Customer[];
@@ -49,6 +58,8 @@ interface CustomerManagementProps {
   gatePasses?: GatePass[];
   userRole: UserRole;
   profile?: WorkshopProfile;
+  externalSubTab?: string;
+  onSubTabChange?: (subTab: string) => void;
   onAddCustomer: (customer: Customer) => void;
   onUpdateCustomer: (customer: Customer) => void;
   onViewJobCard: (jcNumber: string) => void;
@@ -91,15 +102,32 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
   gatePasses = [],
   userRole,
   profile,
+  externalSubTab,
+  onSubTabChange,
   onAddCustomer,
   onUpdateCustomer,
   onViewJobCard
 }) => {
-  const safeCustomers = Array.isArray(customers) ? customers : [];
+  const safeCustomers = useMemo(
+    () => (Array.isArray(customers) ? customers : []).map((c) => ensureCustomerUid(c)),
+    [customers]
+  );
   const [activeTab, setActiveTab] = useState<'profiles' | 'reminders' | 'sales_reports'>('reminders');
-  
+
+  React.useEffect(() => {
+    if (externalSubTab === 'profiles' || externalSubTab === 'reminders' || externalSubTab === 'sales_reports') {
+      setActiveTab(externalSubTab);
+    }
+  }, [externalSubTab]);
+
+  React.useEffect(() => {
+    onSubTabChange?.(activeTab);
+  }, [activeTab]);
+
   // Search and Advanced Filters
   const [searchQuery, setSearchQuery] = useState('');
+  const [uidLookupInput, setUidLookupInput] = useState('');
+  const [uidLookupMessage, setUidLookupMessage] = useState<string | null>(null);
   const [filterCustomerType, setFilterCustomerType] = useState<string>('All');
   const [filterServiceStatus, setFilterServiceStatus] = useState<string>('All');
   const [filterSpendingTier, setFilterSpendingTier] = useState<string>('All');
@@ -113,8 +141,24 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
     customerPhone?: string;
   } | null>(null);
 
+  // Keep selectedCustomer hydrated with latest updates (e.g. car photo upload)
+  React.useEffect(() => {
+    if (!selectedCustomer) {
+      if (safeCustomers.length > 0) setSelectedCustomer(safeCustomers[0]);
+      return;
+    }
+    const fresh = safeCustomers.find((c) => c.id === selectedCustomer.id);
+    if (fresh && fresh !== selectedCustomer) {
+      setSelectedCustomer(fresh);
+    }
+  }, [safeCustomers, selectedCustomer?.id]);
+
   // Copied feedback tooltip state
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Car photo upload feedback state
+  const [photoUploadingVehId, setPhotoUploadingVehId] = useState<string | null>(null);
+  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
 
   // New Customer Modal
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false);
@@ -128,6 +172,8 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
   const [newVehBrand, setNewVehBrand] = useState('Hyundai');
   const [newVehModel, setNewVehModel] = useState('Creta');
   const [newVehYear, setNewVehYear] = useState(2022);
+  const [newVehPhotoUrl, setNewVehPhotoUrl] = useState<string>('');
+  const [newVehPhotoError, setNewVehPhotoError] = useState<string | null>(null);
 
   const [remindersPage, setRemindersPage] = useState(1);
   const [remindersPageSize, setRemindersPageSize] = useState(25);
@@ -529,6 +575,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
       // 1. Text Search across every data set field
       let matchesQuery = true;
       if (q) {
+        const uidMatch = (c.customerUid || '').toLowerCase().includes(q);
         const nameMatch = c.name.toLowerCase().includes(q);
         const phoneMatch = c.phone.toLowerCase().includes(q);
         const emailMatch = (c.email || '').toLowerCase().includes(q);
@@ -557,7 +604,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           jc.jobCardNumber.toLowerCase().includes(q) || (jc.vehicle?.registrationNumber || '').toLowerCase().includes(q)
         );
 
-        matchesQuery = nameMatch || phoneMatch || emailMatch || addressMatch || panMatch || typeMatch || vehicleMatch || invoiceMatch || jobCardMatch;
+        matchesQuery = uidMatch || nameMatch || phoneMatch || emailMatch || addressMatch || panMatch || typeMatch || vehicleMatch || invoiceMatch || jobCardMatch;
       }
 
       // 2. Customer Type Filter
@@ -693,6 +740,80 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
     setTimeout(() => setCopiedId(null), 2500);
   };
 
+  const handleLookupByUid = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const q = uidLookupInput.trim().toUpperCase();
+    if (!q) {
+      setUidLookupMessage(null);
+      return;
+    }
+    const found = safeCustomers.find(
+      (c) => (c.customerUid || '').toUpperCase() === q || (c.customerUid || '').toUpperCase().includes(q)
+    );
+    if (found) {
+      setSelectedCustomer(found);
+      setActiveTab('profiles');
+      setUidLookupMessage(`Loaded ${found.name} (${found.customerUid}) — ${(found.vehicles || []).length} vehicle(s)`);
+    } else {
+      setUidLookupMessage(`No passenger / customer found with UID "${q}".`);
+    }
+  };
+
+  const handleCopyUid = (uid: string) => {
+    if (!uid) return;
+    navigator.clipboard?.writeText(uid).catch(() => {});
+    setCopiedId(`uid:${uid}`);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleUploadVehiclePhoto = async (customer: Customer, vehIndex: number, file: File) => {
+    const vehObj = customer.vehicles?.[vehIndex];
+    const vehKey = (typeof vehObj === 'object' && vehObj?.id) || `veh-${vehIndex}`;
+    setPhotoUploadError(null);
+    setPhotoUploadingVehId(vehKey);
+    try {
+      const dataUrl = await compressVehicleImageFile(file);
+      const nextVehicles = (customer.vehicles || []).map((v, idx) => {
+        if (idx !== vehIndex) return v;
+        if (typeof v === 'object' && v) {
+          return { ...v, photoUrl: dataUrl };
+        }
+        return {
+          id: generateUniqueId('VEH'),
+          registrationNumber: String(v || 'UNREGISTERED'),
+          engineNumber: 'N/A',
+          make: 'Vehicle',
+          brand: 'Vehicle',
+          model: 'Standard',
+          year: new Date().getFullYear(),
+          fuelType: 'Petrol' as const,
+          color: 'Standard',
+          odometerReading: 0,
+          photoUrl: dataUrl,
+        };
+      });
+      const updatedCustomer: Customer = { ...customer, vehicles: nextVehicles };
+      onUpdateCustomer(updatedCustomer);
+      setSelectedCustomer(updatedCustomer);
+    } catch (err) {
+      setPhotoUploadError(err instanceof Error ? err.message : 'Unable to upload vehicle photo.');
+    } finally {
+      setPhotoUploadingVehId(null);
+    }
+  };
+
+  const handleRemoveVehiclePhoto = (customer: Customer, vehIndex: number) => {
+    const nextVehicles = (customer.vehicles || []).map((v, idx) => {
+      if (idx !== vehIndex || typeof v !== 'object' || !v) return v;
+      const copy = { ...v };
+      delete copy.photoUrl;
+      return copy;
+    });
+    const updatedCustomer: Customer = { ...customer, vehicles: nextVehicles };
+    onUpdateCustomer(updatedCustomer);
+    setSelectedCustomer(updatedCustomer);
+  };
+
   const handleSaveCustomer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCustName.trim() || !newCustPhone.trim() || !newVehReg.trim()) {
@@ -706,6 +827,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
 
     const created: Customer = {
       id: generateUniqueId('CUST'),
+      customerUid: generatePassengerUid(safeCustomers),
       name: newCustName.trim(),
       phone: newCustPhone.trim(),
       email: newCustEmail.trim() || 'customer@nepalmail.com',
@@ -730,14 +852,18 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           color: 'Pearl White',
           lastServiceDate: createdDate,
           nextServiceDueDate: nextDue,
-          nextServiceDueKm: 30000
+          nextServiceDueKm: 30000,
+          ...(newVehPhotoUrl ? { photoUrl: newVehPhotoUrl } : {})
         }
       ]
     };
 
     onAddCustomer(created);
     setSelectedCustomer(created);
+    setActiveTab('profiles');
     setIsAddCustomerOpen(false);
+    setNewVehPhotoUrl('');
+    setNewVehPhotoError(null);
 
     // Reset Form
     setNewCustName('');
@@ -781,82 +907,93 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
         </div>
       </div>
 
-      {/* Navigation Tabs & Primary Actions */}
-      <div className="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="flex items-center space-x-1 sm:space-x-2 w-full sm:w-auto overflow-x-auto">
-          <button
-            onClick={() => setActiveTab('reminders')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition whitespace-nowrap ${
-              activeTab === 'reminders'
-                ? 'bg-rose-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <Bell className="w-3.5 h-3.5" />
-            <span>Service Reminders & Upcoming Services ({allServiceReminders.length})</span>
-            {overdueCount > 0 && (
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-white text-rose-700 font-black">
-                {overdueCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setActiveTab('profiles')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition whitespace-nowrap ${
-              activeTab === 'profiles'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Customer Garages & Profiles ({customers.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('sales_reports')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition whitespace-nowrap ${
-              activeTab === 'sales_reports'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>Sales & LTV Reports</span>
-          </button>
+      {/* Section Heading & Primary Action */}
+      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div>
+          <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
+            {activeTab === 'reminders'
+              ? `Service Reminders & Upcoming Services (${allServiceReminders.length})`
+              : activeTab === 'profiles'
+              ? `Customer Garages & Profiles (${customers.length})`
+              : 'Sales & LTV Reports'}
+          </h3>
+          <p className="text-xs text-[#64748B]">
+            {activeTab === 'reminders'
+              ? `${overdueCount} overdue · ${dueTodayCount + dueSoonCount} due soon`
+              : activeTab === 'profiles'
+              ? 'Unified Passenger UID directory, vehicle profiles & car photo records'
+              : 'Customer lifetime value, revenue contribution & repeat service analytics'}
+          </p>
         </div>
 
         <button
           onClick={() => setIsAddCustomerOpen(true)}
-          className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition shrink-0 w-full sm:w-auto justify-center"
+          className="px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition shrink-0 w-full sm:w-auto justify-center"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New Customer Garage</span>
         </button>
       </div>
 
-      {/* Universal Search & Multi-Dataset Filter Bar */}
+      {/* Universal Search, Direct Passenger UID Access & Multi-Dataset Filter Bar */}
       <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
         <div className="flex flex-col md:flex-row items-center gap-2.5">
-          {/* Main Search Input: across every dataset field */}
+          {/* Main Search Input: across every dataset field including Passenger UID */}
           <div className="relative flex-1 w-full">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search across all data: customer name, phone, email, PAN, reg, chassis, engine, brand, model..."
+              placeholder="Search by Passenger UID (ACP-UID-...), name, phone, email, PAN, reg, chassis, brand, model..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none font-medium"
+              className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#2450e6] outline-none font-medium"
             />
             {searchQuery && (
               <button 
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
+
+          {/* Instant Single-UID Passenger Dossier Lookup */}
+          <form onSubmit={handleLookupByUid} className="flex items-center gap-1.5 w-full md:w-auto">
+            <div className="relative flex-1 md:w-52">
+              <Fingerprint className="w-3.5 h-3.5 text-[#2450e6] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={uidLookupInput}
+                onChange={(e) => {
+                  setUidLookupInput(e.target.value);
+                  if (uidLookupMessage) setUidLookupMessage(null);
+                }}
+                placeholder="Open by UID (ACP-UID-...)"
+                className="w-full pl-8 pr-2.5 py-2 text-xs font-mono uppercase bg-[#EEF2FF]/60 border border-[#C7D2FE] rounded-xl focus:ring-2 focus:ring-[#2450e6] outline-none text-[#0F172A]"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-3 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer"
+            >
+              Access UID
+            </button>
+          </form>
+        </div>
+
+        {uidLookupMessage && (
+          <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE] text-[11px] text-[#2450e6] font-medium">
+            <span>{uidLookupMessage}</span>
+            <button
+              type="button"
+              onClick={() => setUidLookupMessage(null)}
+              className="text-[#2450e6] hover:text-[#0F172A] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
           {/* Quick Dataset Filters */}
           <div className="flex items-center space-x-2 w-full md:w-auto overflow-x-auto text-xs">
@@ -908,7 +1045,6 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
               <option value="recent">Sort: Most Recent Visit</option>
             </select>
           </div>
-        </div>
 
         {/* Filter Summary Tags */}
         <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">
@@ -996,9 +1132,9 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                         {/* Status Icon */}
                         <div className={`p-3 rounded-xl shrink-0 ${
                           isOverdue 
-                            ? 'bg-rose-600 text-white animate-pulse' 
+                            ? 'bg-rose-600 text-white' 
                             : isDueToday
-                              ? 'bg-amber-500 text-white animate-bounce'
+                              ? 'bg-amber-500 text-white'
                               : item.isDueSoon
                                 ? 'bg-amber-100 text-amber-800'
                                 : 'bg-slate-100 text-slate-700'
@@ -1233,7 +1369,14 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                       </span>
                     </div>
 
-                    <div className="text-[11px] text-slate-500 font-mono mt-1">{cust.phone}</div>
+                    <div className="flex items-center justify-between gap-2 mt-1">
+                      <span className="text-[11px] text-slate-500 font-mono">{cust.phone}</span>
+                      {cust.customerUid && (
+                        <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[#EEF2FF] text-[#2450e6] border border-[#C7D2FE]">
+                          {cust.customerUid}
+                        </span>
+                      )}
+                    </div>
 
                     <div className="mt-2 flex items-center space-x-1 text-[11px] text-slate-600">
                       <Car className="w-3 h-3 text-slate-400 flex-shrink-0" />
@@ -1282,11 +1425,27 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                 <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-4">
                     <div>
-                      <div className="flex items-center space-x-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-lg font-black text-slate-900">{selectedCustomer.name}</h3>
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">
                           {selectedCustomer.customerType}
                         </span>
+                        {selectedCustomer.customerUid && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyUid(selectedCustomer.customerUid || '')}
+                            title="Copy Unified Passenger UID"
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#EEF2FF] text-[#2450e6] border border-[#C7D2FE] hover:bg-[#E0E7FF] cursor-pointer"
+                          >
+                            <Fingerprint className="w-3 h-3" />
+                            <span>{selectedCustomer.customerUid}</span>
+                            {copiedId === `uid:${selectedCustomer.customerUid}` ? (
+                              <Check className="w-3 h-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3 h-3 opacity-70" />
+                            )}
+                          </button>
+                        )}
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">{selectedCustomer.address}</p>
                     </div>
@@ -1346,6 +1505,19 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                       </div>
                     </div>
 
+                    {photoUploadError && (
+                      <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between gap-2">
+                        <span>{photoUploadError}</span>
+                        <button
+                          type="button"
+                          onClick={() => setPhotoUploadError('')}
+                          className="text-rose-500 hover:text-rose-700 font-bold text-[11px]"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                       {(selectedCustomer.vehicles || []).map((veh, vehIdx) => {
                         const vehReg = (typeof veh === 'string' ? veh : veh?.registrationNumber || '').toUpperCase().trim();
@@ -1357,6 +1529,8 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                         const vehFuel = typeof veh === 'object' && veh ? veh.fuelType || 'Petrol' : 'Petrol';
                         const vehOdo = typeof veh === 'object' && veh ? (veh.odometerReading || 0) : 0;
                         const vehId = (typeof veh === 'object' && veh && veh.id) || `veh-${vehIdx}`;
+                        const vehPhotoUrl = typeof veh === 'object' && veh ? veh.photoUrl : undefined;
+                        const isUploadingThisCar = photoUploadingVehId === vehId;
 
                         // Look up reminder status for this specific vehicle
                         const reminder = allServiceReminders.find(r => 
@@ -1405,6 +1579,64 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                                   : 'bg-slate-50 border-slate-200'
                             }`}
                           >
+                            {/* Optional Car Picture Preview / Upload */}
+                            {vehPhotoUrl ? (
+                              <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-slate-100 aspect-[16/9]">
+                                <img
+                                  src={vehPhotoUrl}
+                                  alt={`${vehBrand} ${vehModel} (${vehReg})`}
+                                  className="w-full h-full object-cover"
+                                />
+                                <div className="absolute top-2 right-2 flex items-center gap-1.5">
+                                  <label className="cursor-pointer px-2 py-1 rounded-md bg-white/95 hover:bg-white text-slate-800 border border-slate-200 shadow-xs text-[10px] font-semibold flex items-center gap-1">
+                                    <Camera className="w-3 h-3 text-[#2450e6]" />
+                                    <span>{isUploadingThisCar ? 'Saving...' : 'Change'}</span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      disabled={isUploadingThisCar}
+                                      onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file) void handleUploadVehiclePhoto(selectedCustomer, vehIdx, file);
+                                        e.currentTarget.value = '';
+                                      }}
+                                    />
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveVehiclePhoto(selectedCustomer, vehIdx)}
+                                    className="p-1 rounded-md bg-white/95 hover:bg-rose-50 text-rose-600 border border-slate-200 shadow-xs"
+                                    title="Remove car picture"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-dashed border-slate-300 bg-white/80">
+                                <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                                  <Camera className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                  <span>Car picture (optional)</span>
+                                </div>
+                                <label className="cursor-pointer px-2.5 py-1 rounded-md bg-[#2450e6]/10 hover:bg-[#2450e6]/15 text-[#2450e6] text-[10px] font-semibold flex items-center gap-1 shrink-0">
+                                  <Upload className="w-3 h-3" />
+                                  <span>{isUploadingThisCar ? 'Uploading...' : 'Upload Car Photo'}</span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    disabled={isUploadingThisCar}
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      if (file) void handleUploadVehiclePhoto(selectedCustomer, vehIdx, file);
+                                      e.currentTarget.value = '';
+                                    }}
+                                  />
+                                </label>
+                              </div>
+                            )}
+
                             {/* Vehicle Header & Urgency Countdown */}
                             <div className="flex justify-between items-start">
                               <div>
@@ -1774,21 +2006,83 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     />
                   </div>
                 </div>
+                <div className="mt-3">
+                  <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                    Upload Car Picture (Optional)
+                  </label>
+                  <div className="flex items-center gap-3 p-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70">
+                    {newVehPhotoUrl ? (
+                      <img
+                        src={newVehPhotoUrl}
+                        alt="Vehicle preview"
+                        className="w-16 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-16 h-11 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                        <Camera className="w-4 h-4" />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-[#2450e6] font-semibold text-[11px] cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{newVehPhotoUrl ? 'Replace Car Picture' : 'Choose Car Picture'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            setNewVehPhotoError(null);
+                            try {
+                              const compressed = await compressVehicleImageFile(file);
+                              setNewVehPhotoUrl(compressed);
+                            } catch (err) {
+                              setNewVehPhotoError(
+                                err instanceof Error ? err.message : 'Unable to process image.'
+                              );
+                            }
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {newVehPhotoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setNewVehPhotoUrl('')}
+                          className="ml-2 text-[11px] text-red-600 hover:underline cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                      <p className="text-[10px] text-slate-500 mt-1">
+                        Optional photo stored under this customer&apos;s unified Passenger UID.
+                      </p>
+                      {newVehPhotoError && (
+                        <p className="text-[10px] text-red-600 mt-0.5">{newVehPhotoError}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div className="pt-3 border-t border-slate-100 flex justify-end space-x-2">
                 <button
                   type="button"
-                  onClick={() => setIsAddCustomerOpen(false)}
-                  className="px-4 py-2 border border-slate-300 text-slate-600 rounded-xl font-semibold"
+                  onClick={() => {
+                    setIsAddCustomerOpen(false);
+                    setNewVehPhotoUrl('');
+                    setNewVehPhotoError(null);
+                  }}
+                  className="px-4 py-2 border border-slate-300 text-slate-600 rounded-xl font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold"
+                  className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-bold cursor-pointer"
                 >
-                  Save Customer Record
+                  Save Customer &amp; Generate UID
                 </button>
               </div>
             </form>

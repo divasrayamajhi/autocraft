@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   CashierVoucher,
+  CbmsSubmissionLog,
   Invoice,
   JobCard,
   Customer,
@@ -40,12 +41,15 @@ import {
 } from '../../utils/accountingEngine';
 import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
 
+import { CbmsCompliancePanel } from './CbmsCompliancePanel';
+
 interface BillingManagementProps {
   invoices: Invoice[];
   jobCards: JobCard[];
   customers: Customer[];
   availableParts: SparePart[];
   cashierVouchers?: CashierVoucher[];
+  cbmsLogs?: CbmsSubmissionLog[];
   userRole: UserRole;
   gatePasses?: GatePass[];
   profile?: WorkshopProfile;
@@ -61,7 +65,10 @@ interface BillingManagementProps {
     refundMethod: NepalPaymentMethod
   ) => void;
   onAddCashierVoucher?: (voucher: CashierVoucher) => void;
+  onVerifyAndSyncCbms?: (updatedInv: Invoice, log: CbmsSubmissionLog) => void;
   onViewGatePass?: (gatePass: GatePass) => void;
+  externalSubTab?: string;
+  onSubTabChange?: (subTab: string) => void;
 }
 
 export const BillingManagement: React.FC<BillingManagementProps> = ({
@@ -70,6 +77,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
   customers,
   availableParts,
   cashierVouchers = [],
+  cbmsLogs = [],
   userRole,
   gatePasses = [],
   profile,
@@ -79,12 +87,25 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
   onRecordPayment,
   onCreateCreditNote,
   onAddCashierVoucher,
+  onVerifyAndSyncCbms,
   onViewGatePass,
+  externalSubTab,
+  onSubTabChange,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Paid' | 'Partially Paid' | 'Unpaid' | 'Credit Note'>('All');
   const [selectedInvoiceForPrint, setSelectedInvoiceForPrint] = useState<Invoice | null>(null);
-  const [billingSubTab, setBillingSubTab] = useState<'invoices' | 'daybook'>('invoices');
+  const [billingSubTab, setBillingSubTab] = useState<'invoices' | 'daybook' | 'cbms_logs'>('invoices');
+
+  React.useEffect(() => {
+    if (externalSubTab === 'invoices' || externalSubTab === 'daybook' || externalSubTab === 'cbms_logs') {
+      setBillingSubTab(externalSubTab);
+    }
+  }, [externalSubTab]);
+
+  React.useEffect(() => {
+    onSubTabChange?.(billingSubTab);
+  }, [billingSubTab]);
   const [invoicePage, setInvoicePage] = useState(1);
   const [invoicePageSize, setInvoicePageSize] = useState(50);
 
@@ -307,67 +328,47 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
     <div className="space-y-5">
       {/* Notification Toast */}
       {notification && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#0F3D5E] text-white px-4 py-3 rounded-lg shadow-lg border border-[#0EA5E9] flex items-center space-x-2.5 text-xs font-medium max-w-md">
+        <div className="fixed bottom-5 right-5 z-50 bg-[#2450e6] text-white px-4 py-3 rounded-lg shadow-lg border border-[#0EA5E9] flex items-center space-x-2.5 text-xs font-medium max-w-md">
           <CheckCircle2 className="w-4 h-4 text-[#0EA5E9] flex-shrink-0" />
           <span>{notification}</span>
         </div>
       )}
 
-      {/* Sub-navigation Switcher: Tax Invoices vs Daily Daybook */}
-      <div className="bg-[#FFFFFF] p-2 rounded-xl border border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div className="flex items-center space-x-1.5 overflow-x-auto">
-          <button
-            onClick={() => setBillingSubTab('invoices')}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center space-x-2 transition whitespace-nowrap ${
-              billingSubTab === 'invoices'
-                ? 'bg-[#0EA5E9] text-white'
-                : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]'
-            }`}
-          >
-            <FileText className="w-4 h-4" />
-            <span>IRD Tax Invoices &amp; Credit Notes</span>
-            <span
-              className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                billingSubTab === 'invoices' ? 'bg-[#0284C7] text-white' : 'bg-[#F1F5F9] text-[#64748B]'
-              }`}
-            >
-              {invoices.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setBillingSubTab('daybook')}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center space-x-2 transition whitespace-nowrap ${
-              billingSubTab === 'daybook'
-                ? 'bg-[#0EA5E9] text-white'
-                : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]'
-            }`}
-          >
-            <CalendarDays className="w-4 h-4" />
-            <span>Cashier Daybook &amp; Reconciliation</span>
-          </button>
+      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+            {billingSubTab === 'invoices'
+              ? `IRD Tax Invoices & Credit Notes (${invoices.length})`
+              : billingSubTab === 'cbms_logs'
+              ? 'CBMS Sync, Verification & Error Logs'
+              : 'Cashier Daybook & Reconciliation'}
+          </h2>
+          <p className="text-xs text-[#64748B]">
+            {billingSubTab === 'invoices'
+              ? `IRD CBMS: ${metrics.syncedCount}/${invoices.length} Synced · PAN: ${workshopPan}`
+              : billingSubTab === 'cbms_logs'
+              ? 'IRD CBMS Compliance & Sync Audit Trail'
+              : 'Cashier Daily Cash Book · Shared Double-Entry GL'}
+          </p>
         </div>
-
-        {billingSubTab === 'invoices' ? (
-          <div className="flex items-center space-x-2 px-3 py-1.5 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0] text-[11px] text-[#0F172A] self-start sm:self-auto">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" />
-            <span className="font-semibold">
-              IRD CBMS: {metrics.syncedCount}/{invoices.length} Synced
-            </span>
-            <span className="text-[#E2E8F0]">|</span>
-            <span className="font-mono text-[#64748B]">PAN: {workshopPan}</span>
-          </div>
-        ) : (
-          <div className="flex items-center space-x-2 px-3 py-1.5 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0] text-[11px] text-[#0F172A] self-start sm:self-auto">
-            <span className="font-semibold text-[#0F3D5E]">Cashier Daily Cash Book</span>
-            <span className="text-[#E2E8F0]">|</span>
-            <span className="font-mono text-[#64748B]">No CBMS Sync Required</span>
-          </div>
-        )}
       </div>
 
-      {/* Render Daybook View when selected */}
-      {billingSubTab === 'daybook' ? (
+      {/* Render CBMS Logs or Daybook View when selected */}
+      {billingSubTab === 'cbms_logs' ? (
+        <CbmsCompliancePanel
+          profile={profile}
+          invoices={invoices}
+          cbmsLogs={cbmsLogs}
+          onVerifyAndSyncInvoice={(updatedInv, log) => {
+            if (onVerifyAndSyncCbms) {
+              onVerifyAndSyncCbms(updatedInv, log);
+            } else {
+              onUpdateInvoice(updatedInv);
+            }
+          }}
+        />
+      ) : billingSubTab === 'daybook' ? (
         <DaybookView
           invoices={invoices}
           cashierVouchers={cashierVouchers}
@@ -452,7 +453,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                 placeholder="Search Invoice #, Credit Note, Customer, PAN, Vehicle Reg..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-xs bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] placeholder:text-[#64748B] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0EA5E9] focus:bg-[#FFFFFF]"
+                className="w-full pl-9 pr-3 py-2 text-xs bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] placeholder:text-[#64748B] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2450e6] focus:bg-[#FFFFFF]"
               />
             </div>
 
@@ -463,7 +464,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                   onClick={() => setStatusFilter(status)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition border ${
                     statusFilter === status
-                      ? 'bg-[#0EA5E9] text-white border-[#0EA5E9]'
+                      ? 'bg-[#2450e6] text-white border-[#2450e6]'
                       : 'bg-[#FFFFFF] text-[#64748B] border-[#E2E8F0] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
                   }`}
                 >
@@ -475,7 +476,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsJobCardPickerOpen(true)}
-                  className="px-3.5 py-1.5 bg-[#0F3D5E] hover:bg-[#0c314c] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+                  className="px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Generate Tax Invoice</span>
@@ -539,7 +540,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                       <div className="flex items-center space-x-1.5">
                         <span className="font-semibold text-[#0F172A]">{inv.companyName || inv.customerName}</span>
                         {(inv.billedToType === 'Company' || inv.companyName) && (
-                          <span className="inline-flex items-center space-x-0.5 px-1.5 py-0.5 rounded bg-sky-50 text-[#0F3D5E] border border-sky-200 text-[9px] font-bold uppercase">
+                          <span className="inline-flex items-center space-x-0.5 px-1.5 py-0.5 rounded bg-sky-50 text-[#2450e6] border border-sky-200 text-[9px] font-bold uppercase">
                             <Building2 className="w-2.5 h-2.5" />
                             <span>Company</span>
                           </span>
@@ -584,7 +585,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                     <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E2E8F0]">
                       <button
                         onClick={() => setSelectedInvoiceForPrint(inv)}
-                        className="px-2.5 py-1.5 bg-[#0F3D5E] hover:bg-[#0c314c] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1"
+                        className="px-2.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         <span>Print A4</span>
@@ -594,7 +595,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                         <>
                           <button
                             onClick={() => handleTriggerDynamicQr(inv)}
-                            className="px-2.5 py-1.5 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1"
+                            className="px-2.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1"
                           >
                             <QrCode className="w-3.5 h-3.5" />
                             <span>Pay QR</span>
@@ -712,7 +713,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                             <div className="flex items-center space-x-1.5">
                               <span className="font-semibold text-[#0F172A]">{inv.companyName || inv.customerName}</span>
                               {(inv.billedToType === 'Company' || inv.companyName) && (
-                                <span className="inline-flex items-center space-x-0.5 px-1.5 py-0.5 rounded bg-sky-50 text-[#0F3D5E] border border-sky-200 text-[9px] font-bold uppercase">
+                                <span className="inline-flex items-center space-x-0.5 px-1.5 py-0.5 rounded bg-sky-50 text-[#2450e6] border border-sky-200 text-[9px] font-bold uppercase">
                                   <Building2 className="w-2.5 h-2.5" />
                                   <span>Company</span>
                                 </span>
@@ -797,7 +798,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                             <div className="flex items-center justify-center space-x-1">
                               <button
                                 onClick={() => setSelectedInvoiceForPrint(inv)}
-                                className="p-1.5 text-[#0F3D5E] hover:bg-[#F1F5F9] rounded-lg border border-transparent hover:border-[#E2E8F0] transition"
+                                className="p-1.5 text-[#2450e6] hover:bg-[#F1F5F9] rounded-lg border border-transparent hover:border-[#E2E8F0] transition"
                                 title="Print Official A4 IRD Tax Invoice"
                               >
                                 <Printer className="w-4 h-4" />
@@ -807,7 +808,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                                 <>
                                   <button
                                     onClick={() => handleTriggerDynamicQr(inv)}
-                                    className="px-2 py-1 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition"
+                                    className="px-2 py-1 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition"
                                     title="Dynamic Fonepay / NepalPay QR"
                                   >
                                     <QrCode className="w-3.5 h-3.5" />
@@ -867,7 +868,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
       {qrModalInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4">
           <div className="bg-[#FFFFFF] rounded-xl shadow-xl max-w-md w-full overflow-hidden border border-[#E2E8F0]">
-            <div className="p-4 bg-[#0F3D5E] text-white flex items-center justify-between">
+            <div className="p-4 bg-[#2450e6] text-white flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <QrCode className="w-4 h-4 text-[#0EA5E9]" />
                 <h4 className="font-bold text-sm">Dynamic QR Settlement</h4>
@@ -885,7 +886,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                 </div>
                 <div className="text-right">
                   <span className="text-[#64748B] block">Balance Due</span>
-                  <span className="text-base font-bold text-[#0F3D5E] font-mono tabular-nums">
+                  <span className="text-base font-bold text-[#2450e6] font-mono tabular-nums">
                     {formatAccountingNPR(qrModalInvoice.balanceDue)}
                   </span>
                 </div>
@@ -945,7 +946,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                   </button>
                   <button
                     onClick={handleConfirmQrPayment}
-                    className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg text-xs font-semibold"
+                    className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold"
                   >
                     Confirm Payment Received
                   </button>
@@ -960,7 +961,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
       {paymentInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4">
           <div className="bg-[#FFFFFF] rounded-xl shadow-xl max-w-md w-full overflow-hidden border border-[#E2E8F0]">
-            <div className="p-4 bg-[#0F3D5E] text-white flex items-center justify-between">
+            <div className="p-4 bg-[#2450e6] text-white flex items-center justify-between">
               <div>
                 <h4 className="font-bold text-sm">Record Customer Payment Receipt</h4>
                 <p className="text-[11px] text-sky-200 font-mono">
@@ -1003,7 +1004,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                   max={paymentDue}
                   value={payAmount}
                   onChange={(e) => setPayAmount(Math.min(paymentDue, Math.max(0, parseFloat(e.target.value) || 0)))}
-                  className="w-full font-mono font-bold text-sm border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full font-mono font-bold text-sm border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
                   required
                 />
                 <p className="text-[10px] text-[#64748B] mt-1">
@@ -1034,7 +1035,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                   value={payRef}
                   onChange={(e) => setPayRef(e.target.value)}
                   placeholder="e.g. FP-998120, CHQ-4012, CASH-RCPT"
-                  className="w-full font-mono border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full font-mono border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
                 />
               </div>
 
@@ -1048,7 +1049,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] text-white rounded-lg font-semibold"
+                  className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg font-semibold"
                 >
                   Post Receipt to Ledger
                 </button>
@@ -1062,7 +1063,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
       {creditNoteSource && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4">
           <div className="bg-[#FFFFFF] rounded-xl shadow-xl max-w-md w-full overflow-hidden border border-[#E2E8F0]">
-            <div className="p-4 bg-[#0F3D5E] text-white flex items-center justify-between">
+            <div className="p-4 bg-[#2450e6] text-white flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <RotateCcw className="w-4 h-4 text-[#0EA5E9]" />
                 <div>
@@ -1096,7 +1097,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                   max={Math.abs(creditNoteSource.taxableAmount ?? creditNoteSource.subTotal ?? 0)}
                   value={cnTaxableAmount}
                   onChange={(e) => setCnTaxableAmount(parseFloat(e.target.value) || 0)}
-                  className="w-full font-mono font-bold border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full font-mono font-bold border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
                   required
                 />
                 <div className="mt-1.5 flex justify-between text-[11px] text-[#64748B] font-mono bg-[#F8FAFC] p-2 rounded border border-[#E2E8F0]">
@@ -1126,7 +1127,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                   rows={2}
                   value={cnReason}
                   onChange={(e) => setCnReason(e.target.value)}
-                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
                   required
                 />
               </div>
@@ -1175,7 +1176,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
       {isJobCardPickerOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4">
           <div className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-lg w-full border border-[#E2E8F0] overflow-hidden">
-            <div className="p-4 bg-[#0F3D5E] text-white flex items-center justify-between">
+            <div className="p-4 bg-[#2450e6] text-white flex items-center justify-between">
               <div>
                 <h4 className="font-bold text-sm">Select Job Card for Tax Invoice</h4>
                 <p className="text-[11px] text-sky-200">
@@ -1215,7 +1216,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                       </div>
                       <div className="text-[10px] text-[#64748B]">Status: {jc.status}</div>
                     </div>
-                    <span className="px-2.5 py-1 bg-[#0EA5E9] text-white rounded-lg text-[11px] font-semibold">
+                    <span className="px-2.5 py-1 bg-[#2450e6] text-white rounded-lg text-[11px] font-semibold">
                       Bill Now
                     </span>
                   </button>

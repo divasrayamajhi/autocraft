@@ -17,6 +17,7 @@ import {
 import heroWorkshopImg from '../../assets/images/hero_autocraft_workshop_1795661323683.jpg';
 import diagnosticBayImg from '../../assets/images/feature_diagnostic_bay_1795661326164.jpg';
 import { APP_ROOT_DOMAIN, normalizeCompanySlug } from '../../services/apiClient';
+import { BrandLogo } from '../common/BrandLogo';
 
 interface PublicWebsiteProps {
   onOpenWorkspaceLogin: (companyHint?: string) => void;
@@ -72,61 +73,64 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-[#0F172A] font-sans selection:bg-[#0EA5E9] selection:text-white overflow-x-clip">
-      {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E2E8F0]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Brand Wordmark */}
+    <div className="min-h-screen bg-[#FFFFFF] text-[#0F172A] font-sans selection:bg-[#2450e6] selection:text-white overflow-x-clip">
+      {/* Top Navigation Bar — Pure White 3-Zone Enterprise Header */}
+      <header className="sticky top-0 z-30 bg-[#FFFFFF] border-b border-[#E2E8F0]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 lg:gap-8">
+          {/* Zone 1: Brand Logo Only */}
           <a
             href="#top"
-            className="flex items-center space-x-2 sm:space-x-2.5 min-w-0 shrink-0 focus:outline-none"
+            className="flex items-center min-w-0 shrink-0 focus:outline-none"
+            aria-label="Autocraft Pro Home"
           >
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#0F3D5E] text-white flex items-center justify-center shrink-0">
-              <Wrench className="w-4 h-4 text-[#0EA5E9]" />
-            </div>
-            <div className="flex items-baseline space-x-2 min-w-0">
-              <span className="text-sm sm:text-base font-bold tracking-tight text-[#0F172A] whitespace-nowrap">
-                AutoCraft Pro
-              </span>
-              <span className="hidden md:inline text-xs font-mono text-[#64748B] whitespace-nowrap">
-                {APP_ROOT_DOMAIN}
-              </span>
-            </div>
+            <BrandLogo size="md" />
           </a>
 
-          {/* Primary Website Navigation (Laptop & Desktop) */}
-          <nav className="hidden lg:flex items-center space-x-7 text-sm font-medium text-[#475569]">
-            <a href="#modules" className="hover:text-[#0F3D5E] transition-colors whitespace-nowrap">
-              Workshop Modules
+          {/* Zone 2: Primary Website Navigation */}
+          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#475569]">
+            <a
+              href="#modules"
+              className="hover:text-[#2450e6] transition-colors whitespace-nowrap shrink-0 py-1"
+            >
+              Modules
             </a>
-            <a href="#architecture" className="hover:text-[#0F3D5E] transition-colors whitespace-nowrap">
-              Subdomain Isolation
+            <a
+              href="#architecture"
+              className="hover:text-[#2450e6] transition-colors whitespace-nowrap shrink-0 py-1"
+            >
+              Architecture
             </a>
-            <a href="#compliance" className="hover:text-[#0F3D5E] transition-colors whitespace-nowrap">
-              Nepal IRD &amp; B.S.
+            <a
+              href="#compliance"
+              className="hover:text-[#2450e6] transition-colors whitespace-nowrap shrink-0 py-1"
+            >
+              IRD Compliance
             </a>
-            <a href="#onboarding" className="hover:text-[#0F3D5E] transition-colors whitespace-nowrap">
-              Client Onboarding
+            <a
+              href="#onboarding"
+              className="hover:text-[#2450e6] transition-colors whitespace-nowrap shrink-0 py-1"
+            >
+              Onboarding
             </a>
           </nav>
 
-          {/* Workspace Account Login + Mobile Menu Toggle */}
-          <div className="flex items-center space-x-2 shrink-0">
+          {/* Zone 3: Primary CTA + Mobile Menu Toggle */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               id="nav-btn-workspace-login"
               type="button"
               onClick={() => onOpenWorkspaceLogin()}
-              className="inline-flex items-center space-x-1.5 px-3 sm:px-4 py-2 min-h-[40px] rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>Workspace Login</span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#0EA5E9]" />
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setMobileNavOpen((prev) => !prev)}
               aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileNavOpen}
-              className="lg:hidden inline-flex items-center justify-center min-w-[40px] min-h-[40px] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F3D5E] hover:bg-[#F1F5F9] transition-colors"
+              className="lg:hidden inline-flex items-center justify-center min-w-[40px] min-h-[40px] rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F4F6F9] transition-colors"
             >
               {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
@@ -135,18 +139,18 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
 
         {/* Mobile / Tablet Navigation Drawer */}
         {mobileNavOpen && (
-          <nav className="lg:hidden border-t border-[#E2E8F0] bg-white px-4 py-3 space-y-1 shadow-md">
+          <nav className="lg:hidden border-t border-[#E2E8F0] bg-white px-4 py-3 space-y-1">
             {[
-              { href: '#modules', label: 'Workshop Modules' },
-              { href: '#architecture', label: 'Subdomain Isolation' },
-              { href: '#compliance', label: 'Nepal IRD & B.S.' },
-              { href: '#onboarding', label: 'Client Onboarding' },
+              { href: '#modules', label: 'Modules' },
+              { href: '#architecture', label: 'Architecture' },
+              { href: '#compliance', label: 'IRD Compliance' },
+              { href: '#onboarding', label: 'Onboarding' },
             ].map((item) => (
               <a
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileNavOpen(false)}
-                className="flex items-center justify-between px-3 py-2.5 min-h-[42px] rounded-lg text-sm font-medium text-[#0F172A] hover:bg-[#F1F5F9] hover:text-[#0F3D5E] transition-colors"
+                className="flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-lg text-sm font-medium text-[#0F172A] hover:bg-[#F4F6F9] hover:text-[#2450e6] transition-colors"
               >
                 <span>{item.label}</span>
                 <ArrowRight className="w-3.5 h-3.5 text-[#64748B]" />
@@ -156,65 +160,63 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         )}
       </header>
 
-      {/* Hero Section */}
-      <section id="top" className="bg-[#F8FAFC] border-b border-[#E2E8F0]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-20">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 items-center">
-            {/* Editorial Copy (5 columns) */}
-            <div className="lg:col-span-5 space-y-5 sm:space-y-6">
-              <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] text-[#0284C7]">
-                Multi-Brand Service Center ERP · Nepal
+      {/* Hero Section — Clean Enterprise ERP Split */}
+      <section id="top" className="bg-[#F4F6F9] border-b border-[#E2E8F0]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+            {/* Value Proposition Copy (6 columns) */}
+            <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
+              <p className="text-xs font-semibold text-[#2450e6] tracking-wide">
+                Multi-Brand Service Center ERP · Built for Nepal
               </p>
 
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-[#0F172A] tracking-tight leading-[1.1]">
-                Every bay, spare part, and IRD tax invoice under one roof.
+              <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-bold text-[#0F172A] tracking-tight leading-[1.15] [text-wrap:balance]">
+                Every service bay, spare part, and IRD tax invoice in one unified ERP.
               </h1>
 
-              <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-                AutoCraft Pro gives multi-brand automotive workshops and EV service centers a dedicated cloud workspace on their own{' '}
-                <span className="font-mono text-xs sm:text-sm text-[#0F3D5E] font-semibold break-words">
+              <p className="text-sm sm:text-base text-[#475569] leading-relaxed max-w-xl">
+                Deliver structured workshop control from vehicle intake to gate exit. Each dealership runs on a dedicated{' '}
+                <span className="font-mono text-xs sm:text-sm text-[#2450e6] font-semibold">
                   &lt;company&gt;.{APP_ROOT_DOMAIN}
                 </span>{' '}
-                subdomain — connecting job cards, parts inventory, gate passes, and double-entry B.S. accounting in real time.
+                workspace linking job cards, inventory, customer garages, and Bikram Sambat accounting.
               </p>
 
               <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => onOpenWorkspaceLogin()}
-                  className="inline-flex items-center justify-center space-x-2 px-5 py-3 min-h-[44px] rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <span>Login to Your Workspace</span>
-                  <ArrowRight className="w-4 h-4 text-[#0EA5E9]" />
+                  <ArrowRight className="w-4 h-4" />
                 </button>
 
                 <a
                   href="#onboarding"
-                  className="inline-flex items-center justify-center space-x-2 px-5 py-3 min-h-[44px] rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#0F172A] text-sm font-semibold transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-sm font-semibold transition-colors whitespace-nowrap"
                 >
                   <span>Request Onboarding</span>
                 </a>
               </div>
 
-              <div className="pt-1 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#64748B]">
-                <span className="inline-flex items-center space-x-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
-                  <span>13% Nepal IRD VAT &amp; CBMS Ready</span>
-                </span>
-                <span className="inline-flex items-center space-x-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
-                  <span>Tenant-Isolated Cloud Storage</span>
-                </span>
+              <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#475569] border-t border-[#E2E8F0]">
+                <span>13% Nepal IRD VAT &amp; CBMS Ready</span>
+                <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
+                <span>Isolated Cloud Subdomain</span>
+                <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
+                <span>Role-Based Access Control</span>
               </div>
             </div>
 
-            {/* Bespoke Workshop Visual (7 columns) */}
-            <div className="lg:col-span-7">
-              <div className="rounded-2xl overflow-hidden border border-[#E2E8F0] bg-[#0F3D5E] shadow-xl">
+            {/* Enterprise Workshop Visual (6 columns) */}
+            <div className="lg:col-span-6">
+              <div className="h-full rounded-xl overflow-hidden border border-[#E2E8F0] bg-white">
                 <img
                   src={heroWorkshopImg}
                   alt="Modern multi-brand automotive service center bay running AutoCraft Pro operations"
-                  className="w-full h-[230px] sm:h-[360px] lg:h-[420px] object-cover object-center block"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-[240px] sm:h-[360px] lg:h-full lg:min-h-[410px] object-cover object-center block"
                 />
               </div>
             </div>
@@ -222,77 +224,77 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         </div>
       </section>
 
-      {/* Quantified Proof Strip */}
+      {/* Quantified Proof Strip (Full-Width 4-Column ERP Metrics) */}
       <section className="bg-[#FFFFFF] border-b border-[#E2E8F0]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 lg:divide-x lg:divide-[#E2E8F0]">
             <div className="lg:pr-6">
-              <p className="text-2xl sm:text-3xl font-bold text-[#0F3D5E] font-mono tabular-nums">
+              <p className="text-2xl sm:text-3xl font-bold text-[#2450e6] font-mono tabular-nums">
                 13% VAT
               </p>
-              <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
-                Sequential IRD tax invoices, credit notes, and automatic GL posting
+              <p className="text-xs text-[#64748B] mt-1.5 leading-relaxed">
+                Sequential IRD tax invoices, credit notes, and automatic double-entry GL posting
               </p>
             </div>
             <div className="lg:px-6">
-              <p className="text-2xl sm:text-3xl font-bold text-[#0F3D5E] font-mono tabular-nums">
+              <p className="text-2xl sm:text-3xl font-bold text-[#2450e6] font-mono tabular-nums">
                 B.S. / A.D.
               </p>
-              <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
-                Synchronized Nepali Bikram Sambat dates and fiscal year numbering
+              <p className="text-xs text-[#64748B] mt-1.5 leading-relaxed">
+                Synchronized Nepali Bikram Sambat dates and fiscal year document numbering
               </p>
             </div>
             <div className="lg:px-6">
-              <p className="text-2xl sm:text-3xl font-bold text-[#0F3D5E] font-mono tabular-nums">
+              <p className="text-2xl sm:text-3xl font-bold text-[#2450e6] font-mono tabular-nums">
                 5 Roles
               </p>
-              <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
-                Admin, Advisor, Technician, Parts Manager, and Billing Cashier RBAC
+              <p className="text-xs text-[#64748B] mt-1.5 leading-relaxed">
+                Admin, Advisor, Technician, Parts Manager, and Billing Cashier permission tiers
               </p>
             </div>
             <div className="lg:pl-6">
-              <p className="text-2xl sm:text-3xl font-bold text-[#0F3D5E] font-mono tabular-nums">
+              <p className="text-2xl sm:text-3xl font-bold text-[#2450e6] font-mono tabular-nums">
                 100% Isolated
               </p>
-              <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
-                Dedicated company subdomain with tenant-scoped Firestore security
+              <p className="text-xs text-[#64748B] mt-1.5 leading-relaxed">
+                Dedicated company subdomain with tenant-scoped database security rules
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Core Workshop Modules (01–04 Asymmetric Grid) */}
-      <section id="modules" className="py-14 sm:py-20 bg-[#FFFFFF]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 sm:space-y-12">
-          <div className="max-w-2xl space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0284C7]">
+      {/* Core Workshop Modules (01–04 Structured Grid) */}
+      <section id="modules" className="py-16 sm:py-20 bg-[#FFFFFF]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+          <div className="max-w-2xl space-y-2.5">
+            <p className="text-xs font-semibold text-[#2450e6]">
               Integrated Service Operations
             </p>
-            <h2 className="text-2xl sm:text-4xl font-bold text-[#0F172A] tracking-tight">
-              Built for real floor traffic, from vehicle intake to gate exit.
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight [text-wrap:balance]">
+              Structured ERP workflows from vehicle intake to gate exit.
             </h2>
             <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-              Eliminate disconnected spreadsheets across reception, spare parts counters, and accounts. Every stage feeds the next with immutable audit trails.
+              Replace scattered spreadsheets across reception, spare parts counters, and accounts with one auditable operational ledger.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 sm:gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
             {/* Module 01 */}
-            <div className="lg:col-span-7 bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-5 sm:p-7 flex flex-col justify-between space-y-6">
+            <div className="lg:col-span-7 bg-[#F4F6F9] border border-[#E2E8F0] rounded-xl p-6 sm:p-7 flex flex-col justify-between space-y-6">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono font-bold text-[#0284C7]">01</span>
-                  <Wrench className="w-5 h-5 text-[#0F3D5E]" />
+                  <span className="text-xs font-mono font-semibold text-[#2450e6]">01. Workshop Floor</span>
+                  <Wrench className="w-5 h-5 text-[#2450e6]" />
                 </div>
-                <h3 className="text-lg sm:text-xl font-bold text-[#0F172A]">
+                <h3 className="text-lg font-semibold text-[#0F172A]">
                   Job Cards, Bay Allocation &amp; Vehicle Gate Passes
                 </h3>
                 <p className="text-sm text-[#475569] leading-relaxed">
-                  Capture multi-brand vehicle intake, assign service bays and technicians, request spare parts directly to the job, and auto-lock delivered cards once the tax invoice and security gate pass are issued.
+                  Capture multi-brand vehicle intake, assign service bays and technicians, issue spare parts directly to active jobs, and lock delivered job cards once billing and exit gate passes are cleared.
                 </p>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-4 border-t border-[#E2E8F0] text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-[#E2E8F0] text-xs">
                 <div>
                   <span className="font-semibold text-[#0F172A] block">Bay Dispatch</span>
                   <span className="text-[#64748B]">Live lift occupancy</span>
@@ -302,67 +304,67 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   <span className="text-[#64748B]">Admin-only reopen</span>
                 </div>
                 <div>
-                  <span className="font-semibold text-[#0F172A] block">Pickup SMS</span>
-                  <span className="text-[#64748B]">Ready alerts &amp; WhatsApp</span>
+                  <span className="font-semibold text-[#0F172A] block">Pickup Alerts</span>
+                  <span className="text-[#64748B]">SMS &amp; WhatsApp ready</span>
                 </div>
               </div>
             </div>
 
             {/* Module 02 */}
-            <div className="lg:col-span-5 bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl p-5 sm:p-7 flex flex-col justify-between space-y-6">
+            <div className="lg:col-span-5 bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-6 sm:p-7 flex flex-col justify-between space-y-6">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono font-bold text-[#0284C7]">02</span>
-                  <Package className="w-5 h-5 text-[#0F3D5E]" />
+                  <span className="text-xs font-mono font-semibold text-[#2450e6]">02. Inventory Control</span>
+                  <Package className="w-5 h-5 text-[#2450e6]" />
                 </div>
-                <h3 className="text-lg sm:text-xl font-bold text-[#0F172A]">
+                <h3 className="text-lg font-semibold text-[#0F172A]">
                   Spare Parts Master &amp; OTC Counter
                 </h3>
                 <p className="text-sm text-[#475569] leading-relaxed">
-                  Track OEM SKUs with barcode lookup, ABC/FMS velocity alerts, vendor purchase orders, parts quotations, over-the-counter invoicing, and controlled stock returns.
+                  Track OEM SKUs with barcode lookup, supplier directories, vendor purchase orders, parts quotations, over-the-counter sales, and controlled stock returns.
                 </p>
               </div>
               <div className="pt-4 border-t border-[#E2E8F0] text-xs text-[#64748B] flex flex-wrap items-center justify-between gap-2">
                 <span>Real-time stock deduction on issue</span>
-                <span className="font-mono font-semibold text-[#0F3D5E]">SKU + HSN</span>
+                <span className="font-mono font-semibold text-[#2450e6]">SKU + HSN</span>
               </div>
             </div>
 
             {/* Module 03 */}
-            <div className="lg:col-span-5 bg-[#FFFFFF] border border-[#E2E8F0] rounded-2xl p-5 sm:p-7 flex flex-col justify-between space-y-6">
+            <div className="lg:col-span-5 bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-6 sm:p-7 flex flex-col justify-between space-y-6">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono font-bold text-[#0284C7]">03</span>
-                  <Receipt className="w-5 h-5 text-[#0F3D5E]" />
+                  <span className="text-xs font-mono font-semibold text-[#2450e6]">03. Finance &amp; Tax</span>
+                  <Receipt className="w-5 h-5 text-[#2450e6]" />
                 </div>
-                <h3 className="text-lg sm:text-xl font-bold text-[#0F172A]">
-                  Nepal IRD 13% VAT Billing &amp; Double-Entry GL
+                <h3 className="text-lg font-semibold text-[#0F172A]">
+                  IRD 13% VAT Invoicing &amp; Double-Entry GL
                 </h3>
                 <p className="text-sm text-[#475569] leading-relaxed">
-                  Generate IRD-compliant tax invoices with individual or company PAN/VAT details, % or NPR discounts, Fonepay/connectIPS/cash settlements, sales VAT registers, and automated Profit &amp; Loss reports.
+                  Issue CBMS-ready tax invoices or flexible manual sales registers with Fonepay, connectIPS, and cash settlement tracking, VAT registers, and automated Profit &amp; Loss ledgers.
                 </p>
               </div>
               <div className="pt-4 border-t border-[#E2E8F0] text-xs text-[#64748B] flex flex-wrap items-center justify-between gap-2">
                 <span>Trial Balance, P&amp;L &amp; VAT Ledger</span>
-                <span className="font-mono font-semibold text-[#0F3D5E]">FY 2081/82</span>
+                <span className="font-mono font-semibold text-[#2450e6]">FY 2081/82</span>
               </div>
             </div>
 
             {/* Module 04 */}
-            <div className="lg:col-span-7 bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-5 sm:p-7 flex flex-col justify-between space-y-6">
+            <div className="lg:col-span-7 bg-[#F4F6F9] border border-[#E2E8F0] rounded-xl p-6 sm:p-7 flex flex-col justify-between space-y-6">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono font-bold text-[#0284C7]">04</span>
-                  <ShieldCheck className="w-5 h-5 text-[#0F3D5E]" />
+                  <span className="text-xs font-mono font-semibold text-[#2450e6]">04. Customer &amp; BI</span>
+                  <ShieldCheck className="w-5 h-5 text-[#2450e6]" />
                 </div>
-                <h3 className="text-lg sm:text-xl font-bold text-[#0F172A]">
+                <h3 className="text-lg font-semibold text-[#0F172A]">
                   Customer Garages, Warranty Claims &amp; BI Analytics
                 </h3>
                 <p className="text-sm text-[#475569] leading-relaxed">
-                  Maintain complete service history per registration plate, manage OEM warranty claims and insurance approvals, and monitor technician efficiency, parts margin, and daily cash collection.
+                  Maintain complete service history per registration plate, manage OEM warranty claims and insurance approvals, and monitor technician efficiency, parts margins, and daily revenue.
                 </p>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-4 border-t border-[#E2E8F0] text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-[#E2E8F0] text-xs">
                 <div>
                   <span className="font-semibold text-[#0F172A] block">Vehicle History</span>
                   <span className="text-[#64748B]">Odometer &amp; reminders</span>
@@ -381,74 +383,75 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         </div>
       </section>
 
-      {/* Dedicated Subdomain Isolation & Diagnostic Showcase */}
-      <section id="architecture" className="py-14 sm:py-20 bg-[#F8FAFC] border-y border-[#E2E8F0]">
+      {/* Dedicated Subdomain Isolation & Architecture Showcase */}
+      <section id="architecture" className="py-16 sm:py-20 bg-[#F4F6F9] border-y border-[#E2E8F0]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-12 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
             <div className="lg:col-span-6">
-              <div className="rounded-2xl overflow-hidden border border-[#E2E8F0] bg-white shadow-lg">
+              <div className="h-full rounded-xl overflow-hidden border border-[#E2E8F0] bg-white">
                 <img
                   src={diagnosticBayImg}
                   alt="Organized spare parts management and vehicle diagnostic inspection terminal"
-                  className="w-full h-[240px] sm:h-[360px] lg:h-[400px] object-cover object-center block"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-[240px] sm:h-[360px] lg:h-full lg:min-h-[400px] object-cover object-center block"
                 />
               </div>
             </div>
 
-            <div className="lg:col-span-6 space-y-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0284C7]">
+            <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
+              <p className="text-xs font-semibold text-[#2450e6]">
                 Multi-Tenant Subdomain Architecture
               </p>
-              <h2 className="text-3xl font-bold text-[#0F172A] tracking-tight leading-tight">
-                Your workshop runs on its own dedicated subdomain.
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight leading-tight [text-wrap:balance]">
+                Every workshop operates on its own isolated cloud subdomain.
               </h2>
               <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-                When your company is onboarded by our platform engineering team, you receive a private URL such as{' '}
-                <span className="font-mono font-semibold text-[#0F3D5E]">
+                When your company is provisioned by our platform engineering team, you receive a private URL such as{' '}
+                <span className="font-mono font-semibold text-[#2450e6]">
                   lavish.{APP_ROOT_DOMAIN}
                 </span>
-                . Your company identity, PAN/VAT number, staff roles, customers, and financial ledgers remain strictly isolated from every other workshop on the platform.
+                . Your PAN/VAT identity, staff permissions, customer database, and financial ledgers remain strictly separated from every other workshop.
               </p>
 
-              <div className="space-y-4 pt-2">
-                <div className="flex items-start space-x-3.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#0F3D5E] text-[#0EA5E9] flex items-center justify-center shrink-0 mt-0.5">
+              <div className="space-y-4 pt-2 border-t border-[#E2E8F0]">
+                <div className="flex items-start gap-3.5 pt-2">
+                  <div className="w-8 h-8 rounded-lg bg-[#2450e6] text-white flex items-center justify-center shrink-0 mt-0.5">
                     <Globe className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-[#0F172A]">
+                    <h3 className="text-sm font-semibold text-[#0F172A]">
                       Company-Scoped Workspace Sign-In
                     </h3>
                     <p className="text-xs text-[#64748B] mt-0.5 leading-relaxed">
-                      Enter your Company Name, Work Email, and Password on the workspace sign-in portal to launch directly into your tenant subdomain.
+                      Enter your Company Name, Work Email, and Password to launch directly into your dedicated tenant workspace.
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-start space-x-3.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#0F3D5E] text-[#0EA5E9] flex items-center justify-center shrink-0 mt-0.5">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-8 h-8 rounded-lg bg-[#2450e6] text-white flex items-center justify-center shrink-0 mt-0.5">
                     <Lock className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-[#0F172A]">
-                      Tenant Admin Controls Staff Profiles
+                    <h3 className="text-sm font-semibold text-[#0F172A]">
+                      Tenant Admin Role &amp; Staff Governance
                     </h3>
                     <p className="text-xs text-[#64748B] mt-0.5 leading-relaxed">
-                      Once onboarded, your assigned Workshop Admin manages staff profiles, role permissions, service rates, and bay setup directly inside Master Settings.
+                      Your assigned Workshop Admin configures staff accounts, role permissions, service rates, and bay setups inside Master Settings.
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-start space-x-3.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#0F3D5E] text-[#0EA5E9] flex items-center justify-center shrink-0 mt-0.5">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-8 h-8 rounded-lg bg-[#2450e6] text-white flex items-center justify-center shrink-0 mt-0.5">
                     <Layers className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-[#0F172A]">
-                      Monitored Cloud Storage &amp; Bandwidth Quotas
+                    <h3 className="text-sm font-semibold text-[#0F172A]">
+                      Monitored Cloud Storage &amp; Module Controls
                     </h3>
                     <p className="text-xs text-[#64748B] mt-0.5 leading-relaxed">
-                      Real-time Cloud Firestore synchronization with dedicated storage quotas, staff limits, and network throughput monitoring tailored to each service center.
+                      Real-time cloud synchronization with configurable ERP module licensing, storage quotas, and live technical support.
                     </p>
                   </div>
                 </div>
@@ -458,33 +461,33 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         </div>
       </section>
 
-      {/* Nepal Compliance & Accounting Highlight */}
-      <section id="compliance" className="py-16 bg-[#0F3D5E] text-white">
+      {/* Nepal Compliance & Accounting Highlight — Primary #2450e6 Banner */}
+      <section id="compliance" className="py-16 bg-[#2450e6] text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7 space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0EA5E9]">
+              <p className="text-xs font-semibold text-blue-100 tracking-wide">
                 Engineered for Nepali Workshops
               </p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight [text-wrap:balance]">
                 IRD CBMS Tax Invoicing, Bikram Sambat Calendar &amp; Local Digital Payments
               </h2>
-              <p className="text-sm text-sky-100/85 leading-relaxed max-w-2xl">
-                Every invoice prints with verified PAN/VAT registration, 13% VAT breakdown, B.S. &amp; A.D. dates, Fonepay / connectIPS / Cash settlement logging, and integrated vehicle exit gate passes.
+              <p className="text-sm text-blue-100/90 leading-relaxed max-w-2xl">
+                Every invoice prints with verified PAN/VAT registration, 13% VAT breakdown, synchronized B.S. &amp; A.D. dates, Fonepay / connectIPS / Cash settlement logs, and integrated vehicle exit gate passes.
               </p>
             </div>
             <div className="lg:col-span-5 flex flex-col sm:flex-row lg:justify-end gap-3">
               <button
                 type="button"
                 onClick={() => onOpenWorkspaceLogin()}
-                className="inline-flex items-center justify-center space-x-2 px-5 py-3 rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-lg bg-white hover:bg-[#F4F6F9] text-[#2450e6] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>Try Interactive Demo</span>
               </button>
               <a
                 href="#onboarding"
-                className="inline-flex items-center justify-center space-x-2 px-5 py-3 rounded-lg border border-white/25 hover:bg-white/10 text-white text-sm font-semibold transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-lg border border-white/35 hover:bg-white/10 text-white text-sm font-semibold transition-colors whitespace-nowrap"
               >
                 <span>Onboard Your Workshop</span>
               </a>
@@ -494,59 +497,59 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
       </section>
 
       {/* Client Onboarding Inquiry Section */}
-      <section id="onboarding" className="py-20 bg-[#FFFFFF]">
+      <section id="onboarding" className="py-16 sm:py-20 bg-[#FFFFFF]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
             <div className="lg:col-span-5 space-y-4">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0284C7]">
+              <p className="text-xs font-semibold text-[#2450e6]">
                 Managed Provisioning
               </p>
-              <h2 className="text-3xl font-bold text-[#0F172A] tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight [text-wrap:balance]">
                 Ready to onboard your service center?
               </h2>
               <p className="text-sm text-[#475569] leading-relaxed">
-                New client workspaces are provisioned directly by the AutoCraft Pro engineering team to guarantee clean subdomain routing, PAN/VAT setup, and isolated cloud database quotas.
+                New client workspaces are provisioned directly by our platform engineering team to guarantee clean subdomain routing, PAN/VAT setup, and isolated database quotas.
               </p>
-              <div className="pt-3 space-y-2.5 text-xs text-[#475569]">
-                <div className="flex items-center space-x-2">
-                  <Building2 className="w-4 h-4 text-[#0284C7]" />
+              <div className="pt-3 space-y-2.5 text-xs text-[#475569] border-t border-[#E2E8F0]">
+                <div className="flex items-center gap-2 pt-1">
+                  <Building2 className="w-4 h-4 text-[#2450e6] shrink-0" />
                   <span>Typical workspace provisioning completed within 1 business day</span>
                 </div>
-                <div className="flex items-center space-x-2">
-                  <Globe className="w-4 h-4 text-[#0284C7]" />
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#2450e6] shrink-0" />
                   <span>
-                    Includes dedicated <span className="font-mono text-[#0F3D5E]">&lt;company&gt;.{APP_ROOT_DOMAIN}</span> workspace URL
+                    Includes dedicated <span className="font-mono font-medium text-[#2450e6]">&lt;company&gt;.{APP_ROOT_DOMAIN}</span> workspace URL
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-7 bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-6 sm:p-8">
+            <div className="lg:col-span-7 bg-[#F4F6F9] border border-[#E2E8F0] rounded-xl p-6 sm:p-8">
               {inquirySubmitted ? (
                 <div className="space-y-4 py-4">
-                  <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 text-[#16A34A] flex items-center justify-center">
+                  <div className="w-11 h-11 rounded-lg bg-emerald-50 border border-emerald-200 text-[#16A34A] flex items-center justify-center">
                     <CheckCircle2 className="w-6 h-6" />
                   </div>
-                  <h3 className="text-lg font-bold text-[#0F172A]">
+                  <h3 className="text-lg font-semibold text-[#0F172A]">
                     Onboarding Request Recorded
                   </h3>
                   <p className="text-sm text-[#475569] leading-relaxed">
                     We have logged your onboarding request for{' '}
                     <strong className="text-[#0F172A]">{inquirySubmitted.companyName}</strong> at{' '}
-                    <span className="font-mono font-semibold text-[#0284C7]">
+                    <span className="font-mono font-semibold text-[#2450e6]">
                       {inquirySubmitted.subdomain}.{APP_ROOT_DOMAIN}
                     </span>
-                    . Our platform developer will provision your tenant and notify{' '}
+                    . Our platform team will provision your tenant and notify{' '}
                     <strong className="text-[#0F172A]">{inquirySubmitted.adminEmail}</strong>.
                   </p>
                   <div className="flex flex-wrap items-center gap-3 pt-2">
                     <button
                       type="button"
                       onClick={() => onOpenWorkspaceLogin()}
-                      className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold transition-colors cursor-pointer"
                     >
                       <span>Open Workspace Login</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#0EA5E9]" />
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
@@ -561,7 +564,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                           bayCount: '6–15 Service Bays',
                         });
                       }}
-                      className="px-4 py-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F172A] cursor-pointer"
+                      className="px-4 py-2.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A] cursor-pointer"
                     >
                       Submit Another Inquiry
                     </button>
@@ -589,7 +592,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                           }));
                         }}
                         placeholder="e.g. Lavish Mobility Pvt. Ltd."
-                        className="w-full px-3.5 py-2.5 rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                        className="w-full px-3.5 py-2.5 min-h-[42px] rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                       />
                     </div>
 
@@ -597,7 +600,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                       <label className="block font-semibold text-[#0F172A] mb-1.5">
                         Preferred Workspace Subdomain *
                       </label>
-                      <div className="flex items-center rounded-lg border border-[#CBD5E1] bg-white overflow-hidden focus-within:ring-2 focus-within:ring-[#0EA5E9]">
+                      <div className="flex items-center rounded-lg border border-[#CBD5E1] bg-white overflow-hidden focus-within:ring-2 focus-within:ring-[#2450e6]">
                         <input
                           type="text"
                           required
@@ -612,7 +615,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                           placeholder="lavish"
                           className="flex-1 min-w-0 px-3 sm:px-3.5 py-2.5 min-h-[42px] font-mono text-[#0F172A] outline-none bg-transparent"
                         />
-                        <span className="px-2.5 sm:px-3 py-2.5 min-h-[42px] flex items-center bg-[#F1F5F9] border-l border-[#CBD5E1] font-mono text-[10px] sm:text-xs text-[#64748B] shrink-0">
+                        <span className="px-2.5 sm:px-3 py-2.5 min-h-[42px] flex items-center bg-[#F4F6F9] border-l border-[#CBD5E1] font-mono text-[10px] sm:text-xs text-[#64748B] shrink-0">
                           .{APP_ROOT_DOMAIN}
                         </span>
                       </div>
@@ -630,7 +633,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                           setInquiryForm((prev) => ({ ...prev, adminEmail: e.target.value }))
                         }
                         placeholder="admin@yourworkshop.com.np"
-                        className="w-full px-3.5 py-2.5 min-h-[42px] rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                        className="w-full px-3.5 py-2.5 min-h-[42px] rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                       />
                     </div>
 
@@ -643,7 +646,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                         onChange={(e) =>
                           setInquiryForm((prev) => ({ ...prev, bayCount: e.target.value }))
                         }
-                        className="w-full px-3.5 py-2.5 min-h-[42px] rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                        className="w-full px-3.5 py-2.5 min-h-[42px] rounded-lg border border-[#CBD5E1] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
                       >
                         <option value="1–5 Service Bays">1–5 Service Bays</option>
                         <option value="6–15 Service Bays">6–15 Service Bays</option>
@@ -662,10 +665,10 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                     </span>
                     <button
                       type="submit"
-                      className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-5 py-2.5 min-h-[42px] rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold transition-colors cursor-pointer"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[42px] rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold transition-colors cursor-pointer"
                     >
                       <span>Request Tenant Provisioning</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#0EA5E9]" />
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </form>
@@ -675,30 +678,25 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         </div>
       </section>
 
-      {/* Quiet Platform Footer */}
-      <footer className="bg-[#F8FAFC] border-t border-[#E2E8F0] py-7 sm:py-8">
+      {/* Pure White Quiet Platform Footer */}
+      <footer className="bg-[#FFFFFF] border-t border-[#E2E8F0] py-7 sm:py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#64748B]">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1">
-            <Wrench className="w-3.5 h-3.5 text-[#0F3D5E]" />
-            <span className="font-semibold text-[#0F172A]">AutoCraft Pro</span>
-            <span>·</span>
-            <span className="font-mono">{APP_ROOT_DOMAIN}</span>
-            <span className="hidden sm:inline">·</span>
-            <span className="hidden sm:inline">Kathmandu, Nepal</span>
+          <div className="flex items-center justify-center sm:justify-start">
+            <BrandLogo size="sm" />
           </div>
 
-          <div className="flex items-center space-x-5">
+          <div className="flex items-center gap-6">
             <button
               type="button"
               onClick={() => onOpenWorkspaceLogin()}
-              className="py-1.5 min-h-[36px] hover:text-[#0F3D5E] font-medium transition-colors cursor-pointer"
+              className="py-1.5 min-h-[36px] hover:text-[#2450e6] font-medium transition-colors cursor-pointer whitespace-nowrap"
             >
               Workspace Login
             </button>
             <button
               type="button"
               onClick={onOpenDeveloperLogin}
-              className="py-1.5 min-h-[36px] hover:text-[#0F3D5E] font-medium transition-colors cursor-pointer"
+              className="py-1.5 min-h-[36px] hover:text-[#2450e6] font-medium transition-colors cursor-pointer whitespace-nowrap"
             >
               Developer Login
             </button>

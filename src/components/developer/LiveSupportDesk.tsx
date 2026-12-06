@@ -130,7 +130,7 @@ function statusStyle(status: SupportStatus): string {
     case 'Open':
       return 'text-[#0284C7] bg-sky-50 border-sky-200';
     case 'Assigned':
-      return 'text-[#0F3D5E] bg-slate-100 border-slate-300';
+      return 'text-[#2450e6] bg-slate-100 border-slate-300';
     case 'In Progress':
       return 'text-amber-800 bg-amber-50 border-amber-200';
     case 'Waiting for Workshop':
@@ -689,7 +689,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
         </div>
         <div className="bg-white rounded-xl border border-[#E2E8F0] p-4">
           <p className="text-xs text-[#64748B] font-medium">Escalated to Dev Team</p>
-          <p className="text-2xl font-bold text-[#0F3D5E] font-mono tabular-nums mt-1">
+          <p className="text-2xl font-bold text-[#2450e6] font-mono tabular-nums mt-1">
             {summaryStats.escalated}
           </p>
           <p className="text-[11px] text-[#64748B] mt-0.5">L2 / L3 engineering handoffs</p>
@@ -721,7 +721,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
               onClick={() => setDeskTab(tab.id)}
               className={`min-h-[38px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap border transition shrink-0 ${
                 active
-                  ? 'bg-[#0F3D5E] text-white border-[#0F3D5E]'
+                  ? 'bg-[#2450e6] text-white border-[#2450e6]'
                   : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F8FAFC]'
               }`}
             >
@@ -729,7 +729,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
               <span>{tab.label}</span>
               <span
                 className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                  active ? 'bg-white/15 text-white' : 'bg-[#F1F5F9] text-[#0F3D5E]'
+                  active ? 'bg-white/15 text-white' : 'bg-[#F1F5F9] text-[#2450e6]'
                 }`}
               >
                 {tab.count}
@@ -755,7 +755,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsNewModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
                   <span>New Ticket</span>
@@ -769,7 +769,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search ref #, workshop, or issue..."
-                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]/30"
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#2450e6]/30"
                 />
               </div>
 
@@ -832,7 +832,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[11px] font-mono font-bold text-[#0F3D5E]">
+                        <span className="text-[11px] font-mono font-bold text-[#2450e6]">
                           {ticket.referenceNumber}
                         </span>
                         <span
@@ -886,7 +886,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-mono font-bold text-[#0F3D5E]">
+                        <span className="font-mono font-bold text-[#2450e6]">
                           {selectedTicket.referenceNumber}
                         </span>
                         <span
@@ -959,7 +959,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                               onClick={() => handleChangeTicketStatus(st)}
                               className={`flex-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap transition ${
                                 isCurrent
-                                  ? 'bg-[#0F3D5E] text-white border-[#0F3D5E]'
+                                  ? 'bg-[#2450e6] text-white border-[#2450e6]'
                                   : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-white hover:border-[#0EA5E9]'
                               }`}
                             >
@@ -996,7 +996,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                       selectedTicket.remoteSession.status !== 'Consent Denied' ? (
                         <div className="space-y-2">
                           <div className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-[#CBD5E1]">
-                            <span className="font-mono text-xs font-bold text-[#0F3D5E]">
+                            <span className="font-mono text-xs font-bold text-[#2450e6]">
                               {selectedTicket.remoteSession.sessionCode}
                             </span>
                             <button
@@ -1046,7 +1046,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                           <button
                             type="button"
                             onClick={() => handleRemoteSessionAction('request')}
-                            className="px-3 py-1.5 rounded bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                            className="px-3 py-1.5 rounded bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
                           >
                             Request Consent
                           </button>
@@ -1058,11 +1058,11 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                     <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-                          <ShieldAlert className="w-3.5 h-3.5 text-[#0F3D5E]" />
+                          <ShieldAlert className="w-3.5 h-3.5 text-[#2450e6]" />
                           <span>Escalation to Development Team</span>
                         </span>
                         {selectedTicket.escalatedToDevTeam && (
-                          <span className="text-[10px] font-semibold text-[#0F3D5E]">Escalated</span>
+                          <span className="text-[10px] font-semibold text-[#2450e6]">Escalated</span>
                         )}
                       </div>
                       {selectedTicket.escalatedToDevTeam ? (
@@ -1097,7 +1097,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                               selectedTicket.status === 'Resolved' ||
                               selectedTicket.status === 'Closed'
                             }
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#0F3D5E] hover:bg-[#0A2B43] text-white text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50 shrink-0"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#2450e6] hover:bg-[#1735a3] text-white text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50 shrink-0"
                           >
                             <ArrowUpRight className="w-3.5 h-3.5 text-[#0EA5E9]" />
                             <span>Escalate</span>
@@ -1122,7 +1122,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                             key={diag.id}
                             className="p-2.5 rounded-lg bg-sky-50/60 border border-sky-200 text-[11px] space-y-1"
                           >
-                            <div className="flex items-center justify-between font-mono text-[10px] text-[#0F3D5E] font-bold">
+                            <div className="flex items-center justify-between font-mono text-[10px] text-[#2450e6] font-bold">
                               <span>{diag.metrics.erpVersion}</span>
                               <span>{formatTimestamp(diag.generatedAt)}</span>
                             </div>
@@ -1286,7 +1286,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                           ? 'Write an internal engineering note (Enter to save, Shift+Enter for new line)...'
                           : 'Send a live support reply to the workshop (Enter to send, Shift+Enter for new line)...'
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]/30"
+                      className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs focus:outline-none focus:ring-2 focus:ring-[#2450e6]/30"
                     />
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1322,7 +1322,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                       <button
                         type="submit"
                         disabled={!replyText.trim() && pendingReplyAttachments.length === 0}
-                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0F3D5E] hover:bg-[#0c314c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50"
                       >
                         <Send className="w-3.5 h-3.5 text-[#0EA5E9]" />
                         <span>{isInternalNote ? 'Save Note' : 'Send Live Reply'}</span>
@@ -1346,7 +1346,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                         <button
                           type="button"
                           onClick={() => handleChangeTicketStatus('In Progress')}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[11px] font-semibold text-[#0F3D5E]"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[11px] font-semibold text-[#2450e6]"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>Reopen</span>
@@ -1453,7 +1453,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                         {entry.tenantSubdomain}.{APP_ROOT_DOMAIN}
                       </p>
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap font-mono font-bold text-[#0F3D5E]">
+                    <td className="py-3 px-4 whitespace-nowrap font-mono font-bold text-[#2450e6]">
                       {entry.sessionCode}
                       {entry.ticketReference && (
                         <span className="block text-[10px] font-normal text-[#64748B]">
@@ -1522,7 +1522,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                   supportAppointments.map((apt) => (
                     <tr key={apt.id} className="hover:bg-[#F8FAFC]">
                       <td className="py-3 px-4 whitespace-nowrap font-mono">
-                        <p className="font-bold text-[#0F3D5E]">{apt.referenceNumber}</p>
+                        <p className="font-bold text-[#2450e6]">{apt.referenceNumber}</p>
                         <p className="text-[11px] text-[#0F172A]">{apt.scheduledDate}</p>
                         <p className="text-[10px] text-[#64748B]">{apt.timeSlotNpt}</p>
                       </td>
@@ -1557,7 +1557,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                             <button
                               type="button"
                               onClick={() => handleUpdateAppointmentStatus(apt.id, 'Confirmed')}
-                              className="px-2.5 py-1 rounded bg-[#0F3D5E] text-white text-[11px] font-semibold"
+                              className="px-2.5 py-1 rounded bg-[#2450e6] text-white text-[11px] font-semibold"
                             >
                               Confirm
                             </button>
@@ -1719,7 +1719,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#0F3D5E] text-white font-semibold"
+                  className="px-4 py-2 rounded-lg bg-[#2450e6] text-white font-semibold"
                 >
                   Create Ticket
                 </button>

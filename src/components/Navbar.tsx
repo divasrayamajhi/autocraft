@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Cloud,
   ChevronDown,
+  ChevronRight,
   LogOut,
   Menu,
   X,
@@ -13,7 +14,8 @@ import {
   Keyboard,
 } from 'lucide-react';
 import { ReadyNotificationLog, UserAccount, WorkshopProfile } from '../types';
-import { APP_ROOT_DOMAIN, TenantInfo } from '../services/apiClient';
+import { TenantInfo } from '../services/apiClient';
+import { BrandLogo } from './common/BrandLogo';
 import { adToBs, formatAdDateReadable, getTodayAd } from '../utils/nepaliDate';
 import { useEscapeKey } from '../hooks/useKeyboardShortcuts';
 
@@ -53,7 +55,6 @@ const TAB_TITLES: Record<string, string> = {
 
 export const Navbar: React.FC<NavbarProps> = ({
   profile,
-  activeTenant,
   currentUser,
   users = [],
   readyNotifications = [],
@@ -77,56 +78,53 @@ export const Navbar: React.FC<NavbarProps> = ({
   const unreadCount = readyNotifications.filter((n) => !n.isRead).length;
 
   return (
-    <header className="sticky top-0 z-20 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E2E8F0] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_4px_12px_-4px_rgba(15,23,42,0.04)] print:hidden">
+    <header className="sticky top-0 z-20 bg-[#FFFFFF] border-b border-[#E2E8F0] print:hidden">
       <div className="px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
-        {/* Left: Mobile Toggle + Page Context & Workshop Meta */}
+        {/* Left: Mobile Toggle + Logo on White + SAP/Salesforce Breadcrumb */}
         <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
           {onToggleMobileMenu && (
             <button
               onClick={onToggleMobileMenu}
-              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F1F5F9] transition border border-[#E2E8F0] shrink-0"
+              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#0F172A] hover:bg-[#F4F6F9] transition border border-[#E2E8F0] shrink-0"
               aria-label="Toggle navigation drawer"
             >
               {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           )}
 
+          <BrandLogo size="xs" className="lg:hidden" />
+
           <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-bold text-[#0F172A] tracking-tight truncate leading-tight">
+            <div className="flex items-center space-x-1.5 text-[11px] text-[#64748B] hidden sm:flex">
+              <span className="font-medium text-[#2450e6] truncate max-w-[180px] lg:max-w-[240px]">
+                {profile.name}
+              </span>
+              <ChevronRight className="w-3 h-3 text-[#94A3B8] shrink-0" />
+              <span className="font-medium text-[#64748B] truncate">
+                FY <span className="font-mono tabular-nums">{profile.fiscalYear}</span>
+              </span>
+              <span className="hidden xl:inline text-[#CBD5E1]">·</span>
+              <span className="hidden xl:inline text-[#64748B]">
+                PAN <span className="font-mono tabular-nums">{profile.panVatNumber}</span>
+              </span>
+            </div>
+            <h2 className="text-sm sm:text-base font-semibold text-[#0F172A] tracking-tight truncate leading-tight">
               {pageTitle}
             </h2>
-            <p className="text-xs text-[#64748B] hidden sm:flex items-center space-x-2 truncate mt-0.5">
-              <span className="font-semibold text-[#0F3D5E] truncate max-w-[160px] lg:max-w-[220px]">{profile.name}</span>
-              {activeTenant?.subdomain && (
-                <>
-                  <span>·</span>
-                  <span className="font-mono text-[#0284C7] truncate max-w-[190px]">{activeTenant.subdomain}.{APP_ROOT_DOMAIN}</span>
-                </>
-              )}
-              <span className="hidden lg:inline">·</span>
-              <span className="hidden lg:inline">
-                FY <span className="font-mono">{profile.fiscalYear}</span>
-              </span>
-              <span className="hidden xl:inline">·</span>
-              <span className="hidden xl:inline">
-                PAN/VAT <span className="font-mono">{profile.panVatNumber}</span>
-              </span>
-            </p>
           </div>
         </div>
 
-        {/* Right: Calendar, Notifications Bell, Sync, Role Switcher, Account & Logout */}
+        {/* Right: Date, Shortcuts, Notifications, Sync, User Switcher & Logout */}
         <div className="flex items-center space-x-1.5 sm:space-x-2 flex-shrink-0">
-
           {/* Synchronized Live Nepal B.S. & A.D. Date Indicator */}
           <div
-            className="hidden 2xl:flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-[#F1F5F9] border border-[#E2E8F0] text-[11px]"
+            className="hidden 2xl:flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px]"
             title={`Nepal B.S.: ${todayBs.fullLabel} | Gregorian A.D.: ${formatAdDateReadable(todayAd)}`}
           >
-            <Calendar className="w-3.5 h-3.5 text-[#0284C7]" />
-            <span className="font-bold text-[#0F3D5E] font-mono">{todayBs.fullLabel}</span>
+            <Calendar className="w-3.5 h-3.5 text-[#2450e6]" />
+            <span className="font-semibold text-[#0F172A] font-mono tabular-nums">{todayBs.fullLabel}</span>
             <span className="text-[#CBD5E1]">|</span>
-            <span className="text-[#64748B] font-mono">{formatAdDateReadable(todayAd)} AD</span>
+            <span className="text-[#64748B] font-mono tabular-nums">{formatAdDateReadable(todayAd)} AD</span>
           </div>
 
           {/* Keyboard Shortcuts Reference Button */}
@@ -134,7 +132,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onOpenShortcuts}
-              className="hidden md:inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-lg text-[#64748B] hover:text-[#0F3D5E] hover:bg-[#F1F5F9] border border-[#E2E8F0] transition"
+              className="hidden md:inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-lg text-[#64748B] hover:text-[#2450e6] hover:bg-[#F8FAFC] border border-[#E2E8F0] transition cursor-pointer"
               title="Keyboard Shortcuts (Shift + ? or Alt + K)"
               aria-label="Open keyboard shortcuts"
             >
@@ -152,31 +150,31 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onMarkNotificationsRead();
                 }
               }}
-              className="relative min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-lg text-[#0F3D5E] hover:bg-[#F1F5F9] border border-[#E2E8F0] transition"
+              className="relative min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center rounded-lg text-[#334155] hover:text-[#2450e6] hover:bg-[#F8FAFC] border border-[#E2E8F0] transition cursor-pointer"
               title="Vehicle Ready SMS & Message Notifications"
               aria-label="Vehicle Ready Notifications"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center font-mono">
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center font-mono tabular-nums">
                   {unreadCount}
                 </span>
               )}
             </button>
 
             {isNotifOpen && (
-              <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-[#FFFFFF] rounded-xl shadow-2xl border border-[#E2E8F0] z-50 overflow-hidden">
-                <div className="px-4 py-3 bg-[#0F3D5E] text-white flex items-center justify-between">
+              <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-[#FFFFFF] rounded-xl shadow-xl border border-[#E2E8F0] z-50 overflow-hidden">
+                <div className="px-4 py-3 bg-[#2450e6] text-white flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-bold">Vehicle Ready &amp; Owner SMS Alerts</h4>
-                    <p className="text-[10px] text-sky-200">
+                    <h4 className="text-xs font-semibold">Vehicle Ready &amp; Owner SMS Alerts</h4>
+                    <p className="text-[11px] text-white/80">
                       Automatic notifications when vehicles are ready for pickup
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsNotifOpen(false)}
-                    className="p-1 text-sky-200 hover:text-white rounded"
+                    className="p-1 text-white/80 hover:text-white rounded cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -198,7 +196,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <div key={n.id} className="p-3.5 hover:bg-[#F8FAFC] space-y-2 text-xs">
                           <div className="flex items-start justify-between gap-2">
                             <div>
-                              <span className="font-mono font-bold text-[#0284C7]">
+                              <span className="font-mono font-semibold text-[#2450e6]">
                                 {n.vehicleReg} • {n.jobCardNumber}
                               </span>
                               <div className="font-semibold text-[#0F172A]">{n.customerName}</div>
@@ -210,13 +208,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                           </div>
                           <p className="text-[11px] text-[#64748B] leading-snug">{n.message}</p>
                           <div className="flex items-center justify-between pt-1">
-                            <span className="text-[10px] text-[#64748B] font-mono">
+                            <span className="text-[10px] text-[#64748B] font-mono tabular-nums">
                               {n.bsDate} BS • {n.recipientPhone}
                             </span>
                             <div className="flex items-center space-x-1.5">
                               <a
                                 href={smsHref}
-                                className="px-2 py-1 bg-[#0F3D5E] hover:bg-[#0c314c] text-white rounded text-[10px] font-semibold inline-flex items-center space-x-1"
+                                className="px-2 py-1 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded text-[10px] font-semibold inline-flex items-center space-x-1 transition"
                               >
                                 <MessageSquare className="w-3 h-3" />
                                 <span>SMS</span>
@@ -225,7 +223,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                 href={waHref}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="px-2 py-1 bg-[#16A34A] hover:bg-green-700 text-white rounded text-[10px] font-semibold inline-flex items-center space-x-1"
+                                className="px-2 py-1 bg-[#16A34A] hover:bg-green-700 text-white rounded text-[10px] font-semibold inline-flex items-center space-x-1 transition"
                               >
                                 <Send className="w-3 h-3" />
                                 <span>WhatsApp</span>
@@ -244,7 +242,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onOpenCloudModal}
-            className="hidden md:inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] border border-[#E2E8F0] transition whitespace-nowrap"
+            className="hidden md:inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-white text-[#334155] hover:text-[#0F172A] hover:bg-[#F8FAFC] border border-[#E2E8F0] transition whitespace-nowrap cursor-pointer"
             title="Backup & Sync Storage"
           >
             <Cloud className={`w-3.5 h-3.5 ${isCloudSynced ? 'text-[#16A34A]' : 'text-[#F59E0B]'}`} />
@@ -258,23 +256,28 @@ export const Navbar: React.FC<NavbarProps> = ({
                 aria-label="Switch User Role"
                 value={currentUser.id}
                 onChange={(e) => onSwitchUser(e.target.value)}
-                className="appearance-none bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] text-xs font-semibold rounded-lg pl-2.5 pr-7 py-2 min-h-[38px] sm:min-h-0 max-w-[125px] sm:max-w-[185px] truncate cursor-pointer transition focus:outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                className="appearance-none bg-[#F8FAFC] hover:bg-[#F4F6F9] border border-[#E2E8F0] text-[#0F172A] text-xs font-medium rounded-lg pl-2.5 pr-7 py-2 min-h-[38px] sm:min-h-0 max-w-[125px] sm:max-w-[185px] truncate cursor-pointer transition focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
               >
-                {(users || []).map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.name} ({user.role})
-                  </option>
-                ))}
+                {(users || []).map((user) => {
+                  const isUnverified =
+                    user.verificationStatus === 'Pending Developer Approval' ||
+                    user.verificationStatus === 'Rejected';
+                  return (
+                    <option key={user.id} value={user.id} disabled={isUnverified}>
+                      {user.name} ({user.role}){isUnverified ? ' — Unverified' : ''}
+                    </option>
+                  );
+                })}
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-[#64748B] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           ) : (
             <div
-              className="px-2.5 sm:px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] whitespace-nowrap max-w-[130px] sm:max-w-[200px] truncate"
+              className="px-2.5 sm:px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-medium text-[#0F172A] whitespace-nowrap max-w-[130px] sm:max-w-[200px] truncate"
               title={`Signed in as ${currentUser.name} (${currentUser.role})`}
             >
-              <span className="truncate">{currentUser.name}</span>
-              <span className="hidden sm:inline ml-1.5 text-[10px] font-bold text-[#0284C7] uppercase">
+              <span className="truncate font-semibold">{currentUser.name}</span>
+              <span className="hidden sm:inline ml-1.5 text-[10px] font-semibold text-[#2450e6] uppercase">
                 {currentUser.role}
               </span>
             </div>
@@ -284,7 +287,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             id="navbar-btn-logout"
             type="button"
             onClick={onLogout}
-            className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-0 flex items-center justify-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-[#DC2626] hover:bg-red-50 border border-[#E2E8F0] hover:border-red-200 transition whitespace-nowrap shrink-0"
+            className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-0 flex items-center justify-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-[#DC2626] hover:bg-red-50 border border-[#E2E8F0] hover:border-red-200 transition whitespace-nowrap shrink-0 cursor-pointer"
             title="Log Out of System"
             aria-label="Log Out"
           >

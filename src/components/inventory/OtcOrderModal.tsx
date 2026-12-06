@@ -308,7 +308,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between pb-3.5 border-b border-[#E2E8F0] shrink-0">
           <div className="flex items-center space-x-2.5">
-            <div className="p-2 rounded-lg bg-[#0F3D5E] text-white">
+            <div className="p-2 rounded-lg bg-[#2450e6] text-white">
               <ShoppingBag className="w-4 h-4 text-[#0EA5E9]" />
             </div>
             <div>
@@ -346,7 +346,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
               <select
                 value={selectedCustomerId}
                 onChange={(e) => handleCustomerChange(e.target.value)}
-                className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] font-medium focus:ring-2 focus:ring-[#0EA5E9]"
+                className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] font-medium focus:ring-2 focus:ring-[#2450e6]"
               >
                 <option value="walkin">Walk-in Retail Buyer (Cash / Fonepay)</option>
                 {customers.map((c) => (
@@ -372,7 +372,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                     }}
                     className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
                       discountType === 'percent'
-                        ? 'bg-[#0F3D5E] text-white'
+                        ? 'bg-[#2450e6] text-white'
                         : 'text-[#64748B] hover:text-[#0F172A]'
                     }`}
                   >
@@ -383,7 +383,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                     onClick={() => setDiscountType('amount')}
                     className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
                       discountType === 'amount'
-                        ? 'bg-[#0F3D5E] text-white'
+                        ? 'bg-[#2450e6] text-white'
                         : 'text-[#64748B] hover:text-[#0F172A]'
                     }`}
                   >
@@ -405,7 +405,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                     }
                   }}
                   placeholder={discountType === 'percent' ? '0% discount' : '0 NPR discount'}
-                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none bg-[#FFFFFF] font-mono font-bold text-[#0F172A] focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none bg-[#FFFFFF] font-mono font-bold text-[#0F172A] focus:ring-2 focus:ring-[#2450e6]"
                 />
               </div>
             </div>
@@ -418,7 +418,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                     value={walkinName}
                     onChange={(e) => setWalkinName(e.target.value)}
                     placeholder="Customer Name"
-                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] focus:ring-2 focus:ring-[#2450e6]"
                   />
                 </div>
                 <div>
@@ -427,7 +427,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                     value={walkinPhone}
                     onChange={(e) => setWalkinPhone(e.target.value)}
                     placeholder="+977-98XXXXXXXX"
-                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] font-mono focus:ring-2 focus:ring-[#0EA5E9]"
+                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] font-mono focus:ring-2 focus:ring-[#2450e6]"
                   />
                 </div>
               </>
@@ -440,7 +440,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value as NepalPaymentMethod | 'Credit')}
-                className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] font-semibold text-[#0F172A] focus:ring-2 focus:ring-[#0EA5E9]"
+                className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] font-semibold text-[#0F172A] focus:ring-2 focus:ring-[#2450e6]"
               >
                 <option value="Cash">Cash at Counter (Paid Immediately)</option>
                 <option value="Fonepay">Fonepay Dynamic QR (Paid Immediately)</option>
@@ -458,9 +458,9 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                   type="checkbox"
                   checked={billToCompany}
                   onChange={(e) => setBillToCompany(e.target.checked)}
-                  className="w-4 h-4 rounded border-[#CBD5E1] text-[#0EA5E9] focus:ring-[#0EA5E9]"
+                  className="w-4 h-4 rounded border-[#CBD5E1] text-[#0EA5E9] focus:ring-[#2450e6]"
                 />
-                <Building2 className="w-4 h-4 text-[#0F3D5E]" />
+                <Building2 className="w-4 h-4 text-[#2450e6]" />
                 <span className="font-bold text-[#0F172A]">
                   {isIrdMode
                     ? 'Bill Tax Invoice in Company Name (Corporate VAT / PAN Bill)'
@@ -476,7 +476,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
                       placeholder="e.g. Himalayan Traders Pvt. Ltd."
-                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-[#2450e6]"
                     />
                   </div>
                   <div>
@@ -485,7 +485,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                       value={companyPanVat}
                       onChange={(e) => setCompanyPanVat(e.target.value)}
                       placeholder="e.g. 601234567"
-                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 font-mono outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 font-mono outline-none focus:ring-2 focus:ring-[#2450e6]"
                     />
                   </div>
                   <div>
@@ -494,7 +494,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                       value={companyPhone}
                       onChange={(e) => setCompanyPhone(e.target.value)}
                       placeholder="+977-1-4220192"
-                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 font-mono outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 font-mono outline-none focus:ring-2 focus:ring-[#2450e6]"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -503,7 +503,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                       value={companyAddress}
                       onChange={(e) => setCompanyAddress(e.target.value)}
                       placeholder="e.g. Durbar Marg, Kathmandu"
-                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-[#0EA5E9]"
+                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-[#2450e6]"
                     />
                   </div>
                 </div>
@@ -514,7 +514,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
           {/* Search-First Spare Part Selection by Part Number / SKU */}
           <div className="p-3.5 bg-[#F0F9FF] rounded-xl border border-[#BAE6FD] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold text-[#0F3D5E]">Select Spares &amp; Add to OTC Dispatch</span>
+              <span className="font-bold text-[#2450e6]">Select Spares &amp; Add to OTC Dispatch</span>
               <span className="text-[11px] text-[#0284C7] font-medium">
                 Search by Part Number or SKU, then click Add
               </span>
@@ -534,14 +534,14 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                     }
                   }}
                   placeholder="Enter Part Number, SKU, OEM #, or Part Name..."
-                  className="w-full border border-[#CBD5E1] rounded-lg pl-9 pr-3 py-2 outline-none bg-[#FFFFFF] font-mono text-xs text-[#0F172A] placeholder:font-sans focus:ring-2 focus:ring-[#0EA5E9]"
+                  className="w-full border border-[#CBD5E1] rounded-lg pl-9 pr-3 py-2 outline-none bg-[#FFFFFF] font-mono text-xs text-[#0F172A] placeholder:font-sans focus:ring-2 focus:ring-[#2450e6]"
                 />
               </div>
               <div className="flex items-center space-x-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={handleSearchParts}
-                  className="px-4 py-2 bg-[#0F3D5E] hover:bg-[#0A2B43] text-white rounded-lg font-bold flex items-center space-x-1.5 transition whitespace-nowrap"
+                  className="px-4 py-2 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg font-bold flex items-center space-x-1.5 transition whitespace-nowrap"
                 >
                   <Search className="w-3.5 h-3.5" />
                   <span>Search</span>
@@ -603,7 +603,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono font-bold text-[#0F3D5E] bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded text-[10px]">
+                            <span className="font-mono font-bold text-[#2450e6] bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded text-[10px]">
                               Part #: {part.partNumber || part.sku}
                             </span>
                             {part.sku && part.sku !== part.partNumber && (
@@ -666,7 +666,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                                   ? 'border-[#DC2626] text-[#DC2626] focus:ring-[#DC2626]'
                                   : isLowWarn
                                     ? 'border-[#F59E0B] text-[#B45309] focus:ring-[#F59E0B]'
-                                    : 'border-[#CBD5E1] text-[#0F172A] focus:ring-[#0EA5E9]'
+                                    : 'border-[#CBD5E1] text-[#0F172A] focus:ring-[#2450e6]'
                               }`}
                             />
                           </div>
@@ -676,7 +676,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                             disabled={!canAdd}
                             className={`px-3.5 py-1.5 rounded-lg font-bold flex items-center space-x-1 transition whitespace-nowrap ${
                               canAdd
-                                ? 'bg-[#0EA5E9] hover:bg-[#0284C7] text-white'
+                                ? 'bg-[#2450e6] hover:bg-[#1d42c4] text-white'
                                 : 'bg-[#CBD5E1] text-[#64748B] cursor-not-allowed'
                             }`}
                           >
@@ -792,7 +792,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
               </div>
               <div className="flex justify-between text-[#0F172A] font-bold text-sm pt-2 border-t border-[#E2E8F0]">
                 <span>Grand Total:</span>
-                <span className="font-mono text-[#0F3D5E]">NPR {grandTotal.toLocaleString()}</span>
+                <span className="font-mono text-[#2450e6]">NPR {grandTotal.toLocaleString()}</span>
               </div>
             </div>
           )}
@@ -814,7 +814,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
             className={`px-5 py-2 rounded-lg font-bold text-white flex items-center space-x-1.5 transition-all whitespace-nowrap ${
               cartItems.length === 0 || cartStockViolations.length > 0
                 ? 'bg-[#CBD5E1] text-[#64748B] cursor-not-allowed'
-                : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
+                : 'bg-[#2450e6] hover:bg-[#1d42c4]'
             }`}
           >
             <CheckCircle2 className="w-4 h-4" />
