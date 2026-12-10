@@ -51,6 +51,7 @@ import { JobCardManagement } from './components/jobcards/JobCardManagement';
 import { CustomerManagement } from './components/customers/CustomerManagement';
 import { BillingManagement } from './components/billing/BillingManagement';
 import { SalesBillingModule } from './components/billing/SalesBillingModule';
+import { PurchaseModule } from './components/purchase/PurchaseModule';
 import { PrintEstimateBillModal, EstimateBillData } from './components/billing/PrintEstimateBillModal';
 import { AccountingReports } from './components/accounting/AccountingReports';
 import { SecurityAuditVatModule } from './components/security/SecurityAuditVatModule';
@@ -114,13 +115,22 @@ import {
   LetterOfCredit,
   ImportCostingRecord,
   BillingTemplateConfig,
-  CbmsSubmissionLog
+  CbmsSubmissionLog,
+  FinancialAccount,
+  PaymentAllocation,
+  SupplierRecord,
+  SupplierPaymentRecord,
+  ExpenseRecord,
+  CashierDayCloseRecord
 } from './types';
 import { TaxInvoiceGenerationOptions } from './components/billing/GenerateTaxInvoiceModal';
 import {
   applyJournalEntryToAccounts,
+  buildCashierVarianceJournalEntry,
   buildCashierVoucherJournalEntry,
   buildCreditNoteJournalEntry,
+  buildCustomerRefundJournalEntry,
+  buildExpenseJournalEntry,
   buildInvoiceJournalEntry,
   buildManualInvoiceJournalEntry,
   buildManualPaymentJournalEntry,
@@ -128,6 +138,9 @@ import {
   buildPaymentJournalEntry,
   buildPurchaseReceiptJournalEntry,
   buildPurchaseReturnJournalEntry,
+  buildSupplierPaymentJournalEntry,
+  buildSupplierRefundJournalEntry,
+  checkPostingAllowed,
   generateUniqueId,
   getNepalFiscalYear,
   getNextSequentialDocNumber,
@@ -137,6 +150,17 @@ import {
   round2,
   toNepalBsDate,
 } from './utils/accountingEngine';
+import {
+  canDeleteFinancialAccount,
+  computeDocumentOutstanding,
+  createFinancialAccountWithLedger,
+  derivePaymentStatus,
+  FinancialAccountInput,
+  reversePaymentAllocation,
+  suggestOldestDueFirstAllocations,
+  validateAndCreateAllocation,
+  validateFinancialAccountInput,
+} from './utils/allocationEngine';
 import { adToBs } from './utils/nepaliDate';
 import { Bell, Loader2, Lock, MessageSquare, Send, Unlock, Wrench, X } from 'lucide-react';
 
@@ -777,6 +801,7 @@ export default function App() {
     const isModuleEnabled = (tab: TabType): boolean => {
       if (tab === 'dashboard' || tab === 'jobcards' || tab === 'admin_settings' || tab === 'admin' || tab === 'support') return true;
       if (tab === 'billing') return isIrdMode;
+      if (tab === 'purchase') return hasTenantModule(activeTenant, 'sales_billing') || hasTenantModule(activeTenant, 'inventory');
       return hasTenantModule(activeTenant, tab as TenantModuleKey);
     };
 
@@ -840,6 +865,12 @@ export default function App() {
     }
     if (!isIrdMode && activeTab === 'billing') {
       setActiveTab('sales_billing');
+      return;
+    }
+    if (activeTab === 'purchase') {
+      if (!hasTenantModule(activeTenant, 'sales_billing') && !hasTenantModule(activeTenant, 'inventory')) {
+        setActiveTab('dashboard');
+      }
       return;
     }
 
@@ -1365,18 +1396,9 @@ export default function App() {
     ).length;
   })();
 
-  // --- USER SWITCHER ---
-  const handleSwitchUser = (userId: string) => {
-    const target = (db.users || []).find((u) => u.id === userId);
-    if (
-      target &&
-      (target.verificationStatus === 'Pending Developer Approval' ||
-        target.verificationStatus === 'Rejected')
-    ) {
-      return;
-    }
-    storage.setCurrentUser(userId);
-    setDb(storage.getDatabase());
+  // --- USER SWITCHER (DISABLED — Logout required to switch accounts) ---
+  const handleSwitchUser = (_userId: string) => {
+    // Profile switching while authenticated is disallowed; users must log out and sign in with credentials.
   };
 
   // --- JOB CARDS HANDLERS ---
@@ -1513,7 +1535,24 @@ export default function App() {
     const liveDb = storage.getDatabase();
     const updatedCards = [newJc, ...(liveDb.jobCards || [])];
     const syncedCustomers = syncJobCardContactToCustomers(newJc, liveDb.customers || []);
-    updateDb({ jobCards: updatedCards, customers: syncedCustomers });
+    const updatedBays = (liveDb.bays || []).map((b) => {
+      if (b.status === 'Maintenance') return b;
+      const matchesTarget =
+        Boolean(newJc.bayNumber) &&
+        (b.name === newJc.bayNumber ||
+          b.bayNumber === newJc.bayNumber ||
+          (b.name && newJc.bayNumber.toLowerCase().includes(b.name.toLowerCase())));
+      if (matchesTarget && newJc.status !== 'Delivered' && newJc.status !== 'Ready for Billing') {
+        return {
+          ...b,
+          status: 'Occupied' as const,
+          currentJobCardId: newJc.id,
+          currentVehicleReg: newJc.vehicle?.registrationNumber,
+        };
+      }
+      return b;
+    });
+    updateDb({ jobCards: updatedCards, customers: syncedCustomers, bays: updatedBays });
   };
 
   const hasLinkedRegularInvoice = (jc: JobCard, invoicesList: Invoice[] = db.invoices || []) => {
@@ -1584,16 +1623,51 @@ export default function App() {
     const updatedCards = (liveDb.jobCards || []).map((jc) => (jc.id === finalJc.id ? finalJc : jc));
     const syncedCustomers = syncJobCardContactToCustomers(finalJc, liveDb.customers || []);
 
-    // Release bay automatically if Delivered or Ready for Billing
-    const updatedBays =
-      finalJc.status === 'Delivered' || finalJc.status === 'Ready for Billing'
-        ? (liveDb.bays || []).map((b) =>
-            b.currentJobCardId === finalJc.id ||
-            (finalJc.bayNumber && (b.name === finalJc.bayNumber || b.bayNumber === finalJc.bayNumber))
-              ? { ...b, status: 'Available' as const, currentJobCardId: undefined, currentVehicleReg: undefined }
-              : b
-          )
-        : liveDb.bays;
+    // Sync bay availability automatically while never overriding a bay under Maintenance
+    const isReleasingStage = finalJc.status === 'Delivered' || finalJc.status === 'Ready for Billing';
+    const bayMatches = (b: BayArea, bayLabel?: string) =>
+      Boolean(bayLabel) &&
+      (b.name === bayLabel ||
+        b.bayNumber === bayLabel ||
+        (b.name && bayLabel!.toLowerCase().includes(b.name.toLowerCase())));
+
+    const updatedBays = (liveDb.bays || []).map((b) => {
+      const wasHoldingThisJc = b.currentJobCardId === finalJc.id || bayMatches(b, prevJc?.bayNumber);
+      const matchesNewBay = bayMatches(b, finalJc.bayNumber);
+
+      if (isReleasingStage) {
+        if (wasHoldingThisJc || matchesNewBay) {
+          return {
+            ...b,
+            status: b.status === 'Maintenance' ? ('Maintenance' as const) : ('Available' as const),
+            currentJobCardId: undefined,
+            currentVehicleReg: undefined,
+          };
+        }
+        return b;
+      }
+
+      // Active stage: if bay changed, release old bay (unless Maintenance) and occupy new bay (unless Maintenance)
+      if (prevJc && prevJc.bayNumber !== finalJc.bayNumber) {
+        if (matchesNewBay && b.status !== 'Maintenance') {
+          return {
+            ...b,
+            status: 'Occupied' as const,
+            currentJobCardId: finalJc.id,
+            currentVehicleReg: finalJc.vehicle?.registrationNumber,
+          };
+        }
+        if (wasHoldingThisJc && !matchesNewBay) {
+          return {
+            ...b,
+            status: b.status === 'Maintenance' ? ('Maintenance' as const) : ('Available' as const),
+            currentJobCardId: undefined,
+            currentVehicleReg: undefined,
+          };
+        }
+      }
+      return b;
+    });
 
     updateDb({ jobCards: updatedCards, customers: syncedCustomers, bays: updatedBays });
 
@@ -1868,10 +1942,15 @@ export default function App() {
     const updatedCards = db.jobCards.map(c => c.id === jc.id ? updatedJc : c);
     const updatedInvoices = [newInvoice, ...db.invoices];
 
-    // Release the assigned workshop bay automatically upon invoicing/delivery
+    // Release the assigned workshop bay automatically upon invoicing/delivery (never overwrite Maintenance)
     const updatedBays = (db.bays || []).map((b) =>
       b.currentJobCardId === jc.id || b.name === jc.bayNumber || b.bayNumber === jc.bayNumber
-        ? { ...b, status: 'Available' as const, currentJobCardId: undefined, currentVehicleReg: undefined }
+        ? {
+            ...b,
+            status: b.status === 'Maintenance' ? ('Maintenance' as const) : ('Available' as const),
+            currentJobCardId: undefined,
+            currentVehicleReg: undefined,
+          }
         : b
     );
 
@@ -2052,7 +2131,12 @@ export default function App() {
           b.currentJobCardId === correspondingJc.id ||
           (correspondingJc.bayNumber &&
             (b.name === correspondingJc.bayNumber || b.bayNumber === correspondingJc.bayNumber))
-            ? { ...b, status: 'Available' as const, currentJobCardId: undefined, currentVehicleReg: undefined }
+            ? {
+                ...b,
+                status: b.status === 'Maintenance' ? ('Maintenance' as const) : ('Available' as const),
+                currentJobCardId: undefined,
+                currentVehicleReg: undefined,
+              }
             : b
         );
       }
@@ -2172,6 +2256,14 @@ export default function App() {
         : gp
     );
 
+    const lockCheck = checkPostingAllowed({
+      postingDate: nowIso.slice(0, 10),
+      voucherLockConfig: db.voucherLockConfig,
+      cashierDayCloses: db.cashierDayCloses,
+      financialAccounts: db.financialAccounts,
+    });
+    if (!lockCheck.allowed) return;
+
     // Post balanced Double-Entry Receipt Voucher only when cash/bank movement > 0
     const payJv = appliedAmount > 0
       ? buildPaymentJournalEntry(
@@ -2180,11 +2272,13 @@ export default function App() {
           method,
           newPaymentRecord?.referenceNumber || `RCPT-${Date.now().toString().slice(-5)}`,
           nowIso.slice(0, 10),
-          (db.journalEntries || []).length
+          (db.journalEntries || []).length,
+          { financialAccounts: db.financialAccounts }
         )
       : null;
-    const updatedJournalEntries = payJv ? [payJv, ...(db.journalEntries || [])] : (db.journalEntries || []);
-    const updatedGlAccounts = payJv ? applyJournalEntryToAccounts(db.glAccounts || [], payJv) : (db.glAccounts || []);
+    const postedPay = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], payJv);
+    const updatedJournalEntries = postedPay.journalEntries;
+    const updatedGlAccounts = postedPay.glAccounts;
 
     // Update customer lastVisit only (totalSpent was already aggregated on invoice generation — prevents double counting!)
     const updatedCustomers = (db.customers || []).map(c => {
@@ -2975,9 +3069,13 @@ export default function App() {
   };
 
   const handleAddJournalEntry = (newEntry: GLJournalEntry) => {
-    const lockCfg = db.voucherLockConfig;
-    if (lockCfg?.auditorLocked) return;
-    if (lockCfg?.voucherLockedBeforeDate && newEntry.date <= lockCfg.voucherLockedBeforeDate) return;
+    const lockCheck = checkPostingAllowed({
+      postingDate: newEntry.date,
+      voucherLockConfig: db.voucherLockConfig,
+      cashierDayCloses: db.cashierDayCloses,
+      financialAccounts: db.financialAccounts,
+    });
+    if (!lockCheck.allowed) return;
 
     const result = postJournalEntryIdempotent(
       db.journalEntries || [],
@@ -2986,9 +3084,18 @@ export default function App() {
     );
     if (!result.posted) return;
 
+    // Mark any financial account whose GL code appears in this journal as having transactions
+    const touchedGlCodes = new Set((newEntry.lines || []).map((l) => l.accountCode));
+    const nextFinAccounts = (db.financialAccounts || []).map((fa) =>
+      touchedGlCodes.has(fa.glAccountCode) && !fa.hasTransactions
+        ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+        : fa
+    );
+
     updateDb({
       journalEntries: result.journalEntries,
-      glAccounts: result.glAccounts
+      glAccounts: result.glAccounts,
+      financialAccounts: nextFinAccounts,
     });
   };
 
@@ -3325,15 +3432,77 @@ export default function App() {
   };
 
   const handleAddManualInvoice = (inv: ManualInvoiceRecord, initialReceipt?: SalesPaymentReceipt) => {
-    // Post Manual Invoice into Shared Double-Entry Accounting Engine idempotently (works for Non-IRD & IRD tenants!)
-    const invJv = buildManualInvoiceJournalEntry(inv, (db.journalEntries || []).length);
-    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], invJv);
+    const lockCheck = checkPostingAllowed({
+      postingDate: inv.invoiceDate,
+      financialAccountId: initialReceipt?.financialAccountId || inv.financialAccountId,
+      voucherLockConfig: db.voucherLockConfig,
+      cashierDayCloses: db.cashierDayCloses,
+      financialAccounts: db.financialAccounts,
+    });
+    if (!lockCheck.allowed) return;
+
+    const tenantId = activeTenant?.id || activeTenant?.subdomain || 'default-tenant';
+    const invJv = buildManualInvoiceJournalEntry(inv, (db.journalEntries || []).length, {
+      postFullToAr: Boolean(initialReceipt),
+      financialAccounts: db.financialAccounts,
+    });
+    let posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], invJv);
+    let nextAllocations = db.paymentAllocations || [];
+    let nextAuditLogs = db.tenantAuditLogs || [];
+    let nextFinAccounts = db.financialAccounts || [];
+
+    if (initialReceipt) {
+      const payJv = buildManualPaymentJournalEntry(
+        initialReceipt,
+        posted.journalEntries.length,
+        db.financialAccounts
+      );
+      posted = postJournalEntryIdempotent(posted.journalEntries, posted.glAccounts, payJv);
+      if (initialReceipt.financialAccountId) {
+        nextFinAccounts = nextFinAccounts.map((fa) =>
+          fa.id === initialReceipt.financialAccountId && !fa.hasTransactions
+            ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+            : fa
+        );
+      }
+      if (initialReceipt.manualInvoiceId === inv.id && initialReceipt.amount > 0) {
+        try {
+          const partyKey = inv.customerId || inv.customerName;
+          const { allocation, auditEntry } = validateAndCreateAllocation(
+            {
+              tenantId,
+              direction: 'customer',
+              partyId: partyKey,
+              partyName: inv.customerName,
+              paymentId: initialReceipt.id,
+              paymentPartyId: initialReceipt.customerId || initialReceipt.customerName,
+              paymentAmount: initialReceipt.amount,
+              targetDocType: 'manual_invoice',
+              targetDocId: inv.id,
+              targetDocNumber: inv.physicalInvoiceNumber || inv.erpSalesId,
+              targetDocPartyId: partyKey,
+              targetDocTotal: inv.totalAmount,
+              allocatedAmount: Math.min(initialReceipt.amount, inv.totalAmount),
+              allocatedBy: currentUser.name,
+            },
+            nextAllocations
+          );
+          nextAllocations = [allocation, ...nextAllocations];
+          nextAuditLogs = [auditEntry, ...nextAuditLogs].slice(0, 500);
+        } catch {
+          // Keep payment unallocated if validation blocks auto-match
+        }
+      }
+    }
 
     updateDb({
       manualInvoices: [inv, ...(db.manualInvoices || [])],
       manualSalesPayments: initialReceipt
         ? [initialReceipt, ...(db.manualSalesPayments || [])]
         : db.manualSalesPayments || [],
+      paymentAllocations: nextAllocations,
+      tenantAuditLogs: nextAuditLogs,
+      financialAccounts: nextFinAccounts,
       journalEntries: posted.journalEntries,
       glAccounts: posted.glAccounts
     });
@@ -3352,29 +3521,90 @@ export default function App() {
   };
 
   const handleRecordManualPayment = (receipt: SalesPaymentReceipt) => {
+    const lockCheck = checkPostingAllowed({
+      postingDate: receipt.date,
+      financialAccountId: receipt.financialAccountId,
+      voucherLockConfig: db.voucherLockConfig,
+      cashierDayCloses: db.cashierDayCloses,
+      financialAccounts: db.financialAccounts,
+    });
+    if (!lockCheck.allowed) return;
+
+    const tenantId = activeTenant?.id || activeTenant?.subdomain || 'default-tenant';
     const nextReceipts = [receipt, ...(db.manualSalesPayments || [])];
+    let nextAllocations = db.paymentAllocations || [];
+    let nextAuditLogs = db.tenantAuditLogs || [];
+
+    const matchedInv = receipt.manualInvoiceId
+      ? (db.manualInvoices || []).find((m) => m.id === receipt.manualInvoiceId)
+      : undefined;
+
+    if (matchedInv && receipt.amount > 0) {
+      const currentOut = computeDocumentOutstanding(matchedInv.totalAmount, nextAllocations, matchedInv.id);
+      const applyAmt = round2(Math.min(receipt.amount, currentOut > 0.01 ? currentOut : matchedInv.balanceDue));
+      if (applyAmt > 0.01) {
+        try {
+          const partyKey = matchedInv.customerId || matchedInv.customerName;
+          const { allocation, auditEntry } = validateAndCreateAllocation(
+            {
+              tenantId,
+              direction: 'customer',
+              partyId: partyKey,
+              partyName: matchedInv.customerName,
+              paymentId: receipt.id,
+              paymentPartyId: receipt.customerId || receipt.customerName,
+              paymentAmount: receipt.amount,
+              targetDocType: 'manual_invoice',
+              targetDocId: matchedInv.id,
+              targetDocNumber: matchedInv.physicalInvoiceNumber || matchedInv.erpSalesId,
+              targetDocPartyId: partyKey,
+              targetDocTotal: matchedInv.totalAmount,
+              allocatedAmount: applyAmt,
+              allocatedBy: currentUser.name,
+            },
+            nextAllocations
+          );
+          nextAllocations = [allocation, ...nextAllocations];
+          nextAuditLogs = [auditEntry, ...nextAuditLogs].slice(0, 500);
+        } catch {
+          // Leave excess/unmatched amount unallocated on customer advance
+        }
+      }
+    }
+
     const nextInvoices = (db.manualInvoices || []).map((inv) => {
       if (inv.id !== receipt.manualInvoiceId) return inv;
-      const newPaid = round2((inv.paidAmount || 0) + receipt.amount);
-      const newBalance = round2(Math.max(0, inv.totalAmount - newPaid));
-      const nextStatus =
-        newBalance <= 0.01 ? ('Paid' as const) : newPaid > 0 ? ('Partially Paid' as const) : ('Unpaid' as const);
+      const newBalance = computeDocumentOutstanding(inv.totalAmount, nextAllocations, inv.id);
+      const newPaid = round2(Math.max(0, inv.totalAmount - newBalance));
+      const { paymentStatus } = derivePaymentStatus(inv.totalAmount, newBalance, inv.dueDate);
       return {
         ...inv,
-        paidAmount: Math.min(inv.totalAmount, newPaid),
+        paidAmount: newPaid,
         balanceDue: newBalance,
-        paymentStatus: nextStatus,
+        paymentStatus,
         paymentMethod: receipt.method,
         updatedAt: new Date().toISOString()
       };
     });
 
-    const payJv = buildManualPaymentJournalEntry(receipt, (db.journalEntries || []).length);
+    const payJv = buildManualPaymentJournalEntry(
+      receipt,
+      (db.journalEntries || []).length,
+      db.financialAccounts
+    );
     const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], payJv);
+    const nextFinAccounts = (db.financialAccounts || []).map((fa) =>
+      receipt.financialAccountId && fa.id === receipt.financialAccountId && !fa.hasTransactions
+        ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+        : fa
+    );
 
     updateDb({
       manualSalesPayments: nextReceipts,
       manualInvoices: nextInvoices,
+      paymentAllocations: nextAllocations,
+      tenantAuditLogs: nextAuditLogs,
+      financialAccounts: nextFinAccounts,
       journalEntries: posted.journalEntries,
       glAccounts: posted.glAccounts
     });
@@ -3525,16 +3755,698 @@ export default function App() {
 
   // --- CASHIER DAYBOOK VOUCHER HANDLER (CASH IN / CASH OUT + AUTO DOUBLE-ENTRY GL) ---
   const handleAddCashierVoucher = (voucher: CashierVoucher) => {
+    const lockCheck = checkPostingAllowed({
+      postingDate: (voucher.transactionDate || new Date().toISOString()).slice(0, 10),
+      financialAccountId: voucher.financialAccountId,
+      voucherLockConfig: db.voucherLockConfig,
+      cashierDayCloses: db.cashierDayCloses,
+      financialAccounts: db.financialAccounts,
+    });
+    if (!lockCheck.allowed) return;
+
     const updatedVouchers = [voucher, ...(db.cashierVouchers || [])];
-    const cbJv = buildCashierVoucherJournalEntry(voucher, (db.journalEntries || []).length);
-    const updatedJournalEntries = cbJv ? [cbJv, ...(db.journalEntries || [])] : (db.journalEntries || []);
-    const updatedGlAccounts = cbJv ? applyJournalEntryToAccounts(db.glAccounts || [], cbJv) : (db.glAccounts || []);
+    const cbJv = buildCashierVoucherJournalEntry(
+      voucher,
+      (db.journalEntries || []).length,
+      db.financialAccounts
+    );
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], cbJv);
+    const nextFinAccounts = (db.financialAccounts || []).map((fa) =>
+      fa.id === voucher.financialAccountId && !fa.hasTransactions
+        ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+        : fa
+    );
 
     updateDb({
       cashierVouchers: updatedVouchers,
-      journalEntries: updatedJournalEntries,
-      glAccounts: updatedGlAccounts,
+      financialAccounts: nextFinAccounts,
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
     });
+  };
+
+  // --- UNIFIED FINANCE & ACCOUNTING HANDLERS (CASH/BANK ACCOUNTS, DAY CLOSE, ALLOCATIONS, SUPPLIERS, EXPENSES) ---
+  const activeTenantIdKey = activeTenant?.id || activeTenant?.subdomain || 'default-tenant';
+  const canManageFinancialAccounts =
+    currentUser.role === 'Admin' || Boolean(currentUser.permissions?.canManageFinancialAccounts);
+  const canViewBankAccountNumber =
+    currentUser.role === 'Admin' || Boolean(currentUser.permissions?.canViewBankAccountNumber);
+
+  const handleSaveFinancialAccount = (
+    input: FinancialAccountInput,
+    existingId?: string
+  ): { success: boolean; error?: string } => {
+    if (!canManageFinancialAccounts) {
+      return { success: false, error: 'You do not have permission to create or edit Cash/Bank accounts.' };
+    }
+    try {
+      const existingAccounts = db.financialAccounts || [];
+      const now = new Date().toISOString();
+
+      if (existingId) {
+        const currentAcc = existingAccounts.find((a) => a.id === existingId);
+        if (!currentAcc) {
+          return { success: false, error: 'Account not found.' };
+        }
+        const validation = validateFinancialAccountInput(input, existingAccounts, activeTenantIdKey, {
+          isEdit: true,
+          existingAccount: currentAcc,
+        });
+        if (!validation.valid) {
+          return { success: false, error: validation.error };
+        }
+        const updatedAcc: FinancialAccount = {
+          ...currentAcc,
+          displayName: input.displayName.trim(),
+          code: input.code.trim().toUpperCase(),
+          currencyCode: (input.currencyCode || currentAcc.currencyCode || 'NPR').trim().toUpperCase(),
+          ...(currentAcc.accountType === 'bank'
+            ? {
+                bankName: input.bankName?.trim(),
+                accountName: input.accountName?.trim(),
+                accountNumber: input.accountNumber?.trim(),
+                bankAccountType: input.bankAccountType,
+              }
+            : {
+                bankName: undefined,
+                accountName: undefined,
+                accountNumber: undefined,
+                bankAccountType: undefined,
+              }),
+          updatedAt: now,
+        };
+        const auditEntry: TenantAuditLogEntry = {
+          id: generateUniqueId('AUD'),
+          timestamp: now,
+          actorName: currentUser.name,
+          actorRole: currentUser.role,
+          module: 'Accounting',
+          action: 'UPDATE_FINANCIAL_ACCOUNT',
+          entityType: 'FinancialAccount',
+          entityRef: `${updatedAcc.code} (${updatedAcc.glAccountCode})`,
+          details: `Updated ${updatedAcc.accountType.toUpperCase()} account "${updatedAcc.displayName}".`,
+          severity: 'Info',
+        };
+        updateDb({
+          financialAccounts: existingAccounts.map((a) => (a.id === existingId ? updatedAcc : a)),
+          tenantAuditLogs: [auditEntry, ...(db.tenantAuditLogs || [])].slice(0, 500),
+        });
+        return { success: true };
+      }
+
+      const { account, glAccounts } = createFinancialAccountWithLedger(
+        input,
+        existingAccounts,
+        db.glAccounts || [],
+        activeTenantIdKey,
+        currentUser.name
+      );
+      const auditEntry: TenantAuditLogEntry = {
+        id: generateUniqueId('AUD'),
+        timestamp: now,
+        actorName: currentUser.name,
+        actorRole: currentUser.role,
+        module: 'Accounting',
+        action: 'CREATE_FINANCIAL_ACCOUNT',
+        entityType: 'FinancialAccount',
+        entityRef: `${account.code} -> GL ${account.glAccountCode}`,
+        details: `Created ${account.accountType.toUpperCase()} account "${account.displayName}" linked 1:1 to GL ${account.glAccountCode}.`,
+        severity: 'Info',
+      };
+      updateDb({
+        financialAccounts: [...existingAccounts, account],
+        glAccounts,
+        tenantAuditLogs: [auditEntry, ...(db.tenantAuditLogs || [])].slice(0, 500),
+      });
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Unable to save financial account.' };
+    }
+  };
+
+  const handleToggleFinancialAccountActive = (accountId: string): { success: boolean; error?: string } => {
+    if (!canManageFinancialAccounts) {
+      return { success: false, error: 'You do not have permission to change account status.' };
+    }
+    const existingAccounts = db.financialAccounts || [];
+    const target = existingAccounts.find((a) => a.id === accountId);
+    if (!target) return { success: false, error: 'Account not found.' };
+
+    const nextActive = !target.isActive;
+    const now = new Date().toISOString();
+    const auditEntry: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: now,
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      module: 'Accounting',
+      action: nextActive ? 'ACTIVATE_FINANCIAL_ACCOUNT' : 'DEACTIVATE_FINANCIAL_ACCOUNT',
+      entityType: 'FinancialAccount',
+      entityRef: `${target.code} (${target.glAccountCode})`,
+      details: `${nextActive ? 'Activated' : 'Deactivated'} ${target.accountType.toUpperCase()} account "${target.displayName}".`,
+      severity: 'Warning',
+    };
+    updateDb({
+      financialAccounts: existingAccounts.map((a) =>
+        a.id === accountId ? { ...a, isActive: nextActive, updatedAt: now } : a
+      ),
+      tenantAuditLogs: [auditEntry, ...(db.tenantAuditLogs || [])].slice(0, 500),
+    });
+    return { success: true };
+  };
+
+  const handleDeleteFinancialAccount = (accountId: string): { success: boolean; error?: string } => {
+    if (!canManageFinancialAccounts) {
+      return { success: false, error: 'You do not have permission to delete financial accounts.' };
+    }
+    const existingAccounts = db.financialAccounts || [];
+    const target = existingAccounts.find((a) => a.id === accountId);
+    if (!target) return { success: false, error: 'Account not found.' };
+    const check = canDeleteFinancialAccount(target);
+    if (!check.allowed) {
+      return { success: false, error: check.reason };
+    }
+    const now = new Date().toISOString();
+    const auditEntry: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: now,
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      module: 'Accounting',
+      action: 'DELETE_FINANCIAL_ACCOUNT',
+      entityType: 'FinancialAccount',
+      entityRef: `${target.code} (${target.glAccountCode})`,
+      details: `Deleted unused ${target.accountType.toUpperCase()} account "${target.displayName}".`,
+      severity: 'Warning',
+    };
+    updateDb({
+      financialAccounts: existingAccounts.filter((a) => a.id !== accountId),
+      tenantAuditLogs: [auditEntry, ...(db.tenantAuditLogs || [])].slice(0, 500),
+    });
+    return { success: true };
+  };
+
+  const handleCloseCashierDay = (record: CashierDayCloseRecord): { success: boolean; error?: string } => {
+    const existingClosed = (db.cashierDayCloses || []).find(
+      (c) =>
+        c.status !== 'Open' &&
+        c.businessDate.slice(0, 10) === record.businessDate.slice(0, 10) &&
+        c.financialAccountId === record.financialAccountId
+    );
+    if (existingClosed) {
+      return { success: false, error: `Cashier Day Book for ${record.businessDate} is already closed for this Cash account.` };
+    }
+
+    let posted = { journalEntries: db.journalEntries || [], glAccounts: db.glAccounts || [], posted: false };
+    let varianceJournalEntryId: string | undefined;
+
+    if (Math.abs(record.variance) >= 0.01) {
+      const varianceJv = buildCashierVarianceJournalEntry(
+        record,
+        db.financialAccounts || [],
+        (db.journalEntries || []).length
+      );
+      posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], varianceJv);
+      varianceJournalEntryId = varianceJv?.id;
+    }
+
+    const finalRecord: CashierDayCloseRecord = {
+      ...record,
+      tenantId: activeTenantIdKey,
+      varianceJournalEntryId,
+    };
+
+    const nextFinAccounts = (db.financialAccounts || []).map((fa) =>
+      fa.id === record.financialAccountId && !fa.hasTransactions
+        ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+        : fa
+    );
+
+    const auditEntry: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: new Date().toISOString(),
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      module: 'Accounting',
+      action: 'CLOSE_CASHIER_DAY',
+      entityType: 'CashierDayCloseRecord',
+      entityRef: `${record.businessDate} / ${record.financialAccountName}`,
+      details: `Closed Cashier Day Book (${record.financialAccountName}) for ${record.businessDate}. Expected Rs. ${record.expectedClosingBalance.toFixed(2)}, Physical Rs. ${record.actualClosingBalance.toFixed(2)}, Variance Rs. ${record.variance.toFixed(2)}.`,
+      severity: Math.abs(record.variance) >= 0.01 ? 'Warning' : 'Info',
+    };
+
+    updateDb({
+      cashierDayCloses: [finalRecord, ...(db.cashierDayCloses || [])],
+      financialAccounts: nextFinAccounts,
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+      tenantAuditLogs: [auditEntry, ...(db.tenantAuditLogs || [])].slice(0, 500),
+    });
+    return { success: true };
+  };
+
+  const handleSaveSupplier = (supplier: SupplierRecord) => {
+    const existing = db.suppliers || [];
+    const next = existing.some((s) => s.id === supplier.id)
+      ? existing.map((s) => (s.id === supplier.id ? supplier : s))
+      : [supplier, ...existing];
+    updateDb({ suppliers: next });
+  };
+
+  const handleAllocatePayment = (params: {
+    direction: 'customer' | 'supplier';
+    paymentId: string;
+    targetDocType: 'manual_invoice' | 'ird_invoice' | 'purchase_bill' | 'credit_expense';
+    targetDocId: string;
+    targetDocNumber: string;
+    allocatedAmount: number;
+  }): { success: boolean; error?: string } => {
+    try {
+      const existingAllocations = db.paymentAllocations || [];
+      let partyId = '';
+      let partyName = '';
+      let paymentPartyId = '';
+      let paymentAmount = 0;
+      let targetDocPartyId = '';
+      let targetDocTotal = 0;
+
+      if (params.direction === 'customer') {
+        const payment = (db.manualSalesPayments || []).find((p) => p.id === params.paymentId);
+        if (!payment) return { success: false, error: 'Customer payment receipt not found.' };
+        paymentPartyId = payment.customerId || payment.customerName;
+        paymentAmount = payment.amount;
+        partyId = paymentPartyId;
+        partyName = payment.customerName;
+
+        if (params.targetDocType === 'manual_invoice') {
+          const doc = (db.manualInvoices || []).find((m) => m.id === params.targetDocId);
+          if (!doc) return { success: false, error: 'Manual invoice not found.' };
+          targetDocPartyId = doc.customerId || doc.customerName;
+          targetDocTotal = doc.totalAmount;
+        } else {
+          const doc = (db.invoices || []).find((i) => i.id === params.targetDocId);
+          if (!doc) return { success: false, error: 'Tax invoice not found.' };
+          targetDocPartyId = doc.customerId || doc.customerName;
+          targetDocTotal = doc.grandTotal;
+        }
+      } else {
+        const payment = (db.supplierPayments || []).find((p) => p.id === params.paymentId);
+        if (!payment) return { success: false, error: 'Supplier payment not found.' };
+        paymentPartyId = payment.supplierId || payment.supplierName;
+        paymentAmount = payment.amount;
+        partyId = paymentPartyId;
+        partyName = payment.supplierName;
+
+        if (params.targetDocType === 'purchase_bill') {
+          const po = (db.purchaseOrders || []).find((p) => p.id === params.targetDocId);
+          if (!po) return { success: false, error: 'Purchase bill not found.' };
+          targetDocPartyId = po.supplierId || po.supplierName;
+          targetDocTotal = po.totalAmount;
+        } else {
+          const exp = (db.expenses || []).find((e) => e.id === params.targetDocId);
+          if (!exp) return { success: false, error: 'Credit expense not found.' };
+          targetDocPartyId = exp.supplierId || exp.supplierName || '';
+          targetDocTotal = exp.totalAmount;
+        }
+      }
+
+      // Pure sub-ledger match — posts ZERO GL entries!
+      const { allocation, auditEntry } = validateAndCreateAllocation(
+        {
+          tenantId: activeTenantIdKey,
+          direction: params.direction,
+          partyId,
+          partyName,
+          paymentId: params.paymentId,
+          paymentPartyId,
+          paymentAmount,
+          targetDocType: params.targetDocType,
+          targetDocId: params.targetDocId,
+          targetDocNumber: params.targetDocNumber,
+          targetDocPartyId,
+          targetDocTotal,
+          allocatedAmount: params.allocatedAmount,
+          allocatedBy: currentUser.name,
+        },
+        existingAllocations
+      );
+
+      const nextAllocations = [allocation, ...existingAllocations];
+      const nextPatch: Partial<AppDatabase> = {
+        paymentAllocations: nextAllocations,
+        tenantAuditLogs: [auditEntry, ...(db.tenantAuditLogs || [])].slice(0, 500),
+      };
+
+      if (params.targetDocType === 'manual_invoice') {
+        nextPatch.manualInvoices = (db.manualInvoices || []).map((m) => {
+          if (m.id !== params.targetDocId) return m;
+          const out = computeDocumentOutstanding(m.totalAmount, nextAllocations, m.id);
+          const { paymentStatus } = derivePaymentStatus(m.totalAmount, out, m.dueDate);
+          return { ...m, paidAmount: round2(m.totalAmount - out), balanceDue: out, paymentStatus };
+        });
+      } else if (params.targetDocType === 'ird_invoice') {
+        nextPatch.invoices = (db.invoices || []).map((i) => {
+          if (i.id !== params.targetDocId) return i;
+          const out = computeDocumentOutstanding(i.grandTotal, nextAllocations, i.id);
+          const { paymentStatus } = derivePaymentStatus(i.grandTotal, out, i.dueDate);
+          const paid = round2(i.grandTotal - out);
+          return { ...i, paidAmount: paid, amountPaid: paid, balanceDue: out, status: paymentStatus, paymentStatus };
+        });
+      } else if (params.targetDocType === 'purchase_bill') {
+        nextPatch.purchaseOrders = (db.purchaseOrders || []).map((po) => {
+          if (po.id !== params.targetDocId) return po;
+          const out = computeDocumentOutstanding(po.totalAmount, nextAllocations, po.id);
+          const { paymentStatus } = derivePaymentStatus(po.totalAmount, out, po.dueDate);
+          return { ...po, paidAmount: round2(po.totalAmount - out), balanceDue: out, paymentStatus };
+        });
+      } else if (params.targetDocType === 'credit_expense') {
+        nextPatch.expenses = (db.expenses || []).map((exp) => {
+          if (exp.id !== params.targetDocId) return exp;
+          const out = computeDocumentOutstanding(exp.totalAmount, nextAllocations, exp.id);
+          const { paymentStatus } = derivePaymentStatus(exp.totalAmount, out, exp.dueDate);
+          return { ...exp, paidAmount: round2(exp.totalAmount - out), balanceDue: out, paymentStatus };
+        });
+      }
+
+      updateDb(nextPatch);
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Allocation failed.' };
+    }
+  };
+
+  const handleReverseAllocation = (
+    allocationId: string,
+    reason: string
+  ): { success: boolean; error?: string } => {
+    try {
+      const { allocations, reversed, auditEntry } = reversePaymentAllocation(
+        allocationId,
+        db.paymentAllocations || [],
+        currentUser.name,
+        reason
+      );
+
+      const nextPatch: Partial<AppDatabase> = {
+        paymentAllocations: allocations,
+        tenantAuditLogs: [auditEntry, ...(db.tenantAuditLogs || [])].slice(0, 500),
+      };
+
+      if (reversed.targetDocType === 'manual_invoice') {
+        nextPatch.manualInvoices = (db.manualInvoices || []).map((m) => {
+          if (m.id !== reversed.targetDocId) return m;
+          const out = computeDocumentOutstanding(m.totalAmount, allocations, m.id);
+          const { paymentStatus } = derivePaymentStatus(m.totalAmount, out, m.dueDate);
+          return { ...m, paidAmount: round2(m.totalAmount - out), balanceDue: out, paymentStatus };
+        });
+      } else if (reversed.targetDocType === 'ird_invoice') {
+        nextPatch.invoices = (db.invoices || []).map((i) => {
+          if (i.id !== reversed.targetDocId) return i;
+          const out = computeDocumentOutstanding(i.grandTotal, allocations, i.id);
+          const { paymentStatus } = derivePaymentStatus(i.grandTotal, out, i.dueDate);
+          const paid = round2(i.grandTotal - out);
+          return { ...i, paidAmount: paid, amountPaid: paid, balanceDue: out, status: paymentStatus, paymentStatus };
+        });
+      } else if (reversed.targetDocType === 'purchase_bill') {
+        nextPatch.purchaseOrders = (db.purchaseOrders || []).map((po) => {
+          if (po.id !== reversed.targetDocId) return po;
+          const out = computeDocumentOutstanding(po.totalAmount, allocations, po.id);
+          const { paymentStatus } = derivePaymentStatus(po.totalAmount, out, po.dueDate);
+          return { ...po, paidAmount: round2(po.totalAmount - out), balanceDue: out, paymentStatus };
+        });
+      } else if (reversed.targetDocType === 'credit_expense') {
+        nextPatch.expenses = (db.expenses || []).map((exp) => {
+          if (exp.id !== reversed.targetDocId) return exp;
+          const out = computeDocumentOutstanding(exp.totalAmount, allocations, exp.id);
+          const { paymentStatus } = derivePaymentStatus(exp.totalAmount, out, exp.dueDate);
+          return { ...exp, paidAmount: round2(exp.totalAmount - out), balanceDue: out, paymentStatus };
+        });
+      }
+
+      updateDb(nextPatch);
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Failed to reverse allocation.' };
+    }
+  };
+
+  const handleRecordSupplierPayment = (
+    payment: SupplierPaymentRecord,
+    autoAllocateOldest = false
+  ): { success: boolean; error?: string } => {
+    const lockCheck = checkPostingAllowed({
+      postingDate: payment.date,
+      financialAccountId: payment.financialAccountId,
+      voucherLockConfig: db.voucherLockConfig,
+      cashierDayCloses: db.cashierDayCloses,
+      financialAccounts: db.financialAccounts,
+    });
+    if (!lockCheck.allowed) {
+      return { success: false, error: lockCheck.reason };
+    }
+
+    const spJv = buildSupplierPaymentJournalEntry(
+      payment,
+      (db.journalEntries || []).length,
+      db.financialAccounts
+    );
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], spJv);
+    let nextAllocations = db.paymentAllocations || [];
+    let nextAuditLogs = db.tenantAuditLogs || [];
+    let nextPOs = db.purchaseOrders || [];
+    let nextExpenses = db.expenses || [];
+
+    if (autoAllocateOldest) {
+      const supKey = (payment.supplierId || payment.supplierName).trim().toLowerCase();
+      const openDocs = [
+        ...nextPOs
+          .filter(
+            (po) =>
+              po.status === 'Received' &&
+              (po.supplierId || po.supplierName).trim().toLowerCase() === supKey
+          )
+          .map((po) => ({
+            targetDocId: po.id,
+            targetDocNumber: po.poNumber,
+            targetDocType: 'purchase_bill' as const,
+            dueDate: po.dueDate || po.date,
+            outstandingAmount: computeDocumentOutstanding(po.totalAmount, nextAllocations, po.id),
+            partyId: po.supplierId || po.supplierName,
+            totalAmount: po.totalAmount,
+          })),
+        ...nextExpenses
+          .filter(
+            (exp) =>
+              exp.paymentMode === 'Credit' &&
+              (exp.supplierId || exp.supplierName || '').trim().toLowerCase() === supKey
+          )
+          .map((exp) => ({
+            targetDocId: exp.id,
+            targetDocNumber: exp.expenseNumber,
+            targetDocType: 'credit_expense' as const,
+            dueDate: exp.dueDate || exp.date,
+            outstandingAmount: computeDocumentOutstanding(exp.totalAmount, nextAllocations, exp.id),
+            partyId: exp.supplierId || exp.supplierName || '',
+            totalAmount: exp.totalAmount,
+          })),
+      ].filter((d) => d.outstandingAmount > 0.01);
+
+      const suggestions = suggestOldestDueFirstAllocations(payment.amount, openDocs);
+      for (const s of suggestions) {
+        const meta = openDocs.find((d) => d.targetDocId === s.targetDocId);
+        if (!meta) continue;
+        try {
+          const { allocation, auditEntry } = validateAndCreateAllocation(
+            {
+              tenantId: activeTenantIdKey,
+              direction: 'supplier',
+              partyId: payment.supplierId || payment.supplierName,
+              partyName: payment.supplierName,
+              paymentId: payment.id,
+              paymentPartyId: payment.supplierId || payment.supplierName,
+              paymentAmount: payment.amount,
+              targetDocType: s.targetDocType,
+              targetDocId: s.targetDocId,
+              targetDocNumber: s.targetDocNumber,
+              targetDocPartyId: meta.partyId,
+              targetDocTotal: meta.totalAmount,
+              allocatedAmount: s.suggestedAmount,
+              allocatedBy: currentUser.name,
+            },
+            nextAllocations
+          );
+          nextAllocations = [allocation, ...nextAllocations];
+          nextAuditLogs = [auditEntry, ...nextAuditLogs].slice(0, 500);
+        } catch {
+          // Skip invalid suggestion safely
+        }
+      }
+
+      nextPOs = nextPOs.map((po) => {
+        const out = computeDocumentOutstanding(po.totalAmount, nextAllocations, po.id);
+        const { paymentStatus } = derivePaymentStatus(po.totalAmount, out, po.dueDate);
+        return { ...po, paidAmount: round2(po.totalAmount - out), balanceDue: out, paymentStatus };
+      });
+      nextExpenses = nextExpenses.map((exp) => {
+        if (exp.paymentMode !== 'Credit') return exp;
+        const out = computeDocumentOutstanding(exp.totalAmount, nextAllocations, exp.id);
+        const { paymentStatus } = derivePaymentStatus(exp.totalAmount, out, exp.dueDate);
+        return { ...exp, paidAmount: round2(exp.totalAmount - out), balanceDue: out, paymentStatus };
+      });
+    }
+
+    const nextFinAccounts = (db.financialAccounts || []).map((fa) =>
+      fa.id === payment.financialAccountId && !fa.hasTransactions
+        ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+        : fa
+    );
+
+    updateDb({
+      supplierPayments: [payment, ...(db.supplierPayments || [])],
+      paymentAllocations: nextAllocations,
+      purchaseOrders: nextPOs,
+      expenses: nextExpenses,
+      tenantAuditLogs: nextAuditLogs,
+      financialAccounts: nextFinAccounts,
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+    return { success: true };
+  };
+
+  const handleRecordSupplierRefund = (
+    refund: SupplierPaymentRecord
+  ): { success: boolean; error?: string } => {
+    const lockCheck = checkPostingAllowed({
+      postingDate: refund.date,
+      financialAccountId: refund.financialAccountId,
+      voucherLockConfig: db.voucherLockConfig,
+      cashierDayCloses: db.cashierDayCloses,
+      financialAccounts: db.financialAccounts,
+    });
+    if (!lockCheck.allowed) {
+      return { success: false, error: lockCheck.reason };
+    }
+
+    const refundJv = buildSupplierRefundJournalEntry(
+      refund,
+      (db.journalEntries || []).length,
+      db.financialAccounts
+    );
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], refundJv);
+    const nextFinAccounts = (db.financialAccounts || []).map((fa) =>
+      fa.id === refund.financialAccountId && !fa.hasTransactions
+        ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+        : fa
+    );
+
+    updateDb({
+      supplierPayments: [{ ...refund, isRefund: true }, ...(db.supplierPayments || [])],
+      financialAccounts: nextFinAccounts,
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+    return { success: true };
+  };
+
+  const handleAddExpense = (expense: ExpenseRecord): { success: boolean; error?: string } => {
+    const lockCheck = checkPostingAllowed({
+      postingDate: expense.date,
+      financialAccountId: expense.paymentMode === 'Paid' ? expense.financialAccountId : undefined,
+      voucherLockConfig: db.voucherLockConfig,
+      cashierDayCloses: db.cashierDayCloses,
+      financialAccounts: db.financialAccounts,
+    });
+    if (!lockCheck.allowed) {
+      return { success: false, error: lockCheck.reason };
+    }
+
+    const expJv = buildExpenseJournalEntry(
+      expense,
+      (db.journalEntries || []).length,
+      db.financialAccounts
+    );
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], expJv);
+    const nextFinAccounts = (db.financialAccounts || []).map((fa) =>
+      expense.paymentMode === 'Paid' && expense.financialAccountId && fa.id === expense.financialAccountId && !fa.hasTransactions
+        ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+        : fa
+    );
+
+    updateDb({
+      expenses: [expense, ...(db.expenses || [])],
+      financialAccounts: nextFinAccounts,
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+    return { success: true };
+  };
+
+  const handleRecordCustomerRefund = (params: {
+    customerId?: string;
+    customerName: string;
+    date: string;
+    amount: number;
+    financialAccountId: string;
+    reason?: string;
+  }): { success: boolean; error?: string } => {
+    const lockCheck = checkPostingAllowed({
+      postingDate: params.date,
+      financialAccountId: params.financialAccountId,
+      voucherLockConfig: db.voucherLockConfig,
+      cashierDayCloses: db.cashierDayCloses,
+      financialAccounts: db.financialAccounts,
+    });
+    if (!lockCheck.allowed) {
+      return { success: false, error: lockCheck.reason };
+    }
+
+    const finAcc = (db.financialAccounts || []).find((a) => a.id === params.financialAccountId);
+    const refundId = generateUniqueId('CRF');
+    const refundNumber = `CRF-${Date.now().toString().slice(-6)}`;
+    const refundJv = buildCustomerRefundJournalEntry(
+      {
+        id: refundId,
+        refundNumber,
+        date: params.date,
+        customerName: params.customerName,
+        amount: params.amount,
+        financialAccountId: params.financialAccountId,
+        reason: params.reason,
+      },
+      (db.journalEntries || []).length,
+      db.financialAccounts
+    );
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], refundJv);
+    const refundReceipt: SalesPaymentReceipt = {
+      id: refundId,
+      receiptNumber: refundNumber,
+      manualInvoiceId: '',
+      erpSalesId: refundNumber,
+      customerId: params.customerId,
+      customerName: params.customerName,
+      date: params.date,
+      amount: round2(params.amount),
+      method: finAcc?.accountType === 'cash' ? 'Cash' : 'Bank',
+      financialAccountId: params.financialAccountId,
+      isRefund: true,
+      notes: params.reason || 'Customer advance refund',
+      recordedBy: currentUser.name,
+      createdAt: new Date().toISOString(),
+    };
+    const nextFinAccounts = (db.financialAccounts || []).map((fa) =>
+      fa.id === params.financialAccountId && !fa.hasTransactions
+        ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+        : fa
+    );
+
+    updateDb({
+      manualSalesPayments: [refundReceipt, ...(db.manualSalesPayments || [])],
+      financialAccounts: nextFinAccounts,
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+    return { success: true };
   };
 
   // --- CUSTOMER HANDLERS ---
@@ -3579,22 +4491,24 @@ export default function App() {
   // --- ADMIN MASTER DATA HANDLERS ---
   const handleUpdateProfile = (profile: WorkshopProfile) => {
     updateDb({ profile });
-    if (activeTenantRef.current) {
-      const targetSub = activeTenantRef.current.subdomain;
+    const targetTenant = activeTenantRef.current || activeTenant;
+    if (targetTenant) {
+      const targetSub = targetTenant.subdomain;
       const updatedTenant: TenantRecord = {
-        ...activeTenantRef.current,
-        companyName: profile.name || activeTenantRef.current.companyName,
-        panVatNumber: profile.panVatNumber || activeTenantRef.current.panVatNumber,
-        city: profile.city || activeTenantRef.current.city,
-        address: profile.address || activeTenantRef.current.address,
-        contactNumber: profile.contactNumber || activeTenantRef.current.contactNumber,
-        fiscalYear: profile.fiscalYear || activeTenantRef.current.fiscalYear,
+        ...targetTenant,
+        companyName: profile.name || targetTenant.companyName,
+        panVatNumber: profile.panVatNumber || targetTenant.panVatNumber,
+        city: profile.city || targetTenant.city,
+        address: profile.address || targetTenant.address,
+        contactNumber: profile.contactNumber || targetTenant.contactNumber,
+        fiscalYear: profile.fiscalYear || targetTenant.fiscalYear,
+        updatedAt: new Date().toISOString(),
       };
       activeTenantRef.current = updatedTenant;
       setActiveTenant(updatedTenant);
       setAllTenants((prev) => prev.map((t) => (t.subdomain === targetSub ? updatedTenant : t)));
       void apiClient
-        .updateTenantAsDeveloper(targetSub, {
+        .syncTenantProfileMetadata(targetSub, {
           companyName: updatedTenant.companyName,
           panVatNumber: updatedTenant.panVatNumber,
           city: updatedTenant.city,
@@ -3800,7 +4714,7 @@ export default function App() {
       />
 
       {/* Main Content Area (Offset on desktop screens by fixed left sidebar) */}
-      <div id="app-main-shell" className="lg:pl-64 xl:pl-72 flex flex-col min-h-screen min-w-0 w-full transition-[padding] duration-200">
+      <div id="app-main-shell" className="lg:pl-64 xl:pl-72 flex flex-col min-h-screen min-w-0 w-full">
         {/* Top Universal Navbar (Shows Company Name, <company>.autocraftpro.net, FY & PAN/VAT strictly post-login) */}
         <Navbar
           profile={db.profile}
@@ -3831,8 +4745,14 @@ export default function App() {
               invoices={db.invoices}
               technicians={db.technicians}
               warrantyClaims={db.warrantyClaims}
+              bays={db.bays || []}
               profile={db.profile}
+              isIrdMode={isIrdMode}
               onNavigateTab={(tab) => setActiveTab(tab)}
+              onNavigateSubTab={(tab, sub) => {
+                setActiveTab(tab);
+                if (sub) handleModuleSubTabChange(tab, sub);
+              }}
               onSelectJobCard={(jc) => {
                 setPendingOpenJobCardRef({
                   jobCardId: jc.id,
@@ -3841,7 +4761,10 @@ export default function App() {
                 });
                 setActiveTab('jobcards');
               }}
-              onNewIntake={() => setActiveTab('jobcards')}
+              onNewIntake={() => {
+                setActiveTab('jobcards');
+                setQuickIntakeTrigger(Date.now());
+              }}
             />
           )}
 
@@ -3929,7 +4852,6 @@ export default function App() {
               jobCards={db.jobCards}
               customers={db.customers}
               availableParts={db.parts}
-              cashierVouchers={db.cashierVouchers || []}
               cbmsLogs={db.cbmsLogs || []}
               userRole={currentUser.role}
               gatePasses={db.gatePasses || []}
@@ -3940,7 +4862,6 @@ export default function App() {
               onUpdateInvoice={handleUpdateInvoice}
               onRecordPayment={handleRecordPayment}
               onCreateCreditNote={handleCreateCreditNote}
-              onAddCashierVoucher={handleAddCashierVoucher}
               onVerifyAndSyncCbms={handleVerifyAndSyncCbms}
               onViewGatePass={(gp) => setPrintGatePass(gp)}
               externalSubTab={activeSubTabs.billing}
@@ -3948,7 +4869,7 @@ export default function App() {
             />
           )}
 
-          {/* TAB 4B: Sales & Purchase (Shared Core Module — Available to BOTH Non-IRD and IRD Tenants) */}
+          {/* TAB 4B: Sales & Billing (Shared Core Module — Available to BOTH Non-IRD and IRD Tenants) */}
           {activeTab === 'sales_billing' && hasTenantModule(activeTenant, 'sales_billing') && (
             <SalesBillingModule
               profile={effectiveProfile}
@@ -3961,6 +4882,7 @@ export default function App() {
               quotations={db.partsQuotations || []}
               salesOrders={db.partsSalesOrders || []}
               purchaseOrders={db.purchaseOrders || []}
+              invoices={db.invoices || []}
               manualInvoices={db.manualInvoices || []}
               paymentReceipts={db.manualSalesPayments || []}
               salesReturns={db.manualSalesReturns || []}
@@ -3968,12 +4890,21 @@ export default function App() {
               purchaseReturns={db.purchaseReturns || []}
               areaAgents={db.areaAgents || []}
               gatePasses={db.gatePasses || []}
+              financialAccounts={db.financialAccounts || []}
+              paymentAllocations={db.paymentAllocations || []}
+              canViewAccountNumber={canViewBankAccountNumber}
               onCreateQuotation={handleCreateQuotation}
               onUpdateQuotation={handleUpdateQuotation}
               onAddManualInvoice={handleAddManualInvoice}
               onUpdateManualInvoice={handleUpdateManualInvoice}
               onDeleteManualInvoice={handleDeleteManualInvoice}
               onRecordPayment={handleRecordManualPayment}
+              onRecordCustomerRefund={handleRecordCustomerRefund}
+              onAllocateCustomerPayment={(params) =>
+                handleAllocatePayment({ ...params, direction: 'customer' })
+              }
+              onReverseAllocation={handleReverseAllocation}
+              onNavigateToIrdBilling={() => setActiveTab('billing')}
               onAddSalesReturn={handleAddManualSalesReturn}
               onAddChallan={handleAddDeliveryChallan}
               onAddPurchaseReturn={handleAddPurchaseReturn}
@@ -3985,6 +4916,42 @@ export default function App() {
               onSubTabChange={(sub) => handleModuleSubTabChange('sales_billing', sub)}
             />
           )}
+
+          {/* TAB 4C: Purchase Hub (Suppliers, POs, Bills, Returns, Supplier Payments, Expenses & AP Ledger) */}
+          {activeTab === 'purchase' &&
+            (hasTenantModule(activeTenant, 'sales_billing') || hasTenantModule(activeTenant, 'inventory')) && (
+              <PurchaseModule
+                profile={effectiveProfile}
+                suppliers={db.suppliers || []}
+                purchaseOrders={db.purchaseOrders || []}
+                purchaseReturns={db.purchaseReturns || []}
+                supplierPayments={db.supplierPayments || []}
+                expenses={db.expenses || []}
+                financialAccounts={db.financialAccounts || []}
+                paymentAllocations={db.paymentAllocations || []}
+                glAccounts={db.glAccounts || []}
+                parts={db.parts || []}
+                currentUserName={currentUser.name}
+                canViewAccountNumber={canViewBankAccountNumber}
+                externalSubTab={activeSubTabs.purchase}
+                onSubTabChange={(sub) => handleModuleSubTabChange('purchase', sub)}
+                onSaveSupplier={handleSaveSupplier}
+                onCreatePurchaseOrder={handleCreatePurchaseOrder}
+                onReceivePurchaseOrder={(poId) => {
+                  const po = (db.purchaseOrders || []).find((p) => p.id === poId);
+                  if (po) handleReceivePurchaseOrder(po);
+                }}
+                onAddPurchaseReturn={handleAddPurchaseReturn}
+                onRecordSupplierPayment={handleRecordSupplierPayment}
+                onRecordSupplierRefund={handleRecordSupplierRefund}
+                onAddExpense={handleAddExpense}
+                onAddGLAccount={handleAddGLAccount}
+                onAllocateSupplierPayment={(params) =>
+                  handleAllocatePayment({ ...params, direction: 'supplier' })
+                }
+                onReverseAllocation={handleReverseAllocation}
+              />
+            )}
 
           {/* TAB 5: Warranty Management & OEM Claims */}
           {activeTab === 'warranty' && (
@@ -4025,6 +4992,14 @@ export default function App() {
               invoices={db.invoices || []}
               manualInvoices={db.manualInvoices || []}
               bankReconciliations={db.bankReconciliations || []}
+              financialAccounts={db.financialAccounts || []}
+              cashierVouchers={db.cashierVouchers || []}
+              manualSalesPayments={db.manualSalesPayments || []}
+              supplierPayments={db.supplierPayments || []}
+              expenses={db.expenses || []}
+              cashierDayCloses={db.cashierDayCloses || []}
+              canManageFinancialAccounts={canManageFinancialAccounts}
+              canViewAccountNumber={canViewBankAccountNumber}
               parts={db.parts || []}
               profile={effectiveProfile}
               glAccounts={db.glAccounts || []}
@@ -4035,6 +5010,11 @@ export default function App() {
               onAddJournalEntry={handleAddJournalEntry}
               onAddGLAccount={handleAddGLAccount}
               onUpsertBankRecon={handleUpsertBankRecon}
+              onSaveFinancialAccount={handleSaveFinancialAccount}
+              onToggleFinancialAccountActive={handleToggleFinancialAccountActive}
+              onDeleteFinancialAccount={handleDeleteFinancialAccount}
+              onAddCashierVoucher={handleAddCashierVoucher}
+              onCloseCashierDay={handleCloseCashierDay}
               userRole={currentUser.role}
               externalSubTab={activeSubTabs.accounting}
               onSubTabChange={(sub) => handleModuleSubTabChange('accounting', sub)}

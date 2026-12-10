@@ -57,17 +57,17 @@ export const WarrantyManagement: React.FC<WarrantyManagementProps> = ({
   const safeJobCards = jobCards || [];
   const safeCustomers = customers || [];
 
-  const [activeTab, setActiveTab] = useState<WarrantyTab>('claims');
+  const [activeTab, setActiveTab] = useState<WarrantyTab>(() =>
+    externalSubTab === 'claims' || externalSubTab === 'register' || externalSubTab === 'oem_settlement'
+      ? externalSubTab
+      : 'claims'
+  );
 
   React.useEffect(() => {
     if (externalSubTab === 'claims' || externalSubTab === 'register' || externalSubTab === 'oem_settlement') {
-      setActiveTab(externalSubTab);
+      setActiveTab((prev) => (prev === externalSubTab ? prev : externalSubTab));
     }
   }, [externalSubTab]);
-
-  React.useEffect(() => {
-    onSubTabChange?.(activeTab);
-  }, [activeTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [selectedClaim, setSelectedClaim] = useState<WarrantyClaim | null>(null);
@@ -113,33 +113,56 @@ export const WarrantyManagement: React.FC<WarrantyManagementProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Clean Minimal Warranty Header */}
-      <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E2E8F0] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0284C7]">
-            OEM &amp; Spares Warranty Reconciliation
-          </p>
-          <h2 className="text-xl font-bold text-[#0F172A] mt-0.5 tracking-tight">
-            Warranty Register &amp; OEM Claims
-          </h2>
-          <p className="text-xs text-[#64748B] max-w-2xl mt-1">
-            Track active part and service warranties, file OEM claims, record defective part disposition, and reconcile credit notes.
-          </p>
-        </div>
+    <div className="space-y-4">
+      {/* Compact Active Sub-Tab Header & Actions */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {activeTab === 'claims'
+            ? `Active OEM Claims (${safeWarrantyClaims.length})`
+            : activeTab === 'register'
+            ? `Warranty Register (${safeWarrantyRecords.length})`
+            : 'OEM Settlement & Reconciliation'}
+        </h2>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {activeTab === 'claims' && (
+            <>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search claim, reg, OEM..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 outline-none w-44"
+                />
+              </div>
+              <select
+                aria-label="Filter Warranty Claims by Status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 outline-none font-semibold"
+              >
+                <option value="All">All Statuses</option>
+                <option value="Draft">Draft</option>
+                <option value="Submitted to OEM">Submitted to OEM</option>
+                <option value="OEM Inspection / Under Review">Under OEM Review</option>
+                <option value="Approved">Approved</option>
+                <option value="Settled & Reconciled">Settled &amp; Reconciled</option>
+              </select>
+            </>
+          )}
           <button
             onClick={() => setIsNewWarrantyModal(true)}
-            className="px-3.5 py-2 bg-[#FFFFFF] hover:bg-[#F1F5F9] text-[#0F172A] rounded-lg text-xs font-semibold border border-[#E2E8F0] transition"
+            className="px-3 py-1.5 bg-[#FFFFFF] hover:bg-[#F1F5F9] text-[#0F172A] rounded-lg text-xs font-semibold border border-[#E2E8F0] transition cursor-pointer"
           >
             Register Warranty
           </button>
           <button
             onClick={() => setIsNewClaimModal(true)}
-            className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold transition"
+            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold transition cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             <span>File OEM Claim</span>
           </button>
         </div>
@@ -152,47 +175,7 @@ export const WarrantyManagement: React.FC<WarrantyManagementProps> = ({
         </div>
       )}
 
-      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
-        <div>
-          <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
-            {activeTab === 'claims'
-              ? `Active OEM Claims (${safeWarrantyClaims.length})`
-              : activeTab === 'register'
-              ? `Warranty Register (${safeWarrantyRecords.length})`
-              : 'OEM Settlement & Reconciliation'}
-          </h3>
-        </div>
 
-        {activeTab === 'claims' && (
-          <div className="flex items-center space-x-2">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search claim, reg, OEM..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500 outline-none w-48"
-              />
-            </div>
-
-            <select
-              aria-label="Filter Warranty Claims by Status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 outline-none font-semibold"
-            >
-              <option value="All">All Statuses</option>
-              <option value="Draft">Draft</option>
-              <option value="Submitted to OEM">Submitted to OEM</option>
-              <option value="OEM Inspection / Under Review">Under OEM Review</option>
-              <option value="Approved">Approved</option>
-              <option value="Settled & Reconciled">Settled & Reconciled</option>
-            </select>
-          </div>
-        )}
-      </div>
 
       {/* TAB 1: ACTIVE OEM CLAIMS */}
       {activeTab === 'claims' && (

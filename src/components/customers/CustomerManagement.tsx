@@ -112,17 +112,22 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
     () => (Array.isArray(customers) ? customers : []).map((c) => ensureCustomerUid(c)),
     [customers]
   );
-  const [activeTab, setActiveTab] = useState<'profiles' | 'reminders' | 'sales_reports'>('reminders');
+  const [activeTab, setActiveTab] = useState<'profiles' | 'reminders' | 'sales_reports'>(() =>
+    externalSubTab === 'profiles' || externalSubTab === 'reminders' || externalSubTab === 'sales_reports'
+      ? externalSubTab
+      : 'profiles'
+  );
 
   React.useEffect(() => {
     if (externalSubTab === 'profiles' || externalSubTab === 'reminders' || externalSubTab === 'sales_reports') {
-      setActiveTab(externalSubTab);
+      setActiveTab((prev) => (prev === externalSubTab ? prev : externalSubTab));
     }
   }, [externalSubTab]);
 
-  React.useEffect(() => {
-    onSubTabChange?.(activeTab);
-  }, [activeTab]);
+  const selectTab = (tab: 'profiles' | 'reminders' | 'sales_reports') => {
+    setActiveTab(tab);
+    onSubTabChange?.(tab);
+  };
 
   // Search and Advanced Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -752,7 +757,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
     );
     if (found) {
       setSelectedCustomer(found);
-      setActiveTab('profiles');
+      selectTab('profiles');
       setUidLookupMessage(`Loaded ${found.name} (${found.customerUid}) — ${(found.vehicles || []).length} vehicle(s)`);
     } else {
       setUidLookupMessage(`No passenger / customer found with UID "${q}".`);
@@ -860,7 +865,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
 
     onAddCustomer(created);
     setSelectedCustomer(created);
-    setActiveTab('profiles');
+    selectTab('profiles');
     setIsAddCustomerOpen(false);
     setNewVehPhotoUrl('');
     setNewVehPhotoError(null);
@@ -874,65 +879,37 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Clean Minimal Service Interval Header */}
-      <div className="bg-[#FFFFFF] rounded-xl p-5 border border-[#E2E8F0]">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0284C7]">
-              Customer Directory &amp; Service Reminders
-            </p>
-            <h2 className="text-lg font-bold text-[#0F172A] tracking-tight">
-              Standard Service Interval: 5,000 km or 120 Days
-            </h2>
-            <p className="text-xs text-[#64748B] max-w-2xl">
-              Vehicles track scheduled maintenance countdowns automatically. Reminders reset upon invoicing and highlight overdue vehicles past 120 days.
-            </p>
+    <div className="space-y-4">
+      {/* Compact Active Sub-Tab Heading, Status Counts & Primary Action */}
+      <div className="bg-white px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {activeTab === 'reminders'
+            ? `Service Reminders & Upcoming Services (${allServiceReminders.length})`
+            : activeTab === 'profiles'
+            ? `Customer Garages & Profiles (${customers.length})`
+            : 'Sales & LTV Reports'}
+        </h2>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center space-x-1.5 text-[11px] font-mono tabular-nums">
+            <span className="px-2 py-1 rounded-md bg-red-50 border border-red-200 text-[#DC2626] font-semibold">
+              Overdue {overdueCount}
+            </span>
+            <span className="px-2 py-1 rounded-md bg-amber-50 border border-amber-200 text-[#B45309] font-semibold">
+              Due Soon {dueTodayCount + dueSoonCount}
+            </span>
+            <span className="px-2 py-1 rounded-md bg-green-50 border border-green-200 text-[#16A34A] font-semibold">
+              Active {safeCount}
+            </span>
           </div>
-
-          <div className="flex items-center space-x-2.5 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
-            <div className="px-3.5 py-2 rounded-lg bg-red-50 border border-red-200 text-center min-w-[92px]">
-              <span className="text-[10px] font-semibold text-[#DC2626] block uppercase">Overdue</span>
-              <span className="text-lg font-mono font-bold text-[#DC2626] tabular-nums">{overdueCount}</span>
-            </div>
-            <div className="px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-center min-w-[92px]">
-              <span className="text-[10px] font-semibold text-[#B45309] block uppercase">Due Soon</span>
-              <span className="text-lg font-mono font-bold text-[#F59E0B] tabular-nums">{dueTodayCount + dueSoonCount}</span>
-            </div>
-            <div className="px-3.5 py-2 rounded-lg bg-green-50 border border-green-200 text-center min-w-[92px]">
-              <span className="text-[10px] font-semibold text-[#16A34A] block uppercase">Active</span>
-              <span className="text-lg font-mono font-bold text-[#16A34A] tabular-nums">{safeCount}</span>
-            </div>
-          </div>
+          <button
+            onClick={() => setIsAddCustomerOpen(true)}
+            className="px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-bold flex items-center space-x-1.5 shadow-xs transition shrink-0 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Customer Garage</span>
+          </button>
         </div>
-      </div>
-
-      {/* Section Heading & Primary Action */}
-      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div>
-          <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
-            {activeTab === 'reminders'
-              ? `Service Reminders & Upcoming Services (${allServiceReminders.length})`
-              : activeTab === 'profiles'
-              ? `Customer Garages & Profiles (${customers.length})`
-              : 'Sales & LTV Reports'}
-          </h3>
-          <p className="text-xs text-[#64748B]">
-            {activeTab === 'reminders'
-              ? `${overdueCount} overdue · ${dueTodayCount + dueSoonCount} due soon`
-              : activeTab === 'profiles'
-              ? 'Unified Passenger UID directory, vehicle profiles & car photo records'
-              : 'Customer lifetime value, revenue contribution & repeat service analytics'}
-          </p>
-        </div>
-
-        <button
-          onClick={() => setIsAddCustomerOpen(true)}
-          className="px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition shrink-0 w-full sm:w-auto justify-center"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>New Customer Garage</span>
-        </button>
       </div>
 
       {/* Universal Search, Direct Passenger UID Access & Multi-Dataset Filter Bar */}

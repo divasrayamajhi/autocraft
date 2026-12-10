@@ -78,14 +78,20 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
   const safeBays = Array.isArray(bays) ? bays : [];
   const safeTechnicians = Array.isArray(technicians) ? technicians : [];
 
-  const [activeSubTab, setActiveSubTab] = useState<AdminSubTab>('staff');
+  const [activeSubTab, setActiveSubTab] = useState<AdminSubTab>(() =>
+    externalSubTab && VALID_ADMIN_SUBTABS.includes(externalSubTab as AdminSubTab)
+      ? (externalSubTab as AdminSubTab)
+      : 'staff'
+  );
   const [profileForm, setProfileForm] = useState<WorkshopProfile>(profile);
   const [savedSuccess, setSavedSuccess] = useState<string | null>(null);
   const [viewReadOnly, setViewReadOnly] = useState(false);
 
   React.useEffect(() => {
     if (externalSubTab && VALID_ADMIN_SUBTABS.includes(externalSubTab as AdminSubTab)) {
-      setActiveSubTab(externalSubTab as AdminSubTab);
+      setActiveSubTab((prev) =>
+        prev === externalSubTab ? prev : (externalSubTab as AdminSubTab)
+      );
     }
   }, [externalSubTab]);
 
@@ -267,32 +273,10 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Admin Header */}
-      <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E2E8F0] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0284C7]">
-            Workshop Configuration &amp; Governance
-          </p>
-          <h2 className="text-xl font-bold text-[#0F172A] mt-0.5 tracking-tight">
-            Master Settings
-          </h2>
-          <p className="text-xs text-[#64748B] max-w-2xl mt-1">
-            Configure staff role-based access, fixed-price labor catalog, workshop bays, technician master, and legal workshop profile.
-          </p>
-        </div>
-
-        {savedSuccess && (
-          <div className="bg-green-50 border border-green-200 text-[#16A34A] px-3.5 py-2 rounded-lg text-xs flex items-center space-x-2">
-            <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-            <span className="font-semibold">{savedSuccess}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
-      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0]">
-        <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
+    <div className="space-y-4">
+      {/* Compact Active Sub-Tab Heading */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
           {
             (
               {
@@ -304,7 +288,14 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
               } as Record<AdminSubTab, string>
             )[activeSubTab]
           }
-        </h3>
+        </h2>
+
+        {savedSuccess && (
+          <div className="bg-green-50 border border-green-200 text-[#16A34A] px-3 py-1.5 rounded-lg text-xs flex items-center space-x-2">
+            <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="font-semibold">{savedSuccess}</span>
+          </div>
+        )}
       </div>
 
       {/* SUBTAB 1: STAFF & USER ROLES (RBAC) */}

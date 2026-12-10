@@ -1,6 +1,9 @@
-import {
+import type {
   AccountingDocumentSource,
+  CashierDayCloseRecord,
   CashierVoucher,
+  ExpenseRecord,
+  FinancialAccount,
   GLAccount,
   GLJournalEntry,
   GLJournalLine,
@@ -11,8 +14,10 @@ import {
   PurchaseOrder,
   PurchaseReturnRecord,
   SalesPaymentReceipt,
-} from '../types';
-import { adToBs, getNepalFiscalYearFromAd } from './nepaliDate';
+  SupplierPaymentRecord,
+  VoucherLockConfig,
+} from '../types.ts';
+import { adToBs, getNepalFiscalYearFromAd } from './nepaliDate.ts';
 
 export const round2 = (value: number): number =>
   Math.round(((Number(value) || 0) + Number.EPSILON) * 100) / 100;
@@ -164,13 +169,115 @@ export const STANDARD_GL_ACCOUNT_TEMPLATES: Omit<GLAccount, 'currentBalance'>[] 
   { accountCode: '3010', accountName: "Owner's Capital & Retained Reserves", category: 'Equity', subCategory: 'Equity' },
   { accountCode: '4010', accountName: 'Service Labor Revenue', category: 'Revenue', subCategory: 'Operating Revenue' },
   { accountCode: '4020', accountName: 'Spare Parts Sales Revenue', category: 'Revenue', subCategory: 'Operating Revenue' },
+  { accountCode: '4030', accountName: 'Sales Returns & Allowances', category: 'Revenue', subCategory: 'Contra Revenue' },
   { accountCode: '4090', accountName: 'Miscellaneous & Scrap Income', category: 'Revenue', subCategory: 'Other Income' },
   { accountCode: '5010', accountName: 'Cost of Spare Parts Sold (COGS)', category: 'Expense', subCategory: 'Direct Cost' },
   { accountCode: '5020', accountName: 'Direct Technician Labor Commission', category: 'Expense', subCategory: 'Direct Cost' },
+  { accountCode: '5030', accountName: 'Purchase Returns & Allowances', category: 'Expense', subCategory: 'Direct Cost' },
   { accountCode: '6010', accountName: 'Workshop Electricity & Rent', category: 'Expense', subCategory: 'Overheads' },
   { accountCode: '6020', accountName: 'Petty Cash & Workshop Operating Expenses', category: 'Expense', subCategory: 'Overheads' },
+  { accountCode: '6080', accountName: 'Cash Over / Short Variance', category: 'Expense', subCategory: 'Overheads' },
   { accountCode: '6090', accountName: 'Invoice Rounding Adjustment', category: 'Expense', subCategory: 'Overheads' },
 ];
+
+/**
+ * Resolves the 1:1 linked GL ledger account for a FinancialAccount ID,
+ * rejecting inactive accounts for new transactions, and falling back to method mapping for legacy flows.
+ */
+export const resolveFinancialAccountLedger = (
+  financialAccountId: string | undefined,
+  financialAccounts: FinancialAccount[] | undefined,
+  fallbackMethod?: string,
+  options: { requireActive?: boolean } = { requireActive: true }
+): { accountCode: string; accountName: string; accountType: 'cash' | 'bank'; financialAccountId?: string } => {
+  if (financialAccountId && Array.isArray(financialAccounts) && financialAccounts.length > 0) {
+    const matched = financialAccounts.find((a) => a.id === financialAccountId);
+    if (!matched) {
+      throw new Error(`Financial account "${financialAccountId}" was not found.`);
+    }
+    if (options.requireActive !== false && !matched.isActive) {
+      throw new Error(
+        `Financial account "${matched.displayName}" (${matched.code}) is inactive and cannot be used for new transactions.`
+      );
+    }
+    return {
+      accountCode: matched.glAccountCode,
+      accountName: matched.glAccountName,
+      accountType: matched.accountType,
+      financialAccountId: matched.id,
+    };
+  }
+  const fallback = getCashBankAccountForMethod(fallbackMethod);
+  return {
+    accountCode: fallback.accountCode,
+    accountName: fallback.accountName,
+    accountType: fallback.accountCode === '1010' ? 'cash' : 'bank',
+  };
+};
+
+/**
+ * Enforces accounting period lock (`voucherLockedBeforeDate`), full auditor lock (`auditorLocked`),
+ * and closed Cashier Day Book locks (`cashierDayCloses`) before posting any new transaction.
+ */
+export const checkPostingAllowed = (params: {
+  postingDate: string;
+  voucherLockConfig?: VoucherLockConfig;
+  cashierDayCloses?: CashierDayCloseRecord[];
+  financialAccountId?: string;
+  financialAccounts?: FinancialAccount[];
+}): { allowed: boolean; reason?: string } => {
+  const dateStr = (params.postingDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  if (params.voucherLockConfig?.auditorLocked) {
+    return {
+      allowed: false,
+      reason: 'Books are locked by Auditor Lock. Unlock via Security, Audit & VAT before posting new transactions.',
+    };
+  }
+  const lockBefore = (params.voucherLockConfig?.voucherLockedBeforeDate || '').trim().slice(0, 10);
+  if (lockBefore && dateStr <= lockBefore) {
+    return {
+      allowed: false,
+      reason: `Accounting period is locked on or before ${lockBefore}. Cannot post entry dated ${dateStr}.`,
+    };
+  }
+  if (params.financialAccountId && Array.isArray(params.financialAccounts)) {
+    const acc = params.financialAccounts.find((a) => a.id === params.financialAccountId);
+    if (acc && !acc.isActive) {
+      return {
+        allowed: false,
+        reason: `Account "${acc.displayName}" (${acc.code}) is inactive and cannot be used for new postings.`,
+      };
+    }
+  }
+  if (params.financialAccountId && Array.isArray(params.cashierDayCloses)) {
+    const closed = params.cashierDayCloses.find(
+      (dc) =>
+        dc.businessDate.slice(0, 10) === dateStr &&
+        dc.financialAccountId === params.financialAccountId &&
+        dc.status !== 'Open'
+    );
+    if (closed) {
+      return {
+        allowed: false,
+        reason: `Cashier Day Book for ${closed.financialAccountName} on ${dateStr} is already closed & locked by ${closed.closedBy}.`,
+      };
+    }
+  }
+  return { allowed: true };
+};
+
+export const assertPostingAllowed = (params: {
+  postingDate: string;
+  voucherLockConfig?: VoucherLockConfig;
+  cashierDayCloses?: CashierDayCloseRecord[];
+  financialAccountId?: string;
+  financialAccounts?: FinancialAccount[];
+}): void => {
+  const res = checkPostingAllowed(params);
+  if (!res.allowed) {
+    throw new Error(res.reason || 'Posting is blocked by an active accounting lock.');
+  }
+};
 
 /**
  * Recomputes GL Account balances cleanly from a list of Double-Entry Journal Entries.
@@ -361,7 +468,8 @@ export const postJournalEntryIdempotent = (
  */
 export const buildInvoiceJournalEntry = (
   inv: Invoice,
-  existingEntriesCount: number
+  existingEntriesCount: number,
+  options?: { postFullToAr?: boolean; financialAccounts?: FinancialAccount[] }
 ): GLJournalEntry | null => {
   const grandTotal = round2(inv.grandTotal || 0);
   if (grandTotal <= 0) return null;
@@ -396,11 +504,15 @@ export const buildInvoiceJournalEntry = (
   }
 
   const lines: GLJournalLine[] = [];
-  const paidAmt = round2(inv.paidAmount ?? inv.amountPaid ?? 0);
+  const paidAmt = options?.postFullToAr ? 0 : round2(inv.paidAmount ?? inv.amountPaid ?? 0);
   const arAmt = round2(Math.max(0, grandTotal - paidAmt));
 
   if (paidAmt > 0) {
-    const cashAcc = getCashBankAccountForMethod(inv.paymentMethod);
+    const cashAcc = resolveFinancialAccountLedger(
+      inv.financialAccountId,
+      options?.financialAccounts,
+      inv.paymentMethod
+    );
     lines.push({
       accountCode: cashAcc.accountCode,
       accountName: cashAcc.accountName,
@@ -484,12 +596,17 @@ export const buildPaymentJournalEntry = (
   method: NepalPaymentMethod | string,
   reference: string,
   dateStr: string,
-  existingEntriesCount: number
+  existingEntriesCount: number,
+  options?: { financialAccountId?: string; financialAccounts?: FinancialAccount[] }
 ): GLJournalEntry | null => {
   const amt = round2(amount);
   if (amt <= 0) return null;
 
-  const cashAcc = getCashBankAccountForMethod(method);
+  const cashAcc = resolveFinancialAccountLedger(
+    options?.financialAccountId,
+    options?.financialAccounts,
+    method
+  );
   const entryDate = dateStr.slice(0, 10);
   return {
     id: generateUniqueId('JV-PAY'),
@@ -498,7 +615,8 @@ export const buildPaymentJournalEntry = (
     sourceDocument: reference || inv.invoiceNumber,
     documentSource: 'payment_receipt',
     postingKey: makePostingKey('payment_receipt', `${inv.id}:${reference || entryDate}:${amt}`),
-    voucherType: cashAcc.accountCode === '1010' ? 'Cash Receipt' : 'Bank Receipt',
+    voucherType: cashAcc.accountType === 'cash' ? 'Cash Receipt' : 'Bank Receipt',
+    financialAccountId: cashAcc.financialAccountId,
     narration: `Payment receipt via ${method} against ${inv.invoiceNumber} from ${inv.customerName}`,
     totalAmount: amt,
     lines: [
@@ -693,10 +811,17 @@ export const CASHBOOK_ACCOUNT_HEADS: CashbookAccountHeadOption[] = [
  */
 export const buildCashierVoucherJournalEntry = (
   voucher: CashierVoucher,
-  existingEntriesCount: number
+  existingEntriesCount: number,
+  financialAccounts?: FinancialAccount[]
 ): GLJournalEntry | null => {
   const amt = round2(Math.abs(Number(voucher.amount) || 0));
   if (amt <= 0) return null;
+
+  const cashAcc = resolveFinancialAccountLedger(
+    voucher.financialAccountId,
+    financialAccounts,
+    'Cash'
+  );
 
   const matchedHead = CASHBOOK_ACCOUNT_HEADS.find(
     (h) =>
@@ -718,8 +843,8 @@ export const buildCashierVoucherJournalEntry = (
   const lines: GLJournalLine[] = isCashIn
     ? [
         {
-          accountCode: '1010',
-          accountName: 'Cash in Hand (Cashier Drawer)',
+          accountCode: cashAcc.accountCode,
+          accountName: cashAcc.accountName,
           debit: amt,
           credit: 0,
         },
@@ -738,8 +863,8 @@ export const buildCashierVoucherJournalEntry = (
           credit: 0,
         },
         {
-          accountCode: '1010',
-          accountName: 'Cash in Hand (Cashier Drawer)',
+          accountCode: cashAcc.accountCode,
+          accountName: cashAcc.accountName,
           debit: 0,
           credit: amt,
         },
@@ -755,6 +880,7 @@ export const buildCashierVoucherJournalEntry = (
     documentSource: 'cashier_voucher',
     postingKey: makePostingKey('cashier_voucher', voucher.id || voucher.voucherNumber),
     voucherType: isCashIn ? 'Cash Receipt' : 'Cash Payment',
+    financialAccountId: cashAcc.financialAccountId,
     narration: `${voucher.transactionType} (${voucher.accountHead}) — ${partyPrefix} ${voucher.partyName}: ${voucher.particulars}${
       voucher.referenceNumber ? ` [Ref: ${voucher.referenceNumber}]` : ''
     }`,
@@ -770,19 +896,24 @@ export const buildCashierVoucherJournalEntry = (
  */
 export const buildManualInvoiceJournalEntry = (
   inv: ManualInvoiceRecord,
-  existingEntriesCount: number
+  existingEntriesCount: number,
+  options?: { postFullToAr?: boolean; financialAccounts?: FinancialAccount[] }
 ): GLJournalEntry | null => {
   const grandTotal = round2(inv.totalAmount || 0);
   if (grandTotal <= 0) return null;
 
   const subtotal = round2(inv.subtotal || round2(grandTotal / (1 + (inv.vatRate || 0) / 100)));
   const vat = round2(inv.vatAmount ?? round2(grandTotal - subtotal));
-  const paidAmt = round2(Math.min(grandTotal, Math.max(0, inv.paidAmount || 0)));
+  const paidAmt = options?.postFullToAr ? 0 : round2(Math.min(grandTotal, Math.max(0, inv.paidAmount || 0)));
   const arAmt = round2(Math.max(0, grandTotal - paidAmt));
 
   const lines: GLJournalLine[] = [];
   if (paidAmt > 0) {
-    const cashAcc = getCashBankAccountForMethod(inv.paymentMethod || 'Cash');
+    const cashAcc = resolveFinancialAccountLedger(
+      inv.financialAccountId,
+      options?.financialAccounts,
+      inv.paymentMethod || 'Cash'
+    );
     lines.push({
       accountCode: cashAcc.accountCode,
       accountName: cashAcc.accountName,
@@ -844,16 +975,23 @@ export const buildManualInvoiceJournalEntry = (
 };
 
 /**
- * SHARED ACCOUNTING ENGINE — PAYMENT COLLECTION AGAINST MANUAL INVOICE
+ * SHARED ACCOUNTING ENGINE — UNIFIED CUSTOMER PAYMENT / ADVANCE RECEIPT
+ * Dr Selected Cash/Bank Account GL
+ *   Cr Accounts Receivable - Trade Debtors (1100)
  */
 export const buildManualPaymentJournalEntry = (
   receipt: SalesPaymentReceipt,
-  existingEntriesCount: number
+  existingEntriesCount: number,
+  financialAccounts?: FinancialAccount[]
 ): GLJournalEntry | null => {
   const amt = round2(receipt.amount || 0);
   if (amt <= 0) return null;
 
-  const cashAcc = getCashBankAccountForMethod(receipt.method || 'Cash');
+  const cashAcc = resolveFinancialAccountLedger(
+    receipt.financialAccountId,
+    financialAccounts,
+    receipt.method || 'Cash'
+  );
   const entryDate = (receipt.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
   return {
     id: generateUniqueId('JV-MPAY'),
@@ -862,13 +1000,361 @@ export const buildManualPaymentJournalEntry = (
     sourceDocument: receipt.receiptNumber,
     documentSource: 'payment_receipt',
     postingKey: makePostingKey('payment_receipt', receipt.id || receipt.receiptNumber),
-    voucherType: cashAcc.accountCode === '1010' ? 'Cash Receipt' : 'Bank Receipt',
-    narration: `Payment receipt ${receipt.receiptNumber} via ${receipt.method} against Manual Sale ${receipt.erpSalesId} from ${receipt.customerName}`,
+    voucherType: cashAcc.accountType === 'cash' ? 'Cash Receipt' : 'Bank Receipt',
+    financialAccountId: cashAcc.financialAccountId,
+    narration: receipt.isAdvance
+      ? `Customer Advance Receipt ${receipt.receiptNumber} via ${cashAcc.accountName} from ${receipt.customerName}`
+      : `Payment receipt ${receipt.receiptNumber} via ${cashAcc.accountName} against ${receipt.erpSalesId || 'Customer Account'} from ${receipt.customerName}`,
     totalAmount: amt,
     lines: [
       { accountCode: cashAcc.accountCode, accountName: cashAcc.accountName, debit: amt, credit: 0 },
       { accountCode: '1100', accountName: 'Accounts Receivable - Trade Debtors', debit: 0, credit: amt },
     ],
+  };
+};
+
+export const buildCustomerPaymentJournalEntry = buildManualPaymentJournalEntry;
+
+/**
+ * SHARED ACCOUNTING ENGINE — CUSTOMER REFUND
+ * Dr Accounts Receivable (1100)
+ *   Cr Selected Cash/Bank Account GL
+ */
+export const buildCustomerRefundJournalEntry = (
+  params: {
+    id?: string;
+    refundNumber: string;
+    date: string;
+    customerName: string;
+    amount: number;
+    financialAccountId?: string;
+    method?: string;
+    reason?: string;
+    createdBy?: string;
+  },
+  existingEntriesCount: number,
+  financialAccounts?: FinancialAccount[]
+): GLJournalEntry | null => {
+  const amt = round2(Math.abs(params.amount || 0));
+  if (amt <= 0) return null;
+  const cashAcc = resolveFinancialAccountLedger(
+    params.financialAccountId,
+    financialAccounts,
+    params.method || 'Cash'
+  );
+  const entryDate = (params.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  return {
+    id: params.id || generateUniqueId('JV-CREF'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, cashAcc.accountType === 'cash' ? 'CPV' : 'BPV', entryDate),
+    date: entryDate,
+    sourceDocument: params.refundNumber,
+    documentSource: 'customer_refund',
+    postingKey: makePostingKey('customer_refund', params.id || params.refundNumber),
+    voucherType: cashAcc.accountType === 'cash' ? 'Cash Payment' : 'Bank Payment',
+    financialAccountId: cashAcc.financialAccountId,
+    narration: `Customer Refund ${params.refundNumber} to ${params.customerName} via ${cashAcc.accountName}${params.reason ? ` — ${params.reason}` : ''}`,
+    createdBy: params.createdBy,
+    totalAmount: amt,
+    lines: [
+      { accountCode: '1100', accountName: 'Accounts Receivable - Trade Debtors', debit: amt, credit: 0 },
+      { accountCode: cashAcc.accountCode, accountName: cashAcc.accountName, debit: 0, credit: amt },
+    ],
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — SUPPLIER PAYMENT / ADVANCE
+ * Dr Accounts Payable - Parts Vendors (2010)
+ *   Cr Selected Cash/Bank Account GL
+ */
+export const buildSupplierPaymentJournalEntry = (
+  payment: SupplierPaymentRecord,
+  existingEntriesCount: number,
+  financialAccounts?: FinancialAccount[]
+): GLJournalEntry | null => {
+  const amt = round2(Math.abs(payment.amount || 0));
+  if (amt <= 0) return null;
+  const cashAcc = resolveFinancialAccountLedger(
+    payment.financialAccountId,
+    financialAccounts,
+    payment.paymentMethod || 'Bank'
+  );
+  const entryDate = (payment.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  return {
+    id: generateUniqueId('JV-SPAY'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, cashAcc.accountType === 'cash' ? 'CPV' : 'BPV', entryDate),
+    date: entryDate,
+    sourceDocument: payment.paymentNumber,
+    documentSource: 'supplier_payment',
+    postingKey: makePostingKey('supplier_payment', payment.id || payment.paymentNumber),
+    voucherType: cashAcc.accountType === 'cash' ? 'Cash Payment' : 'Bank Payment',
+    financialAccountId: cashAcc.financialAccountId,
+    narration: `${payment.isAdvance ? 'Supplier Advance' : 'Supplier Payment'} ${payment.paymentNumber} to ${payment.supplierName} via ${cashAcc.accountName}`,
+    createdBy: payment.recordedBy,
+    totalAmount: amt,
+    lines: [
+      { accountCode: '2010', accountName: 'Accounts Payable - Parts Vendors', debit: amt, credit: 0 },
+      { accountCode: cashAcc.accountCode, accountName: cashAcc.accountName, debit: 0, credit: amt },
+    ],
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — SUPPLIER REFUND RECEIVED
+ * Dr Selected Cash/Bank Account GL
+ *   Cr Accounts Payable - Parts Vendors (2010)
+ */
+export const buildSupplierRefundJournalEntry = (
+  refund: SupplierPaymentRecord,
+  existingEntriesCount: number,
+  financialAccounts?: FinancialAccount[]
+): GLJournalEntry | null => {
+  const amt = round2(Math.abs(refund.amount || 0));
+  if (amt <= 0) return null;
+  const cashAcc = resolveFinancialAccountLedger(
+    refund.financialAccountId,
+    financialAccounts,
+    refund.paymentMethod || 'Bank'
+  );
+  const entryDate = (refund.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  return {
+    id: generateUniqueId('JV-SREF'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, cashAcc.accountType === 'cash' ? 'CRV' : 'BRV', entryDate),
+    date: entryDate,
+    sourceDocument: refund.paymentNumber,
+    documentSource: 'supplier_refund',
+    postingKey: makePostingKey('supplier_refund', refund.id || refund.paymentNumber),
+    voucherType: cashAcc.accountType === 'cash' ? 'Cash Receipt' : 'Bank Receipt',
+    financialAccountId: cashAcc.financialAccountId,
+    narration: `Supplier Refund ${refund.paymentNumber} received from ${refund.supplierName} into ${cashAcc.accountName}`,
+    createdBy: refund.recordedBy,
+    totalAmount: amt,
+    lines: [
+      { accountCode: cashAcc.accountCode, accountName: cashAcc.accountName, debit: amt, credit: 0 },
+      { accountCode: '2010', accountName: 'Accounts Payable - Parts Vendors', debit: 0, credit: amt },
+    ],
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — WORKSHOP EXPENSE (PAID vs CREDIT)
+ * - Paid:   Dr Expense GL + Dr VAT Input 1250 (if VAT > 0) / Cr Selected Cash/Bank GL
+ * - Credit: Dr Expense GL + Dr VAT Input 1250 (if VAT > 0) / Cr Accounts Payable (2010)
+ */
+export const buildExpenseJournalEntry = (
+  expense: ExpenseRecord,
+  existingEntriesCount: number,
+  financialAccounts?: FinancialAccount[]
+): GLJournalEntry | null => {
+  const total = round2(Math.abs(expense.totalAmount || 0));
+  if (total <= 0) return null;
+
+  const subtotal = round2(Math.abs(expense.subtotal || round2(total / (1 + (expense.vatRate || 0) / 100))));
+  const vat = round2(Math.abs(expense.vatAmount ?? round2(total - subtotal)));
+
+  const lines: GLJournalLine[] = [
+    {
+      accountCode: expense.expenseGlCode || '6020',
+      accountName: expense.expenseGlName || 'Petty Cash & Workshop Operating Expenses',
+      debit: subtotal,
+      credit: 0,
+    },
+  ];
+  if (vat > 0) {
+    lines.push({
+      accountCode: '1250',
+      accountName: 'Nepal IRD VAT Input Tax Credit (13%)',
+      debit: vat,
+      credit: 0,
+    });
+  }
+
+  let voucherType: GLJournalEntry['voucherType'] = 'Expense';
+  let resolvedFinId: string | undefined;
+  if (expense.paymentMode === 'Paid') {
+    const cashAcc = resolveFinancialAccountLedger(
+      expense.financialAccountId,
+      financialAccounts,
+      'Cash'
+    );
+    resolvedFinId = cashAcc.financialAccountId;
+    voucherType = cashAcc.accountType === 'cash' ? 'Cash Payment' : 'Bank Payment';
+    lines.push({
+      accountCode: cashAcc.accountCode,
+      accountName: cashAcc.accountName,
+      debit: 0,
+      credit: total,
+    });
+  } else {
+    lines.push({
+      accountCode: '2010',
+      accountName: 'Accounts Payable - Parts Vendors',
+      debit: 0,
+      credit: total,
+    });
+  }
+
+  const totalDr = round2(lines.reduce((s, l) => s + l.debit, 0));
+  const totalCr = round2(lines.reduce((s, l) => s + l.credit, 0));
+  const diff = round2(totalDr - totalCr);
+  if (Math.abs(diff) > 0.001) {
+    lines.push({
+      accountCode: '6090',
+      accountName: 'Invoice Rounding Adjustment',
+      debit: diff < 0 ? Math.abs(diff) : 0,
+      credit: diff > 0 ? diff : 0,
+    });
+  }
+
+  const entryDate = (expense.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  return {
+    id: generateUniqueId('JV-EXP'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, 'EXP', entryDate),
+    date: entryDate,
+    sourceDocument: expense.expenseNumber,
+    documentSource: 'expense',
+    postingKey: makePostingKey('expense', expense.id || expense.expenseNumber),
+    voucherType,
+    financialAccountId: resolvedFinId,
+    narration: `${expense.paymentMode} Expense ${expense.expenseNumber} (${expense.category}) — ${expense.description}${
+      expense.supplierName ? ` [${expense.supplierName}]` : ''
+    }`,
+    createdBy: expense.createdBy,
+    totalAmount: round2(lines.reduce((s, l) => s + l.debit, 0)),
+    lines,
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — INTERNAL ACCOUNT TRANSFER (Cash <-> Bank / Bank <-> Bank / Cash <-> Cash)
+ * Dr Destination FinancialAccount GL / Cr Source FinancialAccount GL
+ * Strictly zero P&L impact and zero consolidated Cash Flow change.
+ */
+export const buildAccountTransferJournalEntry = (
+  params: {
+    id?: string;
+    transferNumber: string;
+    date: string;
+    fromAccountId: string;
+    toAccountId: string;
+    amount: number;
+    referenceNumber?: string;
+    narration?: string;
+    createdBy?: string;
+  },
+  financialAccounts: FinancialAccount[],
+  existingEntriesCount: number
+): GLJournalEntry | null => {
+  const amt = round2(Math.abs(params.amount || 0));
+  if (amt <= 0) return null;
+  if (params.fromAccountId === params.toAccountId) {
+    throw new Error('Source and Destination financial accounts must be different for an internal transfer.');
+  }
+  const src = resolveFinancialAccountLedger(params.fromAccountId, financialAccounts, undefined, {
+    requireActive: true,
+  });
+  const dst = resolveFinancialAccountLedger(params.toAccountId, financialAccounts, undefined, {
+    requireActive: true,
+  });
+  const entryDate = (params.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  return {
+    id: params.id || generateUniqueId('JV-TRF'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, 'TRF', entryDate),
+    date: entryDate,
+    sourceDocument: params.transferNumber,
+    documentSource: 'account_transfer',
+    postingKey: makePostingKey('account_transfer', params.id || params.transferNumber),
+    voucherType: 'Transfer',
+    narration:
+      params.narration ||
+      `Internal Transfer ${params.transferNumber}: ${src.accountName} -> ${dst.accountName}${
+        params.referenceNumber ? ` [Ref: ${params.referenceNumber}]` : ''
+      }`,
+    createdBy: params.createdBy,
+    totalAmount: amt,
+    lines: [
+      { accountCode: dst.accountCode, accountName: dst.accountName, debit: amt, credit: 0 },
+      { accountCode: src.accountCode, accountName: src.accountName, debit: 0, credit: amt },
+    ],
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — CASHIER DAY CLOSE VARIANCE (SHORTAGE / EXCESS)
+ * - Shortage (variance < 0): Dr 6080 Cash Over / Short Variance / Cr Cash Account GL
+ * - Excess   (variance > 0): Dr Cash Account GL / Cr 6080 Cash Over / Short Variance
+ */
+export const buildCashierVarianceJournalEntry = (
+  dayClose: CashierDayCloseRecord,
+  financialAccounts: FinancialAccount[],
+  existingEntriesCount: number
+): GLJournalEntry | null => {
+  const diff = round2(dayClose.variance || 0);
+  if (Math.abs(diff) < 0.01) return null;
+  const absDiff = round2(Math.abs(diff));
+  const cashAcc = resolveFinancialAccountLedger(dayClose.financialAccountId, financialAccounts, 'Cash');
+  const isExcess = diff > 0;
+  const entryDate = (dayClose.businessDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  return {
+    id: generateUniqueId('JV-CVAR'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, 'JV', entryDate),
+    date: entryDate,
+    sourceDocument: dayClose.id,
+    documentSource: 'cashier_variance',
+    postingKey: makePostingKey('cashier_variance', dayClose.id),
+    voucherType: 'Journal',
+    financialAccountId: cashAcc.financialAccountId,
+    narration: `Cashier Day Close ${isExcess ? 'Excess' : 'Shortage'} (${entryDate} · ${dayClose.financialAccountName}): ${
+      dayClose.varianceReason || 'Physical count reconciliation'
+    }`,
+    createdBy: dayClose.closedBy,
+    totalAmount: absDiff,
+    lines: isExcess
+      ? [
+          { accountCode: cashAcc.accountCode, accountName: cashAcc.accountName, debit: absDiff, credit: 0 },
+          { accountCode: '6080', accountName: 'Cash Over / Short Variance', debit: 0, credit: absDiff },
+        ]
+      : [
+          { accountCode: '6080', accountName: 'Cash Over / Short Variance', debit: absDiff, credit: 0 },
+          { accountCode: cashAcc.accountCode, accountName: cashAcc.accountName, debit: 0, credit: absDiff },
+        ],
+  };
+};
+
+/**
+ * SHARED ACCOUNTING ENGINE — IMMUTABLE REVERSING JOURNAL ENTRY
+ * Swaps every Debit and Credit line verbatim so historical audit trail is never deleted or mutated.
+ */
+export const buildReversingJournalEntry = (
+  original: GLJournalEntry,
+  reason: string,
+  reversedBy: string,
+  existingEntriesCount: number,
+  reversalDate = new Date().toISOString().slice(0, 10)
+): GLJournalEntry => {
+  if (original.isReversed) {
+    throw new Error(`Journal entry ${original.entryNumber} has already been reversed.`);
+  }
+  const swappedLines: GLJournalLine[] = (original.lines || []).map((l) => ({
+    accountCode: l.accountCode,
+    accountName: l.accountName,
+    debit: round2(l.credit || 0),
+    credit: round2(l.debit || 0),
+  }));
+  const entryDate = reversalDate.slice(0, 10);
+  return {
+    id: generateUniqueId('JV-REV'),
+    entryNumber: makeVoucherNumber(existingEntriesCount, 'REV', entryDate),
+    date: entryDate,
+    sourceDocument: `REV-${original.entryNumber}`,
+    documentSource: 'reversal',
+    postingKey: makePostingKey('reversal', original.id),
+    voucherType: 'Reversal',
+    reversesEntryId: original.id,
+    narration: `Reversal of ${original.entryNumber} (${original.sourceDocument}): ${reason || 'Authorized reversal'}`,
+    createdBy: reversedBy,
+    totalAmount: round2(swappedLines.reduce((s, l) => s + l.debit, 0)),
+    lines: swappedLines,
   };
 };
 
@@ -1068,9 +1554,17 @@ export interface CashFlowSummary {
 
 export const computeCashFlowStatement = (
   glAccounts: GLAccount[],
-  journalEntries: GLJournalEntry[]
+  journalEntries: GLJournalEntry[],
+  financialAccounts?: FinancialAccount[]
 ): CashFlowSummary => {
-  const cashAccountCodes = new Set(['1010', '1020', '1030', '1040']);
+  const cashOnlyCodes = new Set<string>(['1010']);
+  const bankOnlyCodes = new Set<string>(['1020', '1030', '1040']);
+  (financialAccounts || []).forEach((fa) => {
+    if (!fa.glAccountCode) return;
+    if (fa.accountType === 'cash') cashOnlyCodes.add(fa.glAccountCode);
+    else bankOnlyCodes.add(fa.glAccountCode);
+  });
+  const cashAccountCodes = new Set<string>([...cashOnlyCodes, ...bankOnlyCodes]);
   let operatingIn = 0;
   let operatingOut = 0;
   let investingNet = 0;
@@ -1080,6 +1574,7 @@ export const computeCashFlowStatement = (
     const cashLines = (entry.lines || []).filter((l) => cashAccountCodes.has(l.accountCode));
     if (cashLines.length === 0) return;
 
+    // Internal transfers between two Cash/Bank accounts net to 0 here automatically
     const netCashDelta = round2(cashLines.reduce((s, l) => s + (l.debit || 0) - (l.credit || 0), 0));
     if (Math.abs(netCashDelta) < 0.005) return;
 
@@ -1102,11 +1597,13 @@ export const computeCashFlowStatement = (
   });
 
   const cashDrawerBalance = round2(
-    glAccounts.find((a) => a.accountCode === '1010')?.currentBalance || 0
+    glAccounts
+      .filter((a) => cashOnlyCodes.has(a.accountCode))
+      .reduce((s, a) => s + (a.currentBalance || 0), 0)
   );
   const bankAndDigitalBalance = round2(
     glAccounts
-      .filter((a) => a.accountCode === '1020' || a.accountCode === '1030' || a.accountCode === '1040')
+      .filter((a) => bankOnlyCodes.has(a.accountCode))
       .reduce((s, a) => s + (a.currentBalance || 0), 0)
   );
   const netOperatingCashFlow = round2(operatingIn - operatingOut);

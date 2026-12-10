@@ -122,7 +122,7 @@ export const ALL_TENANT_MODULES: Array<{
   {
     key: 'billing',
     label: 'Invoicing & IRD Tax (Optional Integration)',
-    description: 'IRD electronic tax invoices, IRD credit notes, CBMS real-time submission/verification/sync, Cashier Day Book & IRD error logs',
+    description: 'IRD electronic tax invoices, IRD credit notes, CBMS real-time submission/verification/sync & IRD error logs',
     category: 'integration',
   },
 ];
@@ -2482,6 +2482,10 @@ export const apiClient = {
       };
       list[idx] = next;
       writeDemoTenants(list);
+      const mirror = readLiveTenantsMirror();
+      if (mirror.some((t) => t.subdomain === cleanSub)) {
+        writeLiveTenantsMirror(mirror.map((t) => (t.subdomain === cleanSub ? next : t)));
+      }
       await this.recordDeveloperAuditLog({
         action: 'TENANT_UPDATED',
         targetType: 'tenant',
@@ -2527,6 +2531,12 @@ export const apiClient = {
       await updateDoc(ref, patch);
       const refreshed = await getDoc(ref);
       const result = normalizeTenantDoc(cleanSub, (refreshed.data() || {}) as Record<string, unknown>);
+      const mirror = readLiveTenantsMirror();
+      if (mirror.some((t) => t.subdomain === cleanSub)) {
+        writeLiveTenantsMirror(mirror.map((t) => (t.subdomain === cleanSub ? result : t)));
+      } else {
+        writeLiveTenantsMirror([...mirror, result]);
+      }
       await this.recordDeveloperAuditLog({
         action: 'TENANT_UPDATED',
         targetType: 'tenant',
@@ -2536,6 +2546,86 @@ export const apiClient = {
       return result;
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `tenants/${cleanSub}`);
+    }
+  },
+
+  /**
+   * Tenant Admin Self-Service Profile Sync: persists workshop profile edits made on the tenant
+   * side directly into the tenant registry (Firestore `tenants/{subdomain}` + local/demo mirrors)
+   * so Developer Portal -> Client Tenants reflects changes immediately without developer privileges.
+   */
+  async syncTenantProfileMetadata(
+    subdomain: string,
+    updates: Pick<
+      UpdateTenantPayload,
+      'companyName' | 'panVatNumber' | 'city' | 'address' | 'contactNumber' | 'fiscalYear'
+    >
+  ): Promise<TenantRecord | null> {
+    const cleanSub = subdomain.trim().toLowerCase();
+    if (!cleanSub) return null;
+
+    const sanitized: Partial<TenantRecord> = {};
+    if (updates.companyName !== undefined) sanitized.companyName = updates.companyName.trim().slice(0, 160);
+    if (updates.panVatNumber !== undefined) sanitized.panVatNumber = updates.panVatNumber.trim().slice(0, 40);
+    if (updates.city !== undefined) sanitized.city = updates.city.trim().slice(0, 100);
+    if (updates.address !== undefined) sanitized.address = updates.address.trim().slice(0, 240);
+    if (updates.contactNumber !== undefined) sanitized.contactNumber = updates.contactNumber.trim().slice(0, 80);
+    if (updates.fiscalYear !== undefined) sanitized.fiscalYear = updates.fiscalYear.trim().slice(0, 30);
+
+    const nowIso = new Date().toISOString();
+
+    // Always update both demo registry & live mirror immediately so Developer Portal sees fresh data
+    const demoList = readDemoTenants();
+    const demoIdx = demoList.findIndex((t) => t.subdomain === cleanSub);
+    let updatedLocal: TenantRecord | null = null;
+    if (demoIdx >= 0) {
+      updatedLocal = { ...demoList[demoIdx], ...sanitized, updatedAt: nowIso };
+      demoList[demoIdx] = updatedLocal;
+      writeDemoTenants(demoList);
+    }
+
+    const mirror = readLiveTenantsMirror();
+    const mirrorIdx = mirror.findIndex((t) => t.subdomain === cleanSub);
+    if (mirrorIdx >= 0) {
+      updatedLocal = { ...mirror[mirrorIdx], ...sanitized, updatedAt: nowIso };
+      mirror[mirrorIdx] = updatedLocal;
+      writeLiveTenantsMirror(mirror);
+    }
+
+    if (isUsingDemoFallback()) {
+      return updatedLocal;
+    }
+
+    // Live Firestore update permitted by Tier 2b rules (no developer audit log call)
+    if (!auth.currentUser || !auth.currentUser.emailVerified) {
+      return updatedLocal;
+    }
+
+    const ref = doc(db, 'tenants', cleanSub);
+    const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (sanitized.companyName !== undefined) patch.companyName = sanitized.companyName;
+    if (sanitized.panVatNumber !== undefined) patch.panVatNumber = sanitized.panVatNumber;
+    if (sanitized.city !== undefined) patch.city = sanitized.city;
+    if (sanitized.address !== undefined) patch.address = sanitized.address;
+    if (sanitized.contactNumber !== undefined) patch.contactNumber = sanitized.contactNumber;
+    if (sanitized.fiscalYear !== undefined) patch.fiscalYear = sanitized.fiscalYear;
+
+    try {
+      await updateDoc(ref, patch);
+      const refreshed = await getDoc(ref);
+      if (refreshed.exists()) {
+        const result = normalizeTenantDoc(cleanSub, (refreshed.data() || {}) as Record<string, unknown>);
+        const currentMirror = readLiveTenantsMirror();
+        if (currentMirror.some((t) => t.subdomain === cleanSub)) {
+          writeLiveTenantsMirror(currentMirror.map((t) => (t.subdomain === cleanSub ? result : t)));
+        } else {
+          writeLiveTenantsMirror([...currentMirror, result]);
+        }
+        return result;
+      }
+      return updatedLocal;
+    } catch {
+      return updatedLocal;
     }
   },
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   JobCard, 
   SparePart, 
@@ -249,7 +249,7 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
     );
   })();
 
-  // Automatically sync Workshop Bay status with Job Card lifecycle stage
+  // Automatically sync Workshop Bay status with Job Card lifecycle stage (never override Maintenance bays)
   const syncBayForStatus = (jc: JobCard, status: JobCardStatus) => {
     if (!bays || !onUpdateBay || !jc.bayNumber) return;
     const targetBay = bays.find(
@@ -259,6 +259,7 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
         (b.name && jc.bayNumber.toLowerCase().includes(b.name.toLowerCase()))
     );
     if (!targetBay) return;
+    if (targetBay.status === 'Maintenance') return;
 
     if (status === 'Ready for Billing' || status === 'Delivered') {
       onUpdateBay({
@@ -279,6 +280,52 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
         currentVehicleReg: jc.vehicle.registrationNumber
       });
     }
+  };
+
+  const modalBayOptions = useMemo(() => {
+    const sourceBays = Array.isArray(bays) ? bays.filter(Boolean) : [];
+    const curLabelLower = (currentJobCard.bayNumber || '').trim().toLowerCase();
+    return sourceBays.map((b) => {
+      const label = b.name || b.bayNumber || b.id;
+      const bNameLower = (b.name || '').trim().toLowerCase();
+      const bNumLower = (b.bayNumber || '').trim().toLowerCase();
+      const isCurrentBay =
+        Boolean(curLabelLower) &&
+        (curLabelLower === bNameLower ||
+          curLabelLower === bNumLower ||
+          b.currentJobCardId === currentJobCard.id);
+
+      const otherOccupant = (allJobCards || []).find((jc) => {
+        if (!jc || jc.id === currentJobCard.id) return false;
+        if (jc.status === 'Delivered' || jc.status === 'Ready for Billing') return false;
+        if (b.currentJobCardId && jc.id === b.currentJobCardId) return true;
+        const jcBayLower = (jc.bayNumber || '').trim().toLowerCase();
+        return Boolean(jcBayLower) && (jcBayLower === bNameLower || jcBayLower === bNumLower);
+      });
+
+      const isMaintenance = b.status === 'Maintenance';
+      const isOccupiedByOther = !isMaintenance && !isCurrentBay && (b.status === 'Occupied' || Boolean(otherOccupant));
+      const effectiveStatus: 'Available' | 'Occupied' | 'Maintenance' | 'Current' = isMaintenance
+        ? 'Maintenance'
+        : isCurrentBay
+        ? 'Current'
+        : isOccupiedByOther
+        ? 'Occupied'
+        : 'Available';
+
+      return { bay: b, label, isCurrentBay, effectiveStatus };
+    });
+  }, [bays, allJobCards, currentJobCard.id, currentJobCard.bayNumber]);
+
+  const handleReassignBay = (nextBayLabel: string) => {
+    if (isLocked || !nextBayLabel || nextBayLabel === currentJobCard.bayNumber) return;
+    const target = modalBayOptions.find((x) => x.label === nextBayLabel);
+    if (target && (target.effectiveStatus === 'Maintenance' || target.effectiveStatus === 'Occupied')) {
+      return;
+    }
+    const updated: JobCard = { ...currentJobCard, bayNumber: nextBayLabel };
+    setCurrentJobCard(updated);
+    onUpdateJobCard(updated);
   };
 
   const buildReadyPickupSmsText = (jc: JobCard) => {
@@ -1175,7 +1222,42 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
                     </div>
                     <div>
                       <span className="text-slate-400 block text-[10px] font-bold uppercase">Bay &amp; Tech</span>
-                      <span className="font-bold text-[#0284C7]">{currentJobCard.bayNumber}</span>
+                      {!isLocked && modalBayOptions.length > 0 ? (
+                        <div className="space-y-1">
+                          <select
+                            value={currentJobCard.bayNumber || ''}
+                            onChange={(e) => handleReassignBay(e.target.value)}
+                            className="w-full max-w-[200px] border border-slate-300 rounded-md px-2 py-0.5 text-[11px] font-bold text-[#0284C7] bg-white focus:outline-none focus:ring-1 focus:ring-[#2450e6]"
+                          >
+                            {!modalBayOptions.some((o) => o.label === currentJobCard.bayNumber) && currentJobCard.bayNumber && (
+                              <option value={currentJobCard.bayNumber}>{currentJobCard.bayNumber}</option>
+                            )}
+                            {modalBayOptions.map((o) => (
+                              <option
+                                key={o.bay.id}
+                                value={o.label}
+                                disabled={o.effectiveStatus === 'Maintenance' || o.effectiveStatus === 'Occupied'}
+                              >
+                                {o.label}
+                                {o.effectiveStatus === 'Maintenance'
+                                  ? ' (Maintenance)'
+                                  : o.effectiveStatus === 'Occupied'
+                                  ? ' (Occupied)'
+                                  : o.effectiveStatus === 'Current'
+                                  ? ' (Assigned)'
+                                  : ' (Available)'}
+                              </option>
+                            ))}
+                          </select>
+                          {modalBayOptions.some((o) => o.isCurrentBay && o.effectiveStatus === 'Maintenance') && (
+                            <span className="inline-block text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded">
+                              Bay under maintenance — reassign to an available bay
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="font-bold text-[#0284C7]">{currentJobCard.bayNumber}</span>
+                      )}
                       <span className="text-slate-500 block">{currentJobCard.assignedTechnicianName || 'Unassigned'}</span>
                     </div>
                     <div>

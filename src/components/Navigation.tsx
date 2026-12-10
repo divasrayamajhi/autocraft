@@ -16,7 +16,8 @@ import {
   ChevronDown,
   Headphones,
   Briefcase,
-  Lock
+  Lock,
+  ShoppingCart
 } from 'lucide-react';
 import { UserRole, WorkshopProfile, UserAccount } from '../types';
 import { TenantInfo, hasTenantModule, isIrdBillingMode, TenantModuleKey } from '../services/apiClient';
@@ -29,6 +30,7 @@ export type TabType =
   | 'warranty'
   | 'billing'
   | 'sales_billing'
+  | 'purchase'
   | 'customers'
   | 'accounting'
   | 'security_audit_vat'
@@ -80,23 +82,35 @@ export const MODULE_SUBTABS: Partial<Record<TabType, NavigationSubTabConfig[]>> 
   ],
   billing: [
     { id: 'invoices', label: 'IRD Tax Invoices' },
-    { id: 'daybook', label: 'Cashier Daybook' },
     { id: 'cbms_logs', label: 'CBMS Sync & Error Logs' },
   ],
   sales_billing: [
     { id: 'estimates', label: 'Estimates & Quotations' },
     { id: 'manual_invoices', label: 'Manual Invoice Register' },
-    { id: 'sales_register', label: 'Sales & Purchase Register' },
+    { id: 'sales_register', label: 'Sales Register' },
     { id: 'challans', label: 'Orders & Delivery Challans' },
-    { id: 'payments', label: 'Payment Collection' },
-    { id: 'returns', label: 'Sales & Purchase Returns' },
+    { id: 'payments', label: 'Customer Payments & Advances' },
+    { id: 'returns', label: 'Sales Returns / Credit Notes' },
+    { id: 'customer_ledger', label: 'Customer Ledger' },
     { id: 'party_analysis', label: 'Areas, Agents & Price History' },
   ],
+  purchase: [
+    { id: 'suppliers', label: 'Suppliers' },
+    { id: 'purchase_orders', label: 'Purchase Orders' },
+    { id: 'purchase_bills', label: 'Purchase Bills' },
+    { id: 'purchase_returns', label: 'Returns / Debit Notes' },
+    { id: 'supplier_payments', label: 'Supplier Payments' },
+    { id: 'expenses', label: 'Expenses' },
+    { id: 'supplier_ledger', label: 'Supplier Ledger & AP Aging' },
+  ],
   accounting: [
+    { id: 'cashier_daybook', label: 'Cashier Day Book' },
+    { id: 'financial_accounts', label: 'Cash & Bank Accounts' },
+    { id: 'cash_book', label: 'Cash Book' },
+    { id: 'bank_book', label: 'Bank Book' },
+    { id: 'cash_bank_vouchers', label: 'Vouchers & Transfers' },
+    { id: 'journal_entries', label: 'Journal Vouchers' },
     { id: 'gl_accounts', label: 'Chart of Accounts' },
-    { id: 'cash_bank_vouchers', label: 'Cash & Bank Vouchers' },
-    { id: 'journal_entries', label: 'Journal Vouchers & Notes' },
-    { id: 'cash_bank_books', label: 'Cash Book & Bank Book' },
     { id: 'account_ledger', label: 'Account & General Ledger' },
     { id: 'trial_balance', label: 'Trial Balance' },
     { id: 'ar_ap', label: 'AR / AP & Aging' },
@@ -256,7 +270,7 @@ export const Navigation: React.FC<NavigationProps> = ({
     },
     {
       id: 'sales_billing',
-      label: 'Sales & Purchase',
+      label: 'Sales & Billing',
       group: 'Finance & Controls',
       icon: Receipt,
       allowedRoles: ['Admin', 'Service Advisor', 'Cashier', 'Inventory Manager'],
@@ -264,8 +278,15 @@ export const Navigation: React.FC<NavigationProps> = ({
       badgeTone: 'amber'
     },
     {
+      id: 'purchase',
+      label: 'Purchase',
+      group: 'Finance & Controls',
+      icon: ShoppingCart,
+      allowedRoles: ['Admin', 'Inventory Manager', 'Cashier']
+    },
+    {
       id: 'accounting',
-      label: 'Financial Accounting',
+      label: 'Finance & Accounting',
       group: 'Finance & Controls',
       icon: FileSpreadsheet,
       allowedRoles: ['Admin', 'Cashier']
@@ -338,6 +359,14 @@ export const Navigation: React.FC<NavigationProps> = ({
       return true;
     }
 
+    // Purchase hub is enabled whenever Sales/Billing or Inventory is enabled
+    if (item.id === 'purchase') {
+      return (
+        hasTenantModule(activeTenant, 'sales_billing') ||
+        hasTenantModule(activeTenant, 'inventory')
+      );
+    }
+
     // Core modules (sales_billing, accounting, security_audit_vat, trade_reports, customers, inventory, warranty, analytics)
     // are available to BOTH Non-IRD and IRD-integrated tenants per their tenant module entitlement!
     return hasTenantModule(activeTenant, item.id as TenantModuleKey);
@@ -369,11 +398,8 @@ export const Navigation: React.FC<NavigationProps> = ({
       {/* Pure White Brand Header for Crisp Logo Visibility */}
       <div className="px-4 py-4 border-b border-[#E2E8F0] bg-[#FFFFFF]">
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <BrandLogo size="sm" />
-            <p className="text-[12px] text-[#0F172A] font-semibold truncate mt-2.5 leading-snug">
-              {profile?.name || 'Workshop Workspace'}
-            </p>
+          <div className="min-w-0 flex-1 flex items-center">
+            <BrandLogo size="md" className="h-10 sm:h-11 w-auto max-w-full" />
           </div>
 
           {onCloseMobile && (
@@ -412,7 +438,15 @@ export const Navigation: React.FC<NavigationProps> = ({
               const Icon = item.icon;
               const isActive =
                 activeTab === item.id || (item.id === 'admin_settings' && activeTab === 'admin');
-              const subTabs = MODULE_SUBTABS[item.id] || [];
+              const rawSubTabs = MODULE_SUBTABS[item.id] || [];
+              const subTabs =
+                item.id === 'sales_billing'
+                  ? rawSubTabs.map((sub) =>
+                      sub.id === 'manual_invoices' && irdMode
+                        ? { id: 'tax_invoices', label: 'Sales Invoices (IRD)' }
+                        : sub
+                    )
+                  : rawSubTabs;
               const hasSubTabs = subTabs.length > 0;
               const isExpanded = expandedModule === item.id;
               const currentSubTab = activeSubTabs[item.id] || (subTabs[0]?.id ?? '');

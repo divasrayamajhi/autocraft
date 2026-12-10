@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Cloud,
-  ChevronDown,
   ChevronRight,
   LogOut,
   Menu,
@@ -23,10 +22,10 @@ interface NavbarProps {
   profile: WorkshopProfile;
   activeTenant?: TenantInfo | null;
   currentUser: UserAccount;
-  users: UserAccount[];
+  users?: UserAccount[];
   readyNotifications?: ReadyNotificationLog[];
   onMarkNotificationsRead?: () => void;
-  onSwitchUser: (userId: string) => void;
+  onSwitchUser?: (userId: string) => void;
   onLogout: () => void;
   isCloudSynced: boolean;
   lastSyncTime: string;
@@ -46,7 +45,10 @@ const TAB_TITLES: Record<string, string> = {
   warranty: 'Warranty & Claims',
   billing: 'Invoicing & IRD Tax',
   sales_billing: 'Sales & Billing',
-  accounting: 'GL & VAT Ledger',
+  purchase: 'Purchase',
+  accounting: 'Finance & Accounting',
+  security_audit_vat: 'Security, Audit & VAT',
+  trade_reports: 'Trade & Reports',
   analytics: 'BI & Performance',
   support: 'Support & Help Desk',
   admin_settings: 'Master Settings',
@@ -249,39 +251,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>{isCloudSynced ? 'Synced' : 'Pending'}</span>
           </button>
 
-          {/* Active User Indicator / Admin-Only Switcher when Extra Staff Exist */}
-          {currentUser.role === 'Admin' && (users || []).length > 1 ? (
-            <div className="relative">
-              <select
-                aria-label="Switch User Role"
-                value={currentUser.id}
-                onChange={(e) => onSwitchUser(e.target.value)}
-                className="appearance-none bg-[#F8FAFC] hover:bg-[#F4F6F9] border border-[#E2E8F0] text-[#0F172A] text-xs font-medium rounded-lg pl-2.5 pr-7 py-2 min-h-[38px] sm:min-h-0 max-w-[125px] sm:max-w-[185px] truncate cursor-pointer transition focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
-              >
-                {(users || []).map((user) => {
-                  const isUnverified =
-                    user.verificationStatus === 'Pending Developer Approval' ||
-                    user.verificationStatus === 'Rejected';
-                  return (
-                    <option key={user.id} value={user.id} disabled={isUnverified}>
-                      {user.name} ({user.role}){isUnverified ? ' — Unverified' : ''}
-                    </option>
-                  );
-                })}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-[#64748B] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          ) : (
-            <div
-              className="px-2.5 sm:px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-medium text-[#0F172A] whitespace-nowrap max-w-[130px] sm:max-w-[200px] truncate"
-              title={`Signed in as ${currentUser.name} (${currentUser.role})`}
-            >
-              <span className="truncate font-semibold">{currentUser.name}</span>
-              <span className="hidden sm:inline ml-1.5 text-[10px] font-semibold text-[#2450e6] uppercase">
-                {currentUser.role}
-              </span>
-            </div>
-          )}
+          {/* Active User Indicator (Read-only — Log out to switch accounts) */}
+          <div
+            className="px-2.5 sm:px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-medium text-[#0F172A] whitespace-nowrap max-w-[130px] sm:max-w-[200px] truncate"
+            title={`Signed in as ${currentUser.name} (${currentUser.role}) — Log out to switch accounts`}
+          >
+            <span className="truncate font-semibold">{currentUser.name}</span>
+            <span className="hidden sm:inline ml-1.5 text-[10px] font-semibold text-[#2450e6] uppercase">
+              {currentUser.role}
+            </span>
+          </div>
 
           <button
             id="navbar-btn-logout"

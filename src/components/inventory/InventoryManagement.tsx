@@ -132,17 +132,19 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
   externalSubTab,
   onSubTabChange
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<InventorySubTab>('master');
+  const [activeSubTab, setActiveSubTab] = useState<InventorySubTab>(() =>
+    externalSubTab && VALID_INVENTORY_SUBTABS.includes(externalSubTab as InventorySubTab)
+      ? (externalSubTab as InventorySubTab)
+      : 'master'
+  );
 
   useEffect(() => {
     if (externalSubTab && VALID_INVENTORY_SUBTABS.includes(externalSubTab as InventorySubTab)) {
-      setActiveSubTab(externalSubTab as InventorySubTab);
+      setActiveSubTab((prev) =>
+        prev === externalSubTab ? prev : (externalSubTab as InventorySubTab)
+      );
     }
   }, [externalSubTab]);
-
-  useEffect(() => {
-    onSubTabChange?.(activeSubTab);
-  }, [activeSubTab]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -480,43 +482,49 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Clean Minimal Header */}
-      <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E2E8F0] flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0284C7]">
-            Spares Master · FMS &amp; ABC · OTC Sales
-          </p>
-          <h2 className="text-xl font-bold text-[#0F172A] mt-0.5 tracking-tight">
-            Spare Parts Master &amp; Warehouse Logistics
-          </h2>
-          <p className="text-xs text-[#64748B] max-w-2xl mt-1">
-            SKU-level barcode tracking, dynamic reorder triggers, FMS/ABC classification, and complete quotation, order, dispatch, and return workflows.
-          </p>
-        </div>
+      {/* Compact Active Sub-Tab Header & Actions */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+        <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {
+            (
+              {
+                master: 'Parts Master & Barcodes',
+                suppliers: `Supplier Information (${suppliers.length})`,
+                purchase_orders: `Purchase Orders (${pendingPOsCount} Pending)`,
+                replenishment: `Replenishment & Alerts (${lowStockParts.length})`,
+                fms_abc: 'FMS & ABC Classification',
+                otc_sales: `OTC Spares Sales (${salesOrders.length})`,
+                quotations: `Quotations (${quotations.length})`,
+                substitutes: 'Cross-References & Substitutes',
+                returns: isIrdMode ? 'Sales Returns (Credit Notes)' : 'Sales Returns & Adjustments',
+              } as Record<InventorySubTab, string>
+            )[activeSubTab]
+          }
+        </h2>
 
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <button
             type="button"
             onClick={openIoTScannerModal}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition cursor-pointer"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition cursor-pointer"
           >
-            <Barcode className="w-4 h-4" />
-            <span>Scan Barcode (IoT)</span>
+            <Barcode className="w-3.5 h-3.5" />
+            <span>Scan Barcode</span>
           </button>
           <button
             type="button"
             onClick={() => setIsNewOrderModal(true)}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-3.5 py-2 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg text-xs font-semibold transition text-center cursor-pointer"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-3 py-1.5 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg text-xs font-semibold transition text-center cursor-pointer"
           >
             <ShoppingBag className="w-3.5 h-3.5 text-[#0EA5E9]" />
-            <span>Over the Counter Sale</span>
+            <span>OTC Sale</span>
           </button>
           <button
             type="button"
             onClick={() => openPartModal(null)}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold transition cursor-pointer"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center space-x-1.5 px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold transition cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             <span>Add Master SKU</span>
           </button>
         </div>
@@ -576,26 +584,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
         </div>
       </div>
 
-      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
-      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0]">
-        <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
-          {
-            (
-              {
-                master: 'Parts Master & Barcodes',
-                suppliers: `Supplier Information (${suppliers.length})`,
-                purchase_orders: `Purchase Orders (${pendingPOsCount} Pending)`,
-                replenishment: `Replenishment & Alerts (${lowStockParts.length})`,
-                fms_abc: 'FMS & ABC Classification',
-                otc_sales: `OTC Spares Sales (${salesOrders.length})`,
-                quotations: `Quotations (${quotations.length})`,
-                substitutes: 'Cross-References & Substitutes',
-                returns: isIrdMode ? 'Sales Returns (Credit Notes)' : 'Sales Returns & Adjustments',
-              } as Record<InventorySubTab, string>
-            )[activeSubTab]
-          }
-        </h3>
-      </div>
+
 
       {/* SUBTAB 1: PARTS MASTER & BARCODE TRACKING */}
       {activeSubTab === 'master' && (

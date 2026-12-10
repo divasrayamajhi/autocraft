@@ -192,7 +192,13 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
   );
 
   const [opsState, setOpsState] = useState<DeveloperPortalOpsState>(() => loadDeveloperPortalOps());
-  const [activeSubTab, setActiveSubTab] = useState<SupportSubTab>('tickets');
+  const [activeSubTab, setActiveSubTab] = useState<SupportSubTab>(() =>
+    externalSubTab === 'tickets' ||
+    externalSubTab === 'remote_diagnostics' ||
+    externalSubTab === 'appointments'
+      ? externalSubTab
+      : 'tickets'
+  );
 
   useEffect(() => {
     if (
@@ -200,13 +206,14 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
       externalSubTab === 'remote_diagnostics' ||
       externalSubTab === 'appointments'
     ) {
-      setActiveSubTab(externalSubTab);
+      setActiveSubTab((prev) => (prev === externalSubTab ? prev : externalSubTab));
     }
   }, [externalSubTab]);
 
-  useEffect(() => {
-    onSubTabChange?.(activeSubTab);
-  }, [activeSubTab, onSubTabChange]);
+  const selectSubTab = (tab: SupportSubTab) => {
+    setActiveSubTab(tab);
+    onSubTabChange?.(tab);
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | SupportStatus>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | SupportCategory>('all');
@@ -945,28 +952,27 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
   };
 
   return (
-    <div className="space-y-5 min-w-0">
-      {/* Header Strip */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg sm:text-xl font-bold text-[#0F172A] tracking-tight">
-              Support &amp; Help Desk
-            </h2>
-            <span className="text-[11px] font-mono text-[#0284C7] font-semibold">
-              Real-Time Sync · {tenantSubdomain}.{APP_ROOT_DOMAIN}
-            </span>
-          </div>
-          <p className="text-xs text-[#64748B] mt-0.5">
-            Technical support tickets, live chat with AutoCraftPro engineers, admin-consented remote assistance, diagnostics, and scheduled appointments.
-          </p>
+    <div className="space-y-4 min-w-0">
+      {/* Compact Active Sub-Tab Header & Actions */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+            {activeSubTab === 'tickets'
+              ? `Tickets & Live Chat (${summary.active} Active)`
+              : activeSubTab === 'remote_diagnostics'
+              ? 'Remote Assistance & Diagnostics'
+              : 'Support Appointments'}
+          </h2>
+          <span className="text-[11px] font-mono text-[#0284C7] font-semibold">
+            {tenantSubdomain}.{APP_ROOT_DOMAIN}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => handleShareDiagnosticReport(selectedTicket)}
-            className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A] whitespace-nowrap"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#0F172A] whitespace-nowrap cursor-pointer"
           >
             <Cpu className="w-3.5 h-3.5 text-[#0284C7]" />
             <span>Share Diagnostics</span>
@@ -974,9 +980,9 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
           <button
             type="button"
             onClick={() => setIsNewTicketOpen(true)}
-            className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1735a3] text-white text-xs font-semibold whitespace-nowrap"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1735a3] text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
           >
-            <Plus className="w-4 h-4 text-[#0EA5E9]" />
+            <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
             <span>Create Support Ticket</span>
           </button>
         </div>
@@ -1033,7 +1039,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                     type="button"
                     onClick={() => {
                       setSelectedTicketId(alert.ticketId);
-                      setActiveSubTab('tickets');
+                      selectSubTab('tickets');
                     }}
                     className="px-2.5 py-1.5 rounded-md bg-[#2450e6] text-white text-[11px] font-semibold whitespace-nowrap"
                   >
@@ -1106,16 +1112,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
         </div>
       </div>
 
-      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
-      <div className="border-b border-[#E2E8F0] pb-2.5">
-        <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
-          {activeSubTab === 'tickets'
-            ? `Tickets & Live Chat (${summary.active} Active)`
-            : activeSubTab === 'remote_diagnostics'
-            ? 'Remote Assistance & Diagnostics'
-            : 'Support Appointments'}
-        </h3>
-      </div>
+
 
       {/* =====================================================================
           SUB-TAB 1: SUPPORT TICKETS & LIVE CHAT
@@ -1349,7 +1346,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                         </div>
                         <button
                           type="button"
-                          onClick={() => setActiveSubTab('remote_diagnostics')}
+                          onClick={() => selectSubTab('remote_diagnostics')}
                           className="px-3 py-1.5 rounded-lg bg-[#2450e6] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
                         >
                           {selectedTicket.remoteSession.status === 'Pending Admin Consent'

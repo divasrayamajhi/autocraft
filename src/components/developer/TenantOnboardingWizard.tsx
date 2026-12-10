@@ -847,7 +847,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                   <div className="p-3 rounded-lg border border-emerald-200 bg-emerald-50/80 text-[11px] text-emerald-900">
                     <p className="font-bold">IRD-Integrated Tenant Configuration</p>
                     <p className="text-emerald-800/90 mt-0.5">
-                      Includes all selected Core Business &amp; Shared Financial Accounting modules PLUS the separate <strong>Invoicing &amp; IRD Tax</strong> module (Electronic Tax Invoices, IRD Credit Notes, CBMS Submission/Verification/Sync &amp; Cashier Day Book).
+                      Includes all selected Core Business &amp; Shared Financial Accounting modules PLUS the separate <strong>Invoicing &amp; IRD Tax</strong> module (Electronic Tax Invoices, IRD Credit Notes &amp; CBMS Submission/Verification/Sync).
                     </p>
                   </div>
                 ) : (

@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from 'react';
 import {
-  CashierVoucher,
   CbmsSubmissionLog,
   Invoice,
   JobCard,
@@ -29,7 +28,6 @@ import {
 } from 'lucide-react';
 import { PrintInvoiceModal } from '../common/PrintInvoiceModal';
 import { PaginationBar } from '../common/PaginationBar';
-import { DaybookView } from './DaybookView';
 import { GenerateTaxInvoiceModal, TaxInvoiceGenerationOptions } from './GenerateTaxInvoiceModal';
 import {
   formatAccountingNPR,
@@ -48,7 +46,6 @@ interface BillingManagementProps {
   jobCards: JobCard[];
   customers: Customer[];
   availableParts: SparePart[];
-  cashierVouchers?: CashierVoucher[];
   cbmsLogs?: CbmsSubmissionLog[];
   userRole: UserRole;
   gatePasses?: GatePass[];
@@ -64,7 +61,6 @@ interface BillingManagementProps {
     reason: string,
     refundMethod: NepalPaymentMethod
   ) => void;
-  onAddCashierVoucher?: (voucher: CashierVoucher) => void;
   onVerifyAndSyncCbms?: (updatedInv: Invoice, log: CbmsSubmissionLog) => void;
   onViewGatePass?: (gatePass: GatePass) => void;
   externalSubTab?: string;
@@ -76,7 +72,6 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
   jobCards,
   customers,
   availableParts,
-  cashierVouchers = [],
   cbmsLogs = [],
   userRole,
   gatePasses = [],
@@ -86,7 +81,6 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
   onUpdateInvoice,
   onRecordPayment,
   onCreateCreditNote,
-  onAddCashierVoucher,
   onVerifyAndSyncCbms,
   onViewGatePass,
   externalSubTab,
@@ -95,17 +89,17 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Paid' | 'Partially Paid' | 'Unpaid' | 'Credit Note'>('All');
   const [selectedInvoiceForPrint, setSelectedInvoiceForPrint] = useState<Invoice | null>(null);
-  const [billingSubTab, setBillingSubTab] = useState<'invoices' | 'daybook' | 'cbms_logs'>('invoices');
+  const [billingSubTab, setBillingSubTab] = useState<'invoices' | 'cbms_logs'>(() =>
+    externalSubTab === 'invoices' || externalSubTab === 'cbms_logs'
+      ? externalSubTab
+      : 'invoices'
+  );
 
   React.useEffect(() => {
-    if (externalSubTab === 'invoices' || externalSubTab === 'daybook' || externalSubTab === 'cbms_logs') {
-      setBillingSubTab(externalSubTab);
+    if (externalSubTab === 'invoices' || externalSubTab === 'cbms_logs') {
+      setBillingSubTab((prev) => (prev === externalSubTab ? prev : externalSubTab));
     }
   }, [externalSubTab]);
-
-  React.useEffect(() => {
-    onSubTabChange?.(billingSubTab);
-  }, [billingSubTab]);
   const [invoicePage, setInvoicePage] = useState(1);
   const [invoicePageSize, setInvoicePageSize] = useState(50);
 
@@ -334,27 +328,19 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
         </div>
       )}
 
-      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
-      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
-            {billingSubTab === 'invoices'
-              ? `IRD Tax Invoices & Credit Notes (${invoices.length})`
-              : billingSubTab === 'cbms_logs'
-              ? 'CBMS Sync, Verification & Error Logs'
-              : 'Cashier Daybook & Reconciliation'}
-          </h2>
-          <p className="text-xs text-[#64748B]">
-            {billingSubTab === 'invoices'
-              ? `IRD CBMS: ${metrics.syncedCount}/${invoices.length} Synced · PAN: ${workshopPan}`
-              : billingSubTab === 'cbms_logs'
-              ? 'IRD CBMS Compliance & Sync Audit Trail'
-              : 'Cashier Daily Cash Book · Shared Double-Entry GL'}
-          </p>
-        </div>
+      {/* Active Sub-Tab Heading */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {billingSubTab === 'invoices'
+            ? `IRD Tax Invoices & Credit Notes (${invoices.length})`
+            : 'CBMS Sync, Verification & Error Logs'}
+        </h2>
+        <span className="text-xs font-mono text-[#64748B]">
+          {billingSubTab === 'invoices' ? `CBMS ${metrics.syncedCount}/${invoices.length} Synced` : `PAN ${workshopPan}`}
+        </span>
       </div>
 
-      {/* Render CBMS Logs or Daybook View when selected */}
+      {/* Render CBMS Logs View when selected */}
       {billingSubTab === 'cbms_logs' ? (
         <CbmsCompliancePanel
           profile={profile}
@@ -367,23 +353,6 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
               onUpdateInvoice(updatedInv);
             }
           }}
-        />
-      ) : billingSubTab === 'daybook' ? (
-        <DaybookView
-          invoices={invoices}
-          cashierVouchers={cashierVouchers}
-          profile={profile}
-          userRole={userRole}
-          currentUserName={currentUserName}
-          onAddCashierVoucher={(v) => {
-            if (onAddCashierVoucher) {
-              onAddCashierVoucher(v);
-              notify(
-                `${v.transactionType} Voucher ${v.voucherNumber} (${formatAccountingNPR(v.amount)}) saved & posted to GL.`
-              );
-            }
-          }}
-          onPrintInvoice={(inv) => setSelectedInvoiceForPrint(inv)}
         />
       ) : (
         <>

@@ -860,8 +860,8 @@ export const ApiIntegrationHub: React.FC<ApiIntegrationHubProps> = ({
             <p className="text-xs text-[#64748B] mb-4">
               Daily request count vs configured per-minute burst limit across active tenant API keys
             </p>
-            <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="h-56 w-full min-w-0 overflow-hidden">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={60}>
                 <BarChart data={rateUsageChart}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                   <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#475569' }} />

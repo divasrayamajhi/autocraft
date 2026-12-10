@@ -147,6 +147,7 @@
   html,
   body {
     overflow-x: clip;
+    overscroll-behavior: none;
   }
 
   body {
@@ -288,7 +289,10 @@
   }
 }
 
-/* Subtle custom scrollbars for Kanban & tables */
+/* Subtle custom scrollbars for Kanban, sidebar nav & tables (stable gutter prevents accordion jitter) */
+.scrollbar-clean {
+  scrollbar-gutter: stable;
+}
 .scrollbar-clean::-webkit-scrollbar {
   width: 6px;
   height: 6px;

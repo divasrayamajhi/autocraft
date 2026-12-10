@@ -321,8 +321,8 @@ export const SystemHealthDiagnostics: React.FC<SystemHealthDiagnosticsProps> = (
           <p className="text-xs text-[#64748B] mb-4">
             Compare App, Database, and External Integration latency to isolate bottlenecks quickly
           </p>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="h-56 w-full min-w-0 overflow-hidden">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={60}>
               <AreaChart data={PERF_SERIES}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                 <XAxis dataKey="time" tick={{ fontSize: 11, fill: '#475569' }} />

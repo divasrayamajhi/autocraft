@@ -1,12 +1,18 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { printElement, numberToWordsNPR } from '../../utils/printDocument';
 import {
+  CashierDayCloseRecord,
   CashierVoucher,
   CashierVoucherType,
+  ExpenseRecord,
+  FinancialAccount,
   Invoice,
+  SalesPaymentReceipt,
+  SupplierPaymentRecord,
   UserRole,
   WorkshopProfile,
 } from '../../types';
+import { FinancialAccountSelector } from '../common/FinancialAccountSelector';
 import {
   Calendar,
   Download,
@@ -37,10 +43,17 @@ import { adToBs, bsToAd, BS_MONTH_NAMES, BS_YEAR_START, BS_YEAR_END, getBsMonthD
 interface DaybookViewProps {
   invoices: Invoice[];
   cashierVouchers?: CashierVoucher[];
+  financialAccounts?: FinancialAccount[];
+  manualSalesPayments?: SalesPaymentReceipt[];
+  supplierPayments?: SupplierPaymentRecord[];
+  expenses?: ExpenseRecord[];
+  cashierDayCloses?: CashierDayCloseRecord[];
+  isIrdMode?: boolean;
   profile?: WorkshopProfile;
   userRole?: UserRole;
   currentUserName?: string;
   onAddCashierVoucher?: (voucher: CashierVoucher) => void;
+  onCloseCashierDay?: (record: CashierDayCloseRecord) => { success: boolean; error?: string } | void;
   onPrintInvoice?: (invoice: Invoice) => void;
 }
 
@@ -48,6 +61,9 @@ type DaybookEntryKind =
   | 'Sales Invoice'
   | 'Credit Note'
   | 'Prior Invoice Settlement'
+  | 'Customer Payment'
+  | 'Supplier Payment'
+  | 'Paid Expense'
   | 'Cash In'
   | 'Cash Out';
 
@@ -80,9 +96,16 @@ interface DaybookEntry {
 export const DaybookView: React.FC<DaybookViewProps> = ({
   invoices = [],
   cashierVouchers = [],
+  financialAccounts = [],
+  manualSalesPayments = [],
+  supplierPayments = [],
+  expenses = [],
+  cashierDayCloses = [],
+  isIrdMode = true,
   profile,
   currentUserName,
   onAddCashierVoucher,
+  onCloseCashierDay,
   onPrintInvoice,
 }) => {
   const workshopName = profile?.name || 'Auto Workshop Pvt. Ltd.';
@@ -90,7 +113,19 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
   const workshopAddress = profile?.address || 'Kathmandu, Nepal';
   const cashierLabel = currentUserName || 'Accounts Desk';
 
-  // Extract all distinct dates with billing, payment receipt, or cash voucher activity
+  const activeCashAccounts = useMemo(
+    () => financialAccounts.filter((a) => a.accountType === 'cash' && a.isActive),
+    [financialAccounts]
+  );
+  const [selectedCashAccountId, setSelectedCashAccountId] = useState<string>(
+    () => activeCashAccounts[0]?.id || ''
+  );
+  const selectedCashAccount = useMemo(
+    () => activeCashAccounts.find((a) => a.id === selectedCashAccountId) || activeCashAccounts[0],
+    [activeCashAccounts, selectedCashAccountId]
+  );
+
+  // Extract all distinct dates with billing, payment receipt, supplier payment, paid expense, or cash voucher activity
   const availableDates = useMemo(() => {
     const datesSet = new Set<string>();
     invoices.forEach((inv) => {
@@ -105,10 +140,19 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
     cashierVouchers.forEach((v) => {
       if (v.transactionDate) datesSet.add(v.transactionDate.slice(0, 10));
     });
+    manualSalesPayments.forEach((p) => {
+      if (p.date) datesSet.add(p.date.slice(0, 10));
+    });
+    supplierPayments.forEach((p) => {
+      if (p.date) datesSet.add(p.date.slice(0, 10));
+    });
+    expenses.forEach((ex) => {
+      if (ex.paymentMode === 'Paid' && ex.date) datesSet.add(ex.date.slice(0, 10));
+    });
     const todayStr = new Date().toISOString().slice(0, 10);
     datesSet.add(todayStr);
     return Array.from(datesSet).sort().reverse();
-  }, [invoices, cashierVouchers]);
+  }, [invoices, cashierVouchers, manualSalesPayments, supplierPayments, expenses]);
 
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     const today = new Date().toISOString().slice(0, 10);
@@ -122,7 +166,22 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const printDaybookRef = useRef<HTMLDivElement>(null);
   const [cashOpeningFloat, setCashOpeningFloat] = useState<number>(10000);
-  const [isDayClosed, setIsDayClosed] = useState<boolean>(false);
+  const [showDayClosePanel, setShowDayClosePanel] = useState<boolean>(false);
+  const [actualClosingInput, setActualClosingInput] = useState<string>('');
+  const [varianceReasonInput, setVarianceReasonInput] = useState<string>('');
+  const [dayCloseMessage, setDayCloseMessage] = useState<string | null>(null);
+  const [dayCloseError, setDayCloseError] = useState<string | null>(null);
+
+  const existingDayClose = useMemo(() => {
+    const accId = selectedCashAccount?.id;
+    return cashierDayCloses.find(
+      (dc) =>
+        dc.businessDate === selectedDate &&
+        (!accId || dc.financialAccountId === accId) &&
+        dc.status !== 'Open'
+    );
+  }, [cashierDayCloses, selectedDate, selectedCashAccount]);
+  const isDayClosed = Boolean(existingDayClose);
 
   // Cash In / Cash Out Entry Modal State (all 12 required fields)
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
@@ -238,6 +297,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
       referenceNumber: vReference.trim() || undefined,
       amount: numericAmount,
       paymentMode: 'Cash',
+      financialAccountId: selectedCashAccount?.id,
       partyName: vPartyName.trim(),
       remarks: vRemarks.trim() || undefined,
       createdBy: cashierLabel,
@@ -402,8 +462,96 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
         });
       });
 
+    // Include Manual / Unified Customer Payments (Works for both Non-IRD and IRD tenants)
+    manualSalesPayments
+      .filter((p) => (p.date || '').slice(0, 10) === selectedDate)
+      .forEach((p) => {
+        const pTime =
+          p.createdAt && p.createdAt.length >= 16
+            ? new Date(p.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : '11:30 AM';
+        list.push({
+          id: `CPAY-${p.id}`,
+          time: pTime,
+          date: p.date.slice(0, 10),
+          bsDate: toNepalBsDate(p.date),
+          entryKind: 'Customer Payment',
+          voucherOrDocNumber: p.receiptNumber,
+          accountHead: p.isAdvance ? 'Customer Advance Receipt' : 'Accounts Receivable Collection',
+          particulars: p.notes || `Customer collection (${p.erpSalesId || 'On-Account'})`,
+          partyName: p.customerName,
+          paymentMode: p.method || 'Cash',
+          referenceNumber: p.referenceNumber || p.physicalInvoiceNumber || p.erpSalesId,
+          createdBy: p.recordedBy || cashierLabel,
+          taxableAmount: 0,
+          vatAmount: 0,
+          grossTotal: 0,
+          cashFlowToday: round2(Number(p.amount) || 0),
+          balanceDue: 0,
+        });
+      });
+
+    // Include Supplier Payments (Cash / Bank outflows)
+    supplierPayments
+      .filter((p) => (p.date || '').slice(0, 10) === selectedDate)
+      .forEach((p) => {
+        const pTime =
+          p.createdAt && p.createdAt.length >= 16
+            ? new Date(p.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : '01:00 PM';
+        list.push({
+          id: `SPAY-${p.id}`,
+          time: pTime,
+          date: p.date.slice(0, 10),
+          bsDate: toNepalBsDate(p.date),
+          entryKind: 'Supplier Payment',
+          voucherOrDocNumber: p.paymentNumber,
+          accountHead: 'Accounts Payable Settlement',
+          particulars: p.notes || `Supplier payment to ${p.supplierName}`,
+          partyName: p.supplierName,
+          paymentMode: p.paymentMethod || 'Bank',
+          referenceNumber: p.referenceNumber,
+          createdBy: p.recordedBy || cashierLabel,
+          taxableAmount: 0,
+          vatAmount: 0,
+          grossTotal: 0,
+          cashFlowToday: -round2(Math.abs(Number(p.amount) || 0)),
+          balanceDue: 0,
+        });
+      });
+
+    // Include Immediately Paid Workshop Expenses
+    expenses
+      .filter((ex) => ex.paymentMode === 'Paid' && (ex.date || '').slice(0, 10) === selectedDate)
+      .forEach((ex) => {
+        const exTime =
+          ex.createdAt && ex.createdAt.length >= 16
+            ? new Date(ex.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : '02:00 PM';
+        const linkedAcc = financialAccounts.find((a) => a.id === ex.financialAccountId);
+        list.push({
+          id: `EXP-${ex.id}`,
+          time: exTime,
+          date: ex.date.slice(0, 10),
+          bsDate: toNepalBsDate(ex.date),
+          entryKind: 'Paid Expense',
+          voucherOrDocNumber: ex.expenseNumber,
+          accountHead: ex.category || 'Workshop Expense',
+          particulars: ex.description,
+          partyName: ex.supplierName || 'Direct Expense',
+          paymentMode: linkedAcc?.accountType === 'bank' ? 'Bank' : 'Cash',
+          referenceNumber: ex.referenceNumber,
+          createdBy: ex.createdBy || cashierLabel,
+          taxableAmount: 0,
+          vatAmount: 0,
+          grossTotal: 0,
+          cashFlowToday: -round2(Math.abs(Number(ex.totalAmount) || 0)),
+          balanceDue: 0,
+        });
+      });
+
     return list;
-  }, [invoices, cashierVouchers, selectedDate, cashierLabel]);
+  }, [invoices, cashierVouchers, manualSalesPayments, supplierPayments, expenses, financialAccounts, selectedDate, cashierLabel]);
 
   // Filtered view
   const filteredTransactions = useMemo(() => {
@@ -634,8 +782,10 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
             <>
               <button
                 type="button"
+                disabled={isDayClosed}
                 onClick={() => openVoucherModal('Cash In')}
-                className="px-3.5 py-2 bg-[#16A34A] hover:bg-green-700 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+                className="px-3.5 py-2 bg-[#16A34A] hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+                title={isDayClosed ? 'Business date is closed and locked' : 'Record Cash Receipt'}
               >
                 <ArrowDownLeft className="w-3.5 h-3.5" />
                 <span>Cash In (Receipt)</span>
@@ -643,8 +793,10 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
 
               <button
                 type="button"
+                disabled={isDayClosed}
                 onClick={() => openVoucherModal('Cash Out')}
-                className="px-3.5 py-2 bg-[#DC2626] hover:bg-red-700 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+                className="px-3.5 py-2 bg-[#DC2626] hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+                title={isDayClosed ? 'Business date is closed and locked' : 'Record Cash Payment'}
               >
                 <ArrowUpRight className="w-3.5 h-3.5" />
                 <span>Cash Out (Payment)</span>
@@ -669,7 +821,12 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
           </button>
 
           <button
-            onClick={() => setIsDayClosed(!isDayClosed)}
+            type="button"
+            onClick={() => {
+              setActualClosingInput(String(summary.closingCashInDrawer));
+              setDayCloseError(null);
+              setShowDayClosePanel((prev) => !prev);
+            }}
             className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center space-x-1.5 border transition ${
               isDayClosed
                 ? 'bg-emerald-50 text-[#16A34A] border-emerald-200'
@@ -677,10 +834,179 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
             }`}
           >
             {isDayClosed ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
-            <span>{isDayClosed ? 'Day Closed' : 'Close Day Shift'}</span>
+            <span>{isDayClosed ? 'Day Closed & Locked' : 'Close Day Shift'}</span>
           </button>
         </div>
       </div>
+
+      {/* Cash Account Selector & Mode Indicator (Cash Accounts ONLY — shared for Non-IRD & IRD) */}
+      <div className="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="w-full md:w-96">
+          <FinancialAccountSelector
+            label="Active Cash Counter Account (Cash Accounts Only)"
+            accounts={financialAccounts}
+            filterType="cash"
+            value={selectedCashAccount?.id || ''}
+            onChange={setSelectedCashAccountId}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-semibold">
+            {isIrdMode ? 'IRD-Integrated Tenant · Unified Cashier' : 'Non-IRD Tenant · Unified Cashier'}
+          </span>
+          {existingDayClose && (
+            <span className="px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+              Locked by {existingDayClose.closedBy} · Physical Cash: {formatAccountingNPR(existingDayClose.actualClosingBalance)}
+              {Math.abs(existingDayClose.variance) >= 0.01 &&
+                ` · Variance: ${formatAccountingNPR(existingDayClose.variance)}`}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {dayCloseMessage && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between">
+          <span>{dayCloseMessage}</span>
+          <button type="button" onClick={() => setDayCloseMessage(null)} className="text-emerald-700">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Cashier Day Close & Physical Count Reconciliation Panel */}
+      {showDayClosePanel && !isDayClosed && (
+        <div className="bg-white border-2 border-[#2450e6]/30 rounded-xl p-4 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="text-sm font-bold text-slate-900">
+                Close &amp; Lock Cashier Day Book ({selectedDate} · {selectedCashAccount?.displayName || 'Cash Drawer'})
+              </h4>
+              <p className="text-xs text-slate-500">
+                Enter physical cash counted in drawer. Any shortage or excess automatically posts a balanced Cash Over/Short (GL 6080) entry and locks this business date.
+              </p>
+            </div>
+            <button type="button" onClick={() => setShowDayClosePanel(false)} className="text-slate-400 hover:text-slate-700">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {dayCloseError && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 rounded-lg text-xs font-medium">
+              {dayCloseError}
+            </div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Expected Closing Cash (NPR)</label>
+              <div className="px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-xs font-mono font-bold text-slate-900">
+                {formatAccountingNPR(summary.closingCashInDrawer)}
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Actual Physical Count (NPR)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={actualClosingInput}
+                onChange={(e) => setActualClosingInput(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Computed Variance (Shortage / Excess)</label>
+              {(() => {
+                const actual = round2(parseFloat(actualClosingInput) || 0);
+                const diff = round2(actual - summary.closingCashInDrawer);
+                return (
+                  <div
+                    className={`px-3 py-2 rounded-lg border text-xs font-mono font-bold ${
+                      Math.abs(diff) < 0.01
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : diff < 0
+                          ? 'bg-rose-50 border-rose-200 text-rose-700'
+                          : 'bg-amber-50 border-amber-200 text-amber-800'
+                    }`}
+                  >
+                    {Math.abs(diff) < 0.01
+                      ? 'Balanced (Rs. 0)'
+                      : diff < 0
+                        ? `Shortage ${formatAccountingNPR(diff)}`
+                        : `Excess +${formatAccountingNPR(diff)}`}
+                  </div>
+                );
+              })()}
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Variance Reason / Notes</label>
+              <input
+                type="text"
+                placeholder="Optional note or variance explanation"
+                value={varianceReasonInput}
+                onChange={(e) => setVarianceReasonInput(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDayClosePanel(false)}
+              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDayCloseError(null);
+                if (!selectedCashAccount) {
+                  setDayCloseError('Please select a Cash account first.');
+                  return;
+                }
+                const actual = round2(parseFloat(actualClosingInput));
+                if (!Number.isFinite(actual) || actual < 0) {
+                  setDayCloseError('Enter a valid non-negative physical cash count.');
+                  return;
+                }
+                const variance = round2(actual - summary.closingCashInDrawer);
+                if (Math.abs(variance) >= 0.01 && !varianceReasonInput.trim()) {
+                  setDayCloseError('Please provide a reason for the cash shortage/excess variance.');
+                  return;
+                }
+                const record: CashierDayCloseRecord = {
+                  id: `DCL-${selectedDate}-${selectedCashAccount.id}`,
+                  businessDate: selectedDate,
+                  financialAccountId: selectedCashAccount.id,
+                  financialAccountName: selectedCashAccount.displayName,
+                  openingBalance: round2(cashOpeningFloat),
+                  totalReceipts: round2(summary.totalCashInflow),
+                  totalPayments: round2(summary.totalCashOutflow),
+                  expectedClosingBalance: round2(summary.closingCashInDrawer),
+                  actualClosingBalance: actual,
+                  variance,
+                  varianceReason: varianceReasonInput.trim() || undefined,
+                  status: 'Closed',
+                  closedBy: cashierLabel,
+                  closedAt: new Date().toISOString(),
+                };
+                const res = onCloseCashierDay?.(record);
+                if (res && typeof res === 'object' && 'success' in res && !res.success) {
+                  setDayCloseError(res.error || 'Could not close cashier day.');
+                  return;
+                }
+                setShowDayClosePanel(false);
+                setDayCloseMessage(
+                  `Cashier Day Book closed and locked for ${selectedDate} (${selectedCashAccount.displayName}).${
+                    Math.abs(variance) >= 0.01 ? ` Variance of ${formatAccountingNPR(variance)} posted to GL 6080.` : ''
+                  }`
+                );
+              }}
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#2450e6] hover:bg-blue-700 rounded-lg"
+            >
+              Confirm Close &amp; Lock Business Day
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Daily Financial & Cashier Drawer Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">

@@ -148,17 +148,17 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
   const safeTechnicians = technicians || [];
   const safeAvailableParts = availableParts || [];
 
-  const [activeSubTab, setActiveSubTab] = useState<'kanban' | 'list' | 'appointments'>('kanban');
+  const [activeSubTab, setActiveSubTab] = useState<'kanban' | 'list' | 'appointments'>(() =>
+    externalSubTab === 'kanban' || externalSubTab === 'list' || externalSubTab === 'appointments'
+      ? externalSubTab
+      : 'kanban'
+  );
 
   useEffect(() => {
     if (externalSubTab === 'kanban' || externalSubTab === 'list' || externalSubTab === 'appointments') {
-      setActiveSubTab(externalSubTab);
+      setActiveSubTab((prev) => (prev === externalSubTab ? prev : externalSubTab));
     }
   }, [externalSubTab]);
-
-  useEffect(() => {
-    onSubTabChange?.(activeSubTab);
-  }, [activeSubTab]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedJobCard, setSelectedJobCard] = useState<JobCard | null>(null);
@@ -194,7 +194,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
   const [intakeOdo, setIntakeOdo] = useState<number>(0);
   const [intakeFuel, setIntakeFuel] = useState<number>(50);
   const [intakeComplaints, setIntakeComplaints] = useState('');
-  const [intakeBay, setIntakeBay] = useState('Bay 1 (Mechanical Lift)');
+  const [intakeBay, setIntakeBay] = useState('');
   const [intakeTechId, setIntakeTechId] = useState(safeTechnicians[0]?.id || '');
   const [intakeCouponNumber, setIntakeCouponNumber] = useState('');
 
@@ -205,6 +205,67 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
   });
   const [intakeVin, setIntakeVin] = useState('');
   const [intakeEngineNo, setIntakeEngineNo] = useState('');
+
+  // Live Workshop Bay availability computed from real bay master + active job cards
+  const liveBayAvailability = useMemo(() => {
+    const sourceBays: any[] =
+      Array.isArray(bays) && bays.length > 0
+        ? bays.filter(Boolean)
+        : [
+            { id: 'BAY-01', bayNumber: 'Bay 1', name: 'Bay 1 (Mechanical Lift)', type: 'Two-Post Hydraulic', status: 'Available' },
+            { id: 'BAY-02', bayNumber: 'Bay 2', name: 'Bay 2 (Express Service)', type: 'Scissor Lift', status: 'Available' },
+            { id: 'BAY-03', bayNumber: 'Bay 3', name: 'Bay 3 (3D Wheel Alignment)', type: 'Four-Post Aligner', status: 'Available' },
+            { id: 'BAY-04', bayNumber: 'Bay 4', name: 'Bay 4 (Diagnostics)', type: 'OBD-II Scan Station', status: 'Available' },
+            { id: 'BAY-05', bayNumber: 'Bay 5', name: 'Bay 5 (Body & Paint)', type: 'Tinkering / Spray', status: 'Available' },
+            { id: 'BAY-06', bayNumber: 'Bay 6', name: 'Bay 6 (Wash & Detailing)', type: 'High-Pressure Wash', status: 'Available' },
+          ];
+
+    return sourceBays.map((b) => {
+      const label = b.name || b.bayNumber || b.id;
+      const bNameLower = (b.name || '').trim().toLowerCase();
+      const bNumLower = (b.bayNumber || '').trim().toLowerCase();
+      const activeOccupant = safeJobCards.find((jc) => {
+        if (!jc || jc.status === 'Delivered' || jc.status === 'Ready for Billing') return false;
+        if (b.currentJobCardId && jc.id === b.currentJobCardId) return true;
+        const jcBayLower = (jc.bayNumber || '').trim().toLowerCase();
+        if (!jcBayLower) return false;
+        return (
+          jcBayLower === bNameLower ||
+          jcBayLower === bNumLower ||
+          (bNameLower.length > 0 && jcBayLower.includes(bNameLower))
+        );
+      });
+
+      const isMaintenance = b.status === 'Maintenance';
+      const isOccupied = !isMaintenance && (b.status === 'Occupied' || Boolean(activeOccupant));
+      const effectiveStatus: 'Available' | 'Occupied' | 'Maintenance' = isMaintenance
+        ? 'Maintenance'
+        : isOccupied
+        ? 'Occupied'
+        : 'Available';
+
+      return {
+        bay: b,
+        label,
+        effectiveStatus,
+        occupantReg: activeOccupant?.vehicle?.registrationNumber || b.currentVehicleReg || '',
+      };
+    });
+  }, [bays, safeJobCards]);
+
+  const firstAvailableBayLabel = useMemo(
+    () => liveBayAvailability.find((x) => x.effectiveStatus === 'Available')?.label || '',
+    [liveBayAvailability]
+  );
+
+  // Keep intakeBay synced to an available bay whenever the modal opens or bay availability changes
+  useEffect(() => {
+    if (!isIntakeModalOpen) return;
+    const currentSelected = liveBayAvailability.find((x) => x.label === intakeBay);
+    if (!currentSelected || currentSelected.effectiveStatus !== 'Available') {
+      setIntakeBay(firstAvailableBayLabel);
+    }
+  }, [isIntakeModalOpen, liveBayAvailability, intakeBay, firstAvailableBayLabel]);
 
   const normalizeRegNumber = (val?: string) =>
     (val || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -742,6 +803,21 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
       return;
     }
 
+    // Strict Workshop Bay availability check: block assigning Occupied or Under Maintenance bays
+    if (!intakeBay) {
+      setIntakeError('No vacant workshop bay is currently available. Free a bay or clear maintenance status before assigning.');
+      return;
+    }
+    const chosenBayInfo = liveBayAvailability.find((b) => b.label === intakeBay);
+    if (chosenBayInfo && chosenBayInfo.effectiveStatus !== 'Available') {
+      setIntakeError(
+        chosenBayInfo.effectiveStatus === 'Maintenance'
+          ? `${chosenBayInfo.label} is currently under maintenance and cannot be assigned.`
+          : `${chosenBayInfo.label} is currently occupied and cannot be assigned.`
+      );
+      return;
+    }
+
     const tech = safeTechnicians.find(t => t.id === intakeTechId);
     const cleanReg = intakeReg.trim().toUpperCase();
     const cleanVin = intakeVin.trim().toUpperCase();
@@ -1008,10 +1084,12 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
     setIntakeCouponNumber('');
     setIntakeArrivalDate(new Date().toISOString().slice(0, 10));
     setIntakeEntryTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }));
+    setIntakeBay(firstAvailableBayLabel);
+    setIntakeError(null);
     setRegSearchResult(null);
   };
 
-  // Automatically sync Workshop Bay status with Job Card lifecycle stage
+  // Automatically sync Workshop Bay status with Job Card lifecycle stage (never override Maintenance bays)
   const syncBayForStage = (jc: JobCard, stage: JobCardStatus) => {
     if (!bays || !onUpdateBay || !jc.bayNumber) return;
     const targetBay = bays.find(
@@ -1021,6 +1099,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
         (b.name && jc.bayNumber.toLowerCase().includes(b.name.toLowerCase()))
     );
     if (!targetBay) return;
+    if (targetBay.status === 'Maintenance') return;
 
     if (stage === 'Ready for Billing' || stage === 'Delivered') {
       onUpdateBay({
@@ -1126,24 +1205,15 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Top Toolbar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[#FFFFFF] p-4 rounded-xl border border-[#E2E8F0]">
-        <div>
-          <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
-            {activeSubTab === 'kanban'
-              ? 'Agile Kanban Board'
-              : activeSubTab === 'list'
-              ? `Job Card Register (${safeJobCards.length})`
-              : `Appointments (${safeAppointments.length})`}
-          </h2>
-          <p className="text-xs text-[#64748B]">
-            {activeSubTab === 'kanban'
-              ? 'Live workshop bay workflow & service stage tracking'
-              : activeSubTab === 'list'
-              ? 'Complete register of active, completed & billed job cards'
-              : 'Scheduled customer service bookings & bay calendar'}
-          </p>
-        </div>
+      {/* Compact Sub-Tab Header & Actions */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0]">
+        <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {activeSubTab === 'kanban'
+            ? 'Agile Kanban Board'
+            : activeSubTab === 'list'
+            ? `Job Card Register (${safeJobCards.length})`
+            : `Appointments (${safeAppointments.length})`}
+        </h2>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 sm:flex-none">
@@ -2191,19 +2261,39 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
               {/* Bay Allocation & Tech */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Assign Workshop Bay</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Assign Workshop Bay *</label>
                   <select
                     value={intakeBay}
-                    onChange={e => setIntakeBay(e.target.value)}
+                    onChange={e => {
+                      setIntakeBay(e.target.value);
+                      if (intakeError) setIntakeError(null);
+                    }}
                     className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
+                    required
                   >
-                    <option value="Bay 1 (Mechanical Lift)">Bay 1 (Mechanical Lift)</option>
-                    <option value="Bay 2 (Express Service)">Bay 2 (Express Service)</option>
-                    <option value="Bay 3 (3D Wheel Alignment)">Bay 3 (3D Wheel Alignment)</option>
-                    <option value="Bay 4 (Diagnostics)">Bay 4 (Diagnostics)</option>
-                    <option value="Bay 5 (Body & Paint)">Bay 5 (Body & Paint)</option>
-                    <option value="Bay 6 (Wash & Detailing)">Bay 6 (Wash & Detailing)</option>
+                    {!firstAvailableBayLabel && (
+                      <option value="">No vacant bay available</option>
+                    )}
+                    {liveBayAvailability.map(({ bay, label, effectiveStatus, occupantReg }) => {
+                      const isDisabled = effectiveStatus !== 'Available';
+                      const suffix =
+                        effectiveStatus === 'Maintenance'
+                          ? ' — Under Maintenance (Unavailable)'
+                          : effectiveStatus === 'Occupied'
+                          ? ` — Occupied${occupantReg ? ` (${occupantReg})` : ''} (Unavailable)`
+                          : ' — Available';
+                      return (
+                        <option key={bay.id} value={label} disabled={isDisabled}>
+                          {label}{suffix}
+                        </option>
+                      );
+                    })}
                   </select>
+                  {!firstAvailableBayLabel && (
+                    <p className="text-[11px] text-rose-600 font-medium mt-1">
+                      All bays are currently occupied or under maintenance. Update bay status in Master Settings or complete an active job.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Lead Technician</label>

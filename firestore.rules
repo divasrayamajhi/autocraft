@@ -423,7 +423,7 @@ service cloud.firestore {
           'data', 'ownerUid', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
-        && data.recordType in ['gl_account', 'journal_entry', 'vat_ledger', 'cashier_voucher']
+        && data.recordType in ['gl_account', 'journal_entry', 'vat_ledger', 'cashier_voucher', 'financial_account', 'payment_allocation', 'expense_record', 'supplier_payment', 'cashier_day_close']
         && isValidString(data.docNumber, 1, 80)
         && isValidString(data.date, 0, 40)
         && isValidNumber(data.amount)

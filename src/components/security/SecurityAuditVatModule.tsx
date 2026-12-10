@@ -103,7 +103,17 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
     onSubTabChange?.(tab);
   };
 
-  const [lockCutoffDate, setLockCutoffDate] = useState(voucherLockConfig.voucherLockedBeforeDate || '');
+  const safeVoucherLockConfig: VoucherLockConfig = voucherLockConfig || { auditorLocked: false };
+  const safeAuditLogs = Array.isArray(auditLogs) ? auditLogs : [];
+  const safeInvoices = Array.isArray(invoices) ? invoices : [];
+  const safeManualInvoices = Array.isArray(manualInvoices) ? manualInvoices : [];
+  const safeManualSalesReturns = Array.isArray(manualSalesReturns) ? manualSalesReturns : [];
+  const safePurchaseOrders = Array.isArray(purchaseOrders) ? purchaseOrders : [];
+  const safePurchaseReturns = Array.isArray(purchaseReturns) ? purchaseReturns : [];
+  const safeJournalEntries = Array.isArray(journalEntries) ? journalEntries : [];
+  const safeFiscalYear = profile?.fiscalYear || '2081/82';
+
+  const [lockCutoffDate, setLockCutoffDate] = useState(safeVoucherLockConfig.voucherLockedBeforeDate || '');
   const [statusBanner, setStatusBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [auditSearch, setAuditSearch] = useState('');
@@ -113,47 +123,47 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
 
   const tenantId = activeTenant?.id || 'local-tenant';
   const tenantSubdomain = activeTenant?.subdomain || 'lavish';
-  const tenantName = activeTenant?.companyName || profile.name;
+  const tenantName = activeTenant?.companyName || profile?.name || 'Workshop Workspace';
 
   const vatSummary = useMemo(
     () =>
       computeUnifiedVatSummary(
-        invoices,
-        manualInvoices,
-        purchaseOrders,
-        purchaseReturns,
-        manualSalesReturns
+        safeInvoices,
+        safeManualInvoices,
+        safePurchaseOrders,
+        safePurchaseReturns,
+        safeManualSalesReturns
       ),
-    [invoices, manualInvoices, purchaseOrders, purchaseReturns, manualSalesReturns]
+    [safeInvoices, safeManualInvoices, safePurchaseOrders, safePurchaseReturns, safeManualSalesReturns]
   );
 
   const lockedVouchersCount = useMemo(() => {
-    if (!voucherLockConfig.voucherLockedBeforeDate && !voucherLockConfig.auditorLocked) return 0;
-    return journalEntries.filter((e) => {
-      if (voucherLockConfig.auditorLocked) return true;
+    if (!safeVoucherLockConfig.voucherLockedBeforeDate && !safeVoucherLockConfig.auditorLocked) return 0;
+    return safeJournalEntries.filter((e) => {
+      if (safeVoucherLockConfig.auditorLocked) return true;
       return Boolean(
-        voucherLockConfig.voucherLockedBeforeDate &&
-          e.date <= voucherLockConfig.voucherLockedBeforeDate
+        safeVoucherLockConfig.voucherLockedBeforeDate &&
+          e.date <= safeVoucherLockConfig.voucherLockedBeforeDate
       );
     }).length;
-  }, [journalEntries, voucherLockConfig]);
+  }, [safeJournalEntries, safeVoucherLockConfig]);
 
   const filteredAuditLogs = useMemo(() => {
     const q = auditSearch.trim().toLowerCase();
-    if (!q) return auditLogs;
-    return auditLogs.filter(
+    if (!q) return safeAuditLogs;
+    return safeAuditLogs.filter(
       (l) =>
-        l.actorName.toLowerCase().includes(q) ||
-        l.module.toLowerCase().includes(q) ||
-        l.action.toLowerCase().includes(q) ||
-        l.entityRef.toLowerCase().includes(q) ||
-        l.details.toLowerCase().includes(q)
+        (l.actorName || '').toLowerCase().includes(q) ||
+        (l.module || '').toLowerCase().includes(q) ||
+        (l.action || '').toLowerCase().includes(q) ||
+        (l.entityRef || '').toLowerCase().includes(q) ||
+        (l.details || '').toLowerCase().includes(q)
     );
-  }, [auditLogs, auditSearch]);
+  }, [safeAuditLogs, auditSearch]);
 
   const handleSaveVoucherLock = () => {
     const nextConfig: VoucherLockConfig = {
-      ...voucherLockConfig,
+      ...safeVoucherLockConfig,
       voucherLockedBeforeDate: lockCutoffDate,
     };
     onUpdateVoucherLockConfig(nextConfig);
@@ -178,13 +188,13 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
   };
 
   const handleToggleAuditorLock = () => {
-    const nextLocked = !voucherLockConfig.auditorLocked;
+    const nextLocked = !safeVoucherLockConfig.auditorLocked;
     const nextConfig: VoucherLockConfig = {
-      ...voucherLockConfig,
+      ...safeVoucherLockConfig,
       auditorLocked: nextLocked,
       auditorLockedAt: nextLocked ? new Date().toISOString() : undefined,
       auditorLockedBy: nextLocked ? currentUser.name : undefined,
-      fiscalYearSealed: nextLocked ? profile.fiscalYear : undefined,
+      fiscalYearSealed: nextLocked ? safeFiscalYear : undefined,
     };
     onUpdateVoucherLockConfig(nextConfig);
     onAppendAuditLog({
@@ -193,17 +203,17 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
       module: 'Security, Audit & VAT',
       action: nextLocked ? 'ENABLE_AUDITOR_LOCK' : 'RELEASE_AUDITOR_LOCK',
       entityType: 'FiscalPeriod',
-      entityRef: profile.fiscalYear,
+      entityRef: safeFiscalYear,
       details: nextLocked
-        ? `Statutory Auditor Lock enabled for FY ${profile.fiscalYear}. Financial ledger sealed against backdated modification.`
-        : `Statutory Auditor Lock released for FY ${profile.fiscalYear}.`,
+        ? `Statutory Auditor Lock enabled for FY ${safeFiscalYear}. Financial ledger sealed against backdated modification.`
+        : `Statutory Auditor Lock released for FY ${safeFiscalYear}.`,
       severity: 'Critical',
     });
     setStatusBanner({
       type: 'success',
       text: nextLocked
-        ? `Auditor Lock enabled for FY ${profile.fiscalYear}.`
-        : `Auditor Lock released for FY ${profile.fiscalYear}.`,
+        ? `Auditor Lock enabled for FY ${safeFiscalYear}.`
+        : `Auditor Lock released for FY ${safeFiscalYear}.`,
     });
   };
 
@@ -283,14 +293,14 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
       ]),
     ];
     const payload = {
-      title: `Statutory VAT Sales Register (FY ${profile.fiscalYear})`,
+      title: `Statutory VAT Sales Register (FY ${safeFiscalYear})`,
       subtitle: `Configuration: ${isIrdMode ? 'IRD-Integrated (CBMS + Manual Historical)' : 'Non-IRD Manual Billing + Statutory VAT Reporting'}`,
-      companyName: profile.legalEntityName || profile.name,
-      panVatNumber: profile.panVatNumber,
+      companyName: profile?.legalEntityName || profile?.name || 'Workshop Workspace',
+      panVatNumber: profile?.panVatNumber || '',
       headers: ['Date', 'ERP Ref / Invoice #', 'Physical / CBMS Ref', 'Source Type', 'Customer', 'Taxable (NPR)', 'VAT 13% (NPR)', 'Total (NPR)'],
       rows,
     };
-    const fileName = `VAT_Register_${profile.fiscalYear.replace('/', '-')}`;
+    const fileName = `VAT_Register_${safeFiscalYear.replace('/', '-')}`;
     if (format === 'word') exportTableToWord(payload, fileName);
     else if (format === 'excel') exportTableToExcel(payload, fileName);
     else exportTableToHtml(payload, fileName);
@@ -305,44 +315,21 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
   ];
 
   return (
-    <div className="space-y-5">
-      {/* Header Banner */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-sm">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-[#2450e6]/10 text-[#2450e6] rounded-lg">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">Security, Audit & VAT Compliance</h1>
-              <p className="text-xs text-slate-500">
-                Role-based permission governance, voucher/auditor period locks, AES-256-GCM backups, immutable entry trails & Nepal VAT statutory registers
-              </p>
-            </div>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-            <Database className="w-3.5 h-3.5 text-[#2450e6]" />
-            PostgreSQL RLS + MS SQL Schema Compatible
-          </span>
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-              isIrdMode
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-blue-50 text-[#2450e6] border-blue-200'
-            }`}
-          >
-            {isIrdMode ? 'IRD-Integrated Tenant' : 'Non-IRD Tenant (Full VAT & Audit Active)'}
-          </span>
-        </div>
-      </div>
-
-      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
-      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-sm">
+    <div className="space-y-4">
+      {/* Compact Active Sub-Tab Heading */}
+      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-sm">
         <h2 className="text-base font-bold text-slate-900 tracking-tight">
           {tabs.find((tab) => tab.id === currentTab)?.label || 'Security, Audit & VAT Compliance'}
         </h2>
+        <span
+          className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold border ${
+            isIrdMode
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-blue-50 text-[#2450e6] border-blue-200'
+          }`}
+        >
+          {isIrdMode ? 'IRD-Integrated Tenant' : 'Non-IRD Tenant'}
+        </span>
       </div>
 
       {statusBanner && (
@@ -469,7 +456,7 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-sm">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                {voucherLockConfig.auditorLocked ? (
+                {safeVoucherLockConfig.auditorLocked ? (
                   <Lock className="w-5 h-5 text-rose-600" />
                 ) : (
                   <Unlock className="w-5 h-5 text-emerald-600" />
@@ -478,35 +465,35 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
               </div>
               <span
                 className={`px-2.5 py-1 rounded text-[11px] font-bold ${
-                  voucherLockConfig.auditorLocked
+                  safeVoucherLockConfig.auditorLocked
                     ? 'bg-rose-100 text-rose-700'
                     : 'bg-emerald-100 text-emerald-700'
                 }`}
               >
-                {voucherLockConfig.auditorLocked ? 'SEALED BY AUDITOR' : 'OPEN FISCAL YEAR'}
+                {safeVoucherLockConfig.auditorLocked ? 'SEALED BY AUDITOR' : 'OPEN FISCAL YEAR'}
               </span>
             </div>
             <p className="text-xs text-slate-600">
-              Once external statutory audit is completed for Fiscal Year <strong>{profile.fiscalYear}</strong>, seal the books to freeze all historical GL, VAT, and inventory valuation entries.
+              Once external statutory audit is completed for Fiscal Year <strong>{safeFiscalYear}</strong>, seal the books to freeze all historical GL, VAT, and inventory valuation entries.
             </p>
-            {voucherLockConfig.auditorLocked && (
+            {safeVoucherLockConfig.auditorLocked && (
               <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 text-xs text-rose-800">
-                Sealed by <strong>{voucherLockConfig.auditorLockedBy}</strong> on{' '}
-                {voucherLockConfig.auditorLockedAt?.slice(0, 10)} for FY {voucherLockConfig.fiscalYearSealed}.
+                Sealed by <strong>{safeVoucherLockConfig.auditorLockedBy}</strong> on{' '}
+                {safeVoucherLockConfig.auditorLockedAt?.slice(0, 10)} for FY {safeVoucherLockConfig.fiscalYearSealed}.
               </div>
             )}
             <button
               type="button"
               onClick={handleToggleAuditorLock}
               className={`w-full py-2.5 rounded-lg text-xs font-semibold text-white ${
-                voucherLockConfig.auditorLocked
+                safeVoucherLockConfig.auditorLocked
                   ? 'bg-slate-700 hover:bg-slate-800'
                   : 'bg-[#2450e6] hover:bg-blue-700'
               }`}
             >
-              {voucherLockConfig.auditorLocked
+              {safeVoucherLockConfig.auditorLocked
                 ? 'Release Auditor Seal (Admin Override)'
-                : `Seal Fiscal Year ${profile.fiscalYear} (Auditor Lock)`}
+                : `Seal Fiscal Year ${safeFiscalYear} (Auditor Lock)`}
             </button>
           </div>
         </div>

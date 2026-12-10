@@ -40,6 +40,11 @@ import {
   ManualInvoiceRecord,
   SalesPaymentReceipt,
   ManualSalesReturnRecord,
+  FinancialAccount,
+  PaymentAllocation,
+  ExpenseRecord,
+  SupplierPaymentRecord,
+  CashierDayCloseRecord,
 } from '../types';
 
 export const COLLECTIONS = {
@@ -521,6 +526,61 @@ const buildAllPreparedDocs = (
       data: cv,
     });
   });
+  (state.financialAccounts || []).forEach((fa) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'fa', fa.id || fa.code);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'financial_account',
+      docNumber: clampString(fa.code, 80, safeId),
+      date: clampString((fa.createdAt || '').slice(0, 10), 40, ''),
+      amount: 0,
+      data: fa,
+    });
+  });
+  (state.paymentAllocations || []).forEach((al) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'al', al.id);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'payment_allocation',
+      docNumber: clampString(al.targetDocNumber || al.id, 80, safeId),
+      date: clampString((al.allocatedAt || '').slice(0, 10), 40, ''),
+      amount: toSafeNumber(al.allocatedAmount, 0),
+      data: al,
+    });
+  });
+  (state.expenses || []).forEach((ex) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'ex', ex.id || ex.expenseNumber);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'expense_record',
+      docNumber: clampString(ex.expenseNumber, 80, safeId),
+      date: clampString(ex.date, 40, ''),
+      amount: toSafeNumber(ex.totalAmount, 0),
+      data: ex,
+    });
+  });
+  (state.supplierPayments || []).forEach((sp) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'sp', sp.id || sp.paymentNumber);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'supplier_payment',
+      docNumber: clampString(sp.paymentNumber, 80, safeId),
+      date: clampString(sp.date, 40, ''),
+      amount: toSafeNumber(sp.amount, 0),
+      data: sp,
+    });
+  });
+  (state.cashierDayCloses || []).forEach((dc) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'dc', dc.id);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'cashier_day_close',
+      docNumber: clampString(dc.businessDate || dc.id, 80, safeId),
+      date: clampString(dc.businessDate, 40, ''),
+      amount: toSafeNumber(dc.actualClosingBalance, 0),
+      data: dc,
+    });
+  });
 
   // 12. Warranty Records, Warranty Claims, Insurance Claims, Ready Notifications
   (state.warrantyRecords || []).forEach((wr) => {
@@ -728,12 +788,22 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
   const journalEntries: GLJournalEntry[] = [];
   const vatLedger: VatLedgerEntry[] = [];
   const cashierVouchers: CashierVoucher[] = [];
+  const financialAccounts: FinancialAccount[] = [];
+  const paymentAllocations: PaymentAllocation[] = [];
+  const expenses: ExpenseRecord[] = [];
+  const supplierPayments: SupplierPaymentRecord[] = [];
+  const cashierDayCloses: CashierDayCloseRecord[] = [];
   Object.values(buckets.accounting_records).forEach((docData) => {
     if (!docData.data) return;
     if (docData.recordType === 'gl_account') glAccounts.push(docData.data as GLAccount);
     else if (docData.recordType === 'journal_entry') journalEntries.push(docData.data as GLJournalEntry);
     else if (docData.recordType === 'vat_ledger') vatLedger.push(docData.data as VatLedgerEntry);
     else if (docData.recordType === 'cashier_voucher') cashierVouchers.push(docData.data as CashierVoucher);
+    else if (docData.recordType === 'financial_account') financialAccounts.push(docData.data as FinancialAccount);
+    else if (docData.recordType === 'payment_allocation') paymentAllocations.push(docData.data as PaymentAllocation);
+    else if (docData.recordType === 'expense_record') expenses.push(docData.data as ExpenseRecord);
+    else if (docData.recordType === 'supplier_payment') supplierPayments.push(docData.data as SupplierPaymentRecord);
+    else if (docData.recordType === 'cashier_day_close') cashierDayCloses.push(docData.data as CashierDayCloseRecord);
   });
 
   const warrantyRecords: WarrantyRecord[] = [];
@@ -777,6 +847,11 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
     journalEntries,
     vatLedger,
     cashierVouchers,
+    financialAccounts,
+    paymentAllocations,
+    expenses,
+    supplierPayments,
+    cashierDayCloses,
     warrantyRecords,
     warrantyClaims,
     insuranceClaims,
@@ -1002,6 +1077,8 @@ class FirestoreSyncService {
         delete updatable.passNumber;
         delete updatable.invoiceNumber;
         delete updatable.vehicleReg;
+      } else if (op.collectionName === COLLECTIONS.salesBillingRecords) {
+        delete updatable.erpSalesId;
       }
       batch.update(docRef, {
         ...updatable,

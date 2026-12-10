@@ -127,8 +127,25 @@ export const TradeReportsModule: React.FC<TradeReportsModuleProps> = ({
     totalQuantity: '1',
   });
 
-  // Template state
-  const [tplDraft, setTplDraft] = useState<BillingTemplateConfig>(billingTemplateConfig);
+  // Template state (guarded with safe defaults so pos_custom never crashes on partial/undefined config)
+  const defaultTemplateConfig: BillingTemplateConfig = {
+    headerTitle: profile?.name || 'Workshop Workspace',
+    footerNote: 'Thank you for your business.',
+    showLogo: true,
+    showTerms: true,
+    termsText: 'Standard warranty terms apply.',
+    paperSize: 'A4',
+    posQuickPrintEnabled: true,
+  };
+  const [tplDraft, setTplDraft] = useState<BillingTemplateConfig>(() => ({
+    ...defaultTemplateConfig,
+    ...(billingTemplateConfig || {}),
+  }));
+  React.useEffect(() => {
+    if (billingTemplateConfig) {
+      setTplDraft((prev) => ({ ...defaultTemplateConfig, ...prev, ...billingTemplateConfig }));
+    }
+  }, [billingTemplateConfig]);
   const [banner, setBanner] = useState<string | null>(null);
 
   const handleSubmitPdc = (e: React.FormEvent) => {
@@ -323,29 +340,15 @@ export const TradeReportsModule: React.FC<TradeReportsModuleProps> = ({
   ];
 
   return (
-    <div className="space-y-5">
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-sm">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 bg-[#2450e6]/10 text-[#2450e6] rounded-lg">
-            <Briefcase className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Trade & Reports</h1>
-            <p className="text-xs text-slate-500">
-              Post-dated cheques, POS & custom print formats, sales/marketing analytics, LC & landed import costing, real-time order tracking & multi-format exports
-            </p>
-          </div>
-        </div>
-        <span className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-          {isIrdMode ? 'IRD-Integrated Mode' : 'Non-IRD Mode (Estimate/POS Receipts Only)'}
-        </span>
-      </div>
-
-      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
-      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-sm">
+    <div className="space-y-4">
+      {/* Compact Active Sub-Tab Heading */}
+      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-sm">
         <h2 className="text-base font-bold text-slate-900 tracking-tight">
           {tabs.find((tab) => tab.id === currentTab)?.label || 'Trade & Reports'}
         </h2>
+        <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+          {isIrdMode ? 'IRD Mode' : 'Non-IRD Mode'}
+        </span>
       </div>
 
       {banner && (

@@ -37,7 +37,13 @@ import {
   LetterOfCredit,
   ImportCostingRecord,
   BillingTemplateConfig,
-  CbmsSubmissionLog
+  CbmsSubmissionLog,
+  FinancialAccount,
+  PaymentAllocation,
+  ExpenseRecord,
+  SupplierPaymentRecord,
+  CashierDayCloseRecord,
+  SupplierRecord
 } from '../types';
 import {
   recomputeGlBalancesFromJournal,
@@ -163,8 +169,229 @@ export interface AppDatabase {
   importCostings?: ImportCostingRecord[];
   billingTemplateConfig?: BillingTemplateConfig;
   cbmsLogs?: CbmsSubmissionLog[];
+  financialAccounts?: FinancialAccount[];
+  paymentAllocations?: PaymentAllocation[];
+  expenses?: ExpenseRecord[];
+  supplierPayments?: SupplierPaymentRecord[];
+  cashierDayCloses?: CashierDayCloseRecord[];
+  suppliers?: SupplierRecord[];
   lastCloudSync: string;
   isCloudSynced: boolean;
+}
+
+/**
+ * Idempotent migration that seeds 1:1 linked Cash/Bank FinancialAccounts from existing
+ * Chart of Accounts (1010, 1020, 1030, 1040) without altering any historical GL balance,
+ * backfills financialAccountId on legacy payment receipts & cashier vouchers, and derives
+ * SupplierRecord entries from existing purchase orders.
+ */
+export function migrateFinancialAccountsAndBackfill(
+  db: AppDatabase,
+  tenantId = 'DEFAULT-TENANT'
+): AppDatabase {
+  const now = new Date().toISOString();
+  const existingAccounts: FinancialAccount[] = Array.isArray(db.financialAccounts)
+    ? db.financialAccounts.map((a) => ({ ...a }))
+    : [];
+
+  const postedGlCodes = new Set<string>();
+  (db.journalEntries || []).forEach((je) => {
+    (je.lines || []).forEach((l) => {
+      if (l.accountCode) postedGlCodes.add(l.accountCode);
+    });
+  });
+
+  const defaultSeeds: Array<{
+    glCode: string;
+    account: Omit<FinancialAccount, 'hasTransactions' | 'createdAt' | 'updatedAt'>;
+  }> = [
+    {
+      glCode: '1010',
+      account: {
+        id: 'FIN-CASH-1010',
+        tenantId,
+        accountType: 'cash',
+        displayName: 'Main Cash Counter',
+        code: 'CASH-MAIN',
+        currencyCode: 'NPR',
+        glAccountCode: '1010',
+        glAccountName: 'Cash in Hand (Cashier Drawer)',
+        isActive: true,
+        createdBy: 'System Migration',
+      },
+    },
+    {
+      glCode: '1020',
+      account: {
+        id: 'FIN-BANK-1020',
+        tenantId,
+        accountType: 'bank',
+        displayName: 'Nabil Bank Current A/C',
+        code: 'BANK-NABIL',
+        currencyCode: 'NPR',
+        bankName: 'Nabil Bank Limited',
+        accountName: db.profile?.legalEntityName || db.profile?.name || 'Workshop Operating Account',
+        accountNumber: '01201017500894',
+        bankAccountType: 'Current',
+        glAccountCode: '1020',
+        glAccountName: 'Nabil Bank Ltd. - Current Account',
+        isActive: true,
+        createdBy: 'System Migration',
+      },
+    },
+    {
+      glCode: '1030',
+      account: {
+        id: 'FIN-BANK-1030',
+        tenantId,
+        accountType: 'bank',
+        displayName: 'Fonepay Merchant Settlement',
+        code: 'BANK-FONEPAY',
+        currencyCode: 'NPR',
+        bankName: 'Fonepay Settlement Clearing',
+        accountName: db.profile?.name || 'Workshop Fonepay Merchant',
+        accountNumber: '9001030004412',
+        bankAccountType: 'Current',
+        glAccountCode: '1030',
+        glAccountName: 'Fonepay Settlement Clearing Account',
+        isActive: true,
+        createdBy: 'System Migration',
+      },
+    },
+    {
+      glCode: '1040',
+      account: {
+        id: 'FIN-BANK-1040',
+        tenantId,
+        accountType: 'bank',
+        displayName: 'NepalPay / connectIPS Clearing',
+        code: 'BANK-NCHL',
+        currencyCode: 'NPR',
+        bankName: 'NCHL connectIPS / NepalPay Clearing',
+        accountName: db.profile?.name || 'Workshop NCHL Clearing',
+        accountNumber: '9001040008821',
+        bankAccountType: 'Current',
+        glAccountCode: '1040',
+        glAccountName: 'NCHL NepalPay / connectIPS Clearing',
+        isActive: true,
+        createdBy: 'System Migration',
+      },
+    },
+  ];
+
+  const byGl = new Map<string, FinancialAccount>();
+  existingAccounts.forEach((acc) => {
+    const hasTx = Boolean(acc.hasTransactions || postedGlCodes.has(acc.glAccountCode));
+    byGl.set(acc.glAccountCode, {
+      ...acc,
+      tenantId: acc.tenantId || tenantId,
+      currencyCode: acc.currencyCode || 'NPR',
+      hasTransactions: hasTx,
+    });
+  });
+
+  if (byGl.size === 0) {
+    defaultSeeds.forEach(({ glCode, account }) => {
+      const matchedGl = (db.glAccounts || []).find((g) => g.accountCode === glCode);
+      byGl.set(glCode, {
+        ...account,
+        glAccountName: matchedGl?.accountName || account.glAccountName,
+        hasTransactions: postedGlCodes.has(glCode),
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+  } else {
+    // Ensure at least one cash account exists linked to 1010 if missing
+    if (!Array.from(byGl.values()).some((a) => a.accountType === 'cash')) {
+      const cashSeed = defaultSeeds[0];
+      byGl.set(cashSeed.glCode, {
+        ...cashSeed.account,
+        hasTransactions: postedGlCodes.has(cashSeed.glCode),
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  }
+
+  const financialAccounts = Array.from(byGl.values());
+  const defaultCashId = financialAccounts.find((a) => a.accountType === 'cash')?.id || 'FIN-CASH-1010';
+  const defaultBankId = financialAccounts.find((a) => a.accountType === 'bank')?.id || 'FIN-BANK-1020';
+  const defaultQrId =
+    financialAccounts.find((a) => a.glAccountCode === '1030')?.id || defaultBankId;
+
+  const resolveAccountIdForMethod = (method?: string): string => {
+    const m = (method || '').toLowerCase();
+    if (m.includes('cash')) return defaultCashId;
+    if (m.includes('qr') || m.includes('fonepay')) return defaultQrId;
+    return defaultBankId;
+  };
+
+  const manualSalesPayments = (db.manualSalesPayments || []).map((p) =>
+    p.financialAccountId
+      ? p
+      : { ...p, financialAccountId: resolveAccountIdForMethod(p.method), currencyCode: p.currencyCode || 'NPR' }
+  );
+
+  const cashierVouchers = (db.cashierVouchers || []).map((v) =>
+    v.financialAccountId ? v : { ...v, financialAccountId: defaultCashId }
+  );
+
+  // Derive Suppliers from existing Purchase Orders if none exist yet
+  const existingSuppliers: SupplierRecord[] = Array.isArray(db.suppliers) ? [...db.suppliers] : [];
+  const supplierNames = new Set(existingSuppliers.map((s) => s.name.trim().toLowerCase()));
+  (db.purchaseOrders || []).forEach((po, idx) => {
+    const name = (po.supplierName || po.vendorName || '').trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    if (!supplierNames.has(key)) {
+      supplierNames.add(key);
+      existingSuppliers.push({
+        id: po.supplierId || `SUP-${String(existingSuppliers.length + idx + 1).padStart(3, '0')}`,
+        tenantId,
+        code: `SUP-${String(existingSuppliers.length + 1).padStart(3, '0')}`,
+        name,
+        phone: po.supplierContact,
+        address: po.supplierAddress,
+        panVatNumber: po.supplierPanVat,
+        paymentTermsDays: 30,
+        openingBalance: 0,
+        isActive: true,
+        createdAt: po.createdAt || now,
+      });
+    }
+  });
+
+  // Backfill supplierId & balanceDue on Purchase Orders without altering amounts
+  const supplierByName = new Map<string, SupplierRecord>();
+  existingSuppliers.forEach((s) => supplierByName.set(s.name.trim().toLowerCase(), s));
+  const purchaseOrders = (db.purchaseOrders || []).map((po) => {
+    const matched = supplierByName.get((po.supplierName || po.vendorName || '').trim().toLowerCase());
+    const paid = Number(po.paidAmount ?? 0);
+    const total = Number(po.totalAmount ?? 0);
+    return {
+      ...po,
+      supplierId: po.supplierId || matched?.id || `SUP-GEN-${po.id}`,
+      paidAmount: paid,
+      balanceDue: po.balanceDue !== undefined ? po.balanceDue : Math.max(0, Math.round((total - paid) * 100) / 100),
+      paymentStatus:
+        po.paymentStatus || (paid >= total - 0.01 && total > 0 ? 'Paid' : paid > 0 ? 'Partially Paid' : 'Unpaid'),
+      currencyCode: po.currencyCode || 'NPR',
+    };
+  });
+
+  return {
+    ...db,
+    financialAccounts,
+    paymentAllocations: Array.isArray(db.paymentAllocations) ? db.paymentAllocations : [],
+    expenses: Array.isArray(db.expenses) ? db.expenses : [],
+    supplierPayments: Array.isArray(db.supplierPayments) ? db.supplierPayments : [],
+    cashierDayCloses: Array.isArray(db.cashierDayCloses) ? db.cashierDayCloses : [],
+    suppliers: existingSuppliers,
+    manualSalesPayments,
+    cashierVouchers,
+    purchaseOrders,
+  };
 }
 
 const INITIAL_PROFILE: WorkshopProfile = {
@@ -1471,13 +1698,19 @@ export class StorageService {
       manualInvoices: INITIAL_MANUAL_INVOICES,
       manualSalesPayments: INITIAL_MANUAL_SALES_PAYMENTS,
       manualSalesReturns: [],
+      financialAccounts: [],
+      paymentAllocations: [],
+      expenses: [],
+      supplierPayments: [],
+      cashierDayCloses: [],
+      suppliers: [],
       lastCloudSync: new Date().toISOString(),
       isCloudSynced: true
     };
   }
 
   private normalizeDatabase(parsed: any): AppDatabase {
-    const fallback = this.getInitialDatabase();
+    const fallback = migrateFinancialAccountsAndBackfill(this.getInitialDatabase());
     if (!parsed || typeof parsed !== 'object') {
       return fallback;
     }
@@ -1656,7 +1889,7 @@ export class StorageService {
       ? recomputeGlBalancesFromJournal(rawGlAccounts, normalizedJournalEntries)
       : rawGlAccounts;
 
-    return {
+    const normalized: AppDatabase = {
       profile: parsed.profile || fallback.profile,
       users,
       currentUser,
@@ -1712,9 +1945,16 @@ export class StorageService {
         posQuickPrintEnabled: true,
       },
       cbmsLogs: Array.isArray(parsed.cbmsLogs) ? parsed.cbmsLogs : [],
+      financialAccounts: Array.isArray(parsed.financialAccounts) ? parsed.financialAccounts : [],
+      paymentAllocations: Array.isArray(parsed.paymentAllocations) ? parsed.paymentAllocations : [],
+      expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+      supplierPayments: Array.isArray(parsed.supplierPayments) ? parsed.supplierPayments : [],
+      cashierDayCloses: Array.isArray(parsed.cashierDayCloses) ? parsed.cashierDayCloses : [],
+      suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : [],
       lastCloudSync: parsed.lastCloudSync || new Date().toISOString(),
       isCloudSynced: typeof parsed.isCloudSynced === 'boolean' ? parsed.isCloudSynced : true
     };
+    return migrateFinancialAccountsAndBackfill(normalized);
   }
 
   private flushPersistence(data: AppDatabase): void {

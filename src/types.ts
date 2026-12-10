@@ -37,6 +37,8 @@ export interface UserAccount {
     canManageInventory: boolean;
     canViewFinancials: boolean;
     canManageWarranty: boolean;
+    canManageFinancialAccounts?: boolean;
+    canViewBankAccountNumber?: boolean;
   };
 }
 
@@ -50,7 +52,9 @@ export function getDefaultPermissionsForRole(role: UserRole): UserAccount['permi
         canIssueBill: true,
         canManageInventory: true,
         canViewFinancials: true,
-        canManageWarranty: true
+        canManageWarranty: true,
+        canManageFinancialAccounts: true,
+        canViewBankAccountNumber: true
       };
     case 'Service Advisor':
       return {
@@ -90,7 +94,9 @@ export function getDefaultPermissionsForRole(role: UserRole): UserAccount['permi
         canIssueBill: true,
         canManageInventory: false,
         canViewFinancials: true,
-        canManageWarranty: false
+        canManageWarranty: false,
+        canManageFinancialAccounts: false,
+        canViewBankAccountNumber: false
       };
     default:
       return {
@@ -627,6 +633,11 @@ export interface Invoice {
     vatAmount: number;
     totalAmount: number;
   }[];
+  dueDate?: string;
+  documentStatus?: DocumentLifecycleStatus;
+  cbmsStatus?: CbmsSubmissionStatus;
+  financialAccountId?: string;
+  currencyCode?: string;
 }
 
 export type BayArea = WorkshopBay;
@@ -681,6 +692,14 @@ export interface PurchaseOrder {
   createdAt?: string;
   updatedAt?: string;
   vendorName?: string; // backwards compatibility
+  supplierId?: string;
+  billNumber?: string;
+  dueDate?: string;
+  paidAmount?: number;
+  balanceDue?: number;
+  paymentStatus?: 'Paid' | 'Partially Paid' | 'Unpaid';
+  documentStatus?: DocumentLifecycleStatus;
+  currencyCode?: string;
 }
 
 export interface InsuranceClaim {
@@ -768,14 +787,21 @@ export type AccountingDocumentSource =
   | 'ird_invoice'
   | 'ird_credit_note'
   | 'purchase_order'
+  | 'purchase_bill'
   | 'purchase_return'
   | 'sales_return'
   | 'payment_receipt'
+  | 'customer_refund'
+  | 'supplier_payment'
+  | 'supplier_refund'
   | 'cashier_voucher'
+  | 'cashier_variance'
   | 'bank_voucher'
+  | 'account_transfer'
   | 'expense'
   | 'inventory_adjustment'
-  | 'manual_journal';
+  | 'manual_journal'
+  | 'reversal';
 
 export interface GLJournalEntry {
   id: string;
@@ -784,13 +810,28 @@ export interface GLJournalEntry {
   sourceDocument: string; // e.g. Invoice #, Payment #, Purchase Order #
   documentSource?: AccountingDocumentSource;
   postingKey?: string; // Idempotency key to prevent duplicate accounting entries
-  voucherType?: 'Journal' | 'Cash Receipt' | 'Cash Payment' | 'Bank Receipt' | 'Bank Payment' | 'Sales' | 'Purchase' | 'Credit Note' | 'Debit Note';
+  voucherType?:
+    | 'Journal'
+    | 'Cash Receipt'
+    | 'Cash Payment'
+    | 'Bank Receipt'
+    | 'Bank Payment'
+    | 'Transfer'
+    | 'Sales'
+    | 'Purchase'
+    | 'Expense'
+    | 'Credit Note'
+    | 'Debit Note'
+    | 'Reversal';
   narration: string;
   journalNote?: string;
   lines: GLJournalLine[];
   totalAmount: number;
   isLocked?: boolean;
   auditorLocked?: boolean;
+  reversesEntryId?: string;
+  isReversed?: boolean;
+  financialAccountId?: string;
   createdBy?: string;
   createdAt?: string;
 }
@@ -879,6 +920,7 @@ export interface CashierVoucher {
   referenceNumber?: string; // Invoice or payment reference
   amount: number; // Positive NPR transaction amount
   paymentMode: 'Cash';
+  financialAccountId?: string;
   partyName: string; // Received From (Cash In) / Paid To (Cash Out)
   remarks?: string; // Additional information
   createdBy: string; // Logged-in cashier
@@ -948,6 +990,10 @@ export interface ManualInvoiceRecord {
   balanceDue: number;
   paymentStatus: ManualInvoicePaymentStatus;
   paymentMethod?: SalesCollectionMethod;
+  financialAccountId?: string;
+  dueDate?: string;
+  documentStatus?: DocumentLifecycleStatus;
+  currencyCode?: string;
   attachmentName?: string;
   attachmentMimeType?: string;
   attachmentDataUrl?: string; // Scanned physical invoice image/PDF preview
@@ -964,11 +1010,17 @@ export interface SalesPaymentReceipt {
   receiptNumber: string; // e.g. "RCPT-000042"
   erpSalesId: string;
   manualInvoiceId: string;
+  invoiceId?: string;
+  customerId?: string;
   physicalInvoiceNumber?: string;
   customerName: string;
   date: string; // YYYY-MM-DD
   amount: number;
   method: SalesCollectionMethod;
+  financialAccountId?: string;
+  isAdvance?: boolean;
+  isRefund?: boolean;
+  currencyCode?: string;
   referenceNumber?: string;
   notes?: string;
   recordedBy: string;
@@ -1277,6 +1329,174 @@ export interface TenantBillingMigrationRecord {
   errorLogs: string[];
   rollbackStatus: 'Not Required' | 'Rolled Back Cleanly' | 'Rollback Failed';
 }
+
+// ============================================================================
+// CASH & BANK FINANCIAL ACCOUNTS, ALLOCATIONS, PURCHASE & CASHIER CLOSE TYPES
+// ============================================================================
+
+export type FinancialAccountType = 'cash' | 'bank';
+
+export type BankAccountSubType = 'Savings' | 'Current' | 'Overdraft' | 'Call';
+
+export const NEPAL_BANK_MASTER_LIST: string[] = [
+  'Nabil Bank Limited',
+  'Global IME Bank Limited',
+  'NIC ASIA Bank Limited',
+  'Nepal Investment Mega Bank Limited',
+  'Himalayan Bank Limited',
+  'Standard Chartered Bank Nepal Limited',
+  'Everest Bank Limited',
+  'Nepal SBI Bank Limited',
+  'Sanima Bank Limited',
+  'Siddhartha Bank Limited',
+  'Prabhu Bank Limited',
+  'Laxmi Sunrise Bank Limited',
+  'Kumari Bank Limited',
+  'Machhapuchchhre Bank Limited',
+  'NMB Bank Limited',
+  'Citizens Bank International Limited',
+  'Prime Commercial Bank Limited',
+  'Agricultural Development Bank Limited',
+  'Rastriya Banijya Bank Limited',
+  'Nepal Bank Limited',
+  'Fonepay Settlement Clearing',
+  'NCHL connectIPS / NepalPay Clearing',
+];
+
+export interface FinancialAccount {
+  id: string;
+  tenantId: string;
+  accountType: FinancialAccountType;
+  displayName: string;
+  code: string;
+  currencyCode: string;
+  bankName?: string;
+  accountName?: string;
+  accountNumber?: string;
+  bankAccountType?: BankAccountSubType;
+  glAccountCode: string;
+  glAccountName: string;
+  isActive: boolean;
+  hasTransactions: boolean;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type DocumentLifecycleStatus = 'Draft' | 'Posted' | 'Voided' | 'Reversed';
+
+export type CbmsSubmissionStatus = 'Not Applicable' | 'Pending' | 'Synced' | 'Failed';
+
+export type AllocationDirection = 'customer' | 'supplier';
+
+export type AllocationTargetDocType =
+  | 'manual_invoice'
+  | 'ird_invoice'
+  | 'purchase_bill'
+  | 'credit_expense';
+
+export interface PaymentAllocation {
+  id: string;
+  tenantId: string;
+  direction: AllocationDirection;
+  partyId: string;
+  partyName: string;
+  paymentId: string;
+  targetDocType: AllocationTargetDocType;
+  targetDocId: string;
+  targetDocNumber: string;
+  currencyCode: string;
+  allocatedAmount: number;
+  allocatedAt: string;
+  allocatedBy: string;
+  reversedAt?: string;
+  reversedBy?: string;
+  reversalReason?: string;
+}
+
+export interface SupplierRecord {
+  id: string;
+  tenantId?: string;
+  code: string;
+  name: string;
+  contactPerson?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  panVatNumber?: string;
+  paymentTermsDays?: number;
+  openingBalance?: number;
+  isActive: boolean;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface SupplierPaymentRecord {
+  id: string;
+  tenantId?: string;
+  paymentNumber: string;
+  supplierId: string;
+  supplierName: string;
+  date: string;
+  amount: number;
+  paymentMethod: 'Cash' | 'Bank' | 'Cheque' | 'QR' | 'Transfer';
+  financialAccountId: string;
+  isAdvance?: boolean;
+  isRefund?: boolean;
+  currencyCode?: string;
+  referenceNumber?: string;
+  notes?: string;
+  recordedBy: string;
+  createdAt: string;
+}
+
+export interface ExpenseRecord {
+  id: string;
+  tenantId?: string;
+  expenseNumber: string;
+  date: string;
+  dueDate?: string;
+  category: string;
+  expenseGlCode: string;
+  expenseGlName: string;
+  supplierId?: string;
+  supplierName?: string;
+  description: string;
+  paymentMode: 'Paid' | 'Credit';
+  financialAccountId?: string;
+  subtotal: number;
+  vatRate: number;
+  vatAmount: number;
+  totalAmount: number;
+  paidAmount: number;
+  balanceDue: number;
+  paymentStatus: 'Paid' | 'Partially Paid' | 'Unpaid';
+  currencyCode?: string;
+  referenceNumber?: string;
+  notes?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface CashierDayCloseRecord {
+  id: string;
+  tenantId?: string;
+  businessDate: string;
+  financialAccountId: string;
+  financialAccountName: string;
+  openingBalance: number;
+  totalReceipts: number;
+  totalPayments: number;
+  expectedClosingBalance: number;
+  actualClosingBalance: number;
+  variance: number;
+  varianceReason?: string;
+  varianceJournalEntryId?: string;
+  status: 'Open' | 'Closed' | 'Locked';
+  closedBy: string;
+  closedAt: string;
+}
+
 
 
 

@@ -1486,12 +1486,9 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
           isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="px-4 py-4 border-b border-[#E2E8F0] flex items-start justify-between shrink-0 gap-2 bg-[#FFFFFF]">
-          <div className="min-w-0">
-            <BrandLogo size="sm" />
-            <p className="text-[11px] font-semibold text-[#2450e6] uppercase tracking-wider truncate mt-2">
-              Developer Portal
-            </p>
+        <div className="px-4 py-4 border-b border-[#E2E8F0] flex items-center justify-between shrink-0 gap-2 bg-[#FFFFFF]">
+          <div className="min-w-0 flex-1 flex items-center">
+            <BrandLogo size="md" className="h-10 sm:h-11 w-auto max-w-full" />
           </div>
 
           <button
@@ -1810,8 +1807,8 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       Measured Firestore document footprint and cumulative transfer per workspace
                     </p>
                   </div>
-                  <div className="h-64 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
+                  <div className="h-64 w-full min-w-0 overflow-hidden">
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={60}>
                       <BarChart data={telemetryChartData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                         <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748B' }} />
@@ -1840,8 +1837,8 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       Firestore read and write operations tracked per tenant workspace
                     </p>
                   </div>
-                  <div className="h-64 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
+                  <div className="h-64 w-full min-w-0 overflow-hidden">
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={60}>
                       <BarChart data={telemetryChartData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                         <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748B' }} />

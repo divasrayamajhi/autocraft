@@ -3,7 +3,9 @@ import {
   AreaAgentRecord,
   Customer,
   DeliveryChallan,
+  FinancialAccount,
   GatePass,
+  Invoice,
   JobCard,
   ManualBillingSourceType,
   ManualInvoicePaymentStatus,
@@ -11,6 +13,7 @@ import {
   ManualSalesReturnRecord,
   PartsQuotation,
   PartsSalesOrder,
+  PaymentAllocation,
   PurchaseOrder,
   PurchaseReturnRecord,
   SalesCollectionMethod,
@@ -44,19 +47,32 @@ import {
   QrCode,
   Building2,
   Send,
-  ArrowRight
+  ArrowRight,
+  Layers,
+  Undo2,
+  Users
 } from 'lucide-react';
 import { formatNPR, printElement } from '../../utils/printDocument';
 import { EstimateBillData } from './PrintEstimateBillModal';
 import { SalesPurchaseExtrasPanel } from './SalesPurchaseExtrasPanel';
+import { FinancialAccountSelector } from '../common/FinancialAccountSelector';
+import {
+  computeCustomerSubLedgerBalance,
+  computeDocumentOutstanding,
+  computePaymentUnallocated,
+  getActiveAllocations,
+  suggestOldestDueFirstAllocations,
+} from '../../utils/allocationEngine';
 
 type SalesBillingSubTab =
   | 'estimates'
   | 'manual_invoices'
+  | 'tax_invoices'
   | 'sales_register'
   | 'challans'
   | 'payments'
   | 'returns'
+  | 'customer_ledger'
   | 'party_analysis';
 
 interface SalesBillingModuleProps {
@@ -70,6 +86,7 @@ interface SalesBillingModuleProps {
   quotations: PartsQuotation[];
   salesOrders: PartsSalesOrder[];
   purchaseOrders?: PurchaseOrder[];
+  invoices?: Invoice[];
   manualInvoices: ManualInvoiceRecord[];
   paymentReceipts: SalesPaymentReceipt[];
   salesReturns: ManualSalesReturnRecord[];
@@ -77,12 +94,32 @@ interface SalesBillingModuleProps {
   purchaseReturns?: PurchaseReturnRecord[];
   areaAgents?: AreaAgentRecord[];
   gatePasses: GatePass[];
+  financialAccounts?: FinancialAccount[];
+  paymentAllocations?: PaymentAllocation[];
+  canViewAccountNumber?: boolean;
   onCreateQuotation: (q: PartsQuotation) => void;
   onUpdateQuotation: (q: PartsQuotation) => void;
   onAddManualInvoice: (inv: ManualInvoiceRecord, initialReceipt?: SalesPaymentReceipt) => void;
   onUpdateManualInvoice: (inv: ManualInvoiceRecord) => void;
   onDeleteManualInvoice: (id: string) => void;
   onRecordPayment: (receipt: SalesPaymentReceipt) => void;
+  onRecordCustomerRefund?: (params: {
+    customerId?: string;
+    customerName: string;
+    date: string;
+    amount: number;
+    financialAccountId: string;
+    reason?: string;
+  }) => { success: boolean; error?: string } | void;
+  onAllocateCustomerPayment?: (params: {
+    paymentId: string;
+    targetDocType: 'manual_invoice' | 'ird_invoice';
+    targetDocId: string;
+    targetDocNumber: string;
+    allocatedAmount: number;
+  }) => { success: boolean; error?: string } | void;
+  onReverseAllocation?: (allocationId: string, reason: string) => { success: boolean; error?: string } | void;
+  onNavigateToIrdBilling?: () => void;
   onAddSalesReturn: (ret: ManualSalesReturnRecord) => void;
   onAddChallan?: (challan: DeliveryChallan) => void;
   onAddPurchaseReturn?: (ret: PurchaseReturnRecord) => void;
@@ -189,26 +226,34 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
   profile,
   currentUser,
   isIrdMode = false,
-  customers,
-  vehicles,
-  jobCards,
-  parts,
-  quotations,
-  salesOrders,
+  customers = [],
+  vehicles = [],
+  jobCards = [],
+  parts = [],
+  quotations = [],
+  salesOrders = [],
   purchaseOrders = [],
-  manualInvoices,
-  paymentReceipts,
-  salesReturns,
+  invoices = [],
+  manualInvoices = [],
+  paymentReceipts = [],
+  salesReturns = [],
   deliveryChallans = [],
   purchaseReturns = [],
   areaAgents = [],
-  gatePasses,
+  gatePasses = [],
+  financialAccounts = [],
+  paymentAllocations = [],
+  canViewAccountNumber = false,
   onCreateQuotation,
   onUpdateQuotation,
   onAddManualInvoice,
   onUpdateManualInvoice,
   onDeleteManualInvoice,
   onRecordPayment,
+  onRecordCustomerRefund,
+  onAllocateCustomerPayment,
+  onReverseAllocation,
+  onNavigateToIrdBilling,
   onAddSalesReturn,
   onAddChallan,
   onAddPurchaseReturn,
@@ -219,25 +264,55 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
   externalSubTab,
   onSubTabChange
 }) => {
-  const [subTab, setSubTab] = useState<SalesBillingSubTab>('manual_invoices');
+  const isValidSalesSubTab = (val?: string): val is SalesBillingSubTab =>
+    val === 'estimates' ||
+    val === 'manual_invoices' ||
+    val === 'tax_invoices' ||
+    val === 'sales_register' ||
+    val === 'challans' ||
+    val === 'payments' ||
+    val === 'returns' ||
+    val === 'customer_ledger' ||
+    val === 'party_analysis';
+
+  const normalizeSubTabForMode = (val?: string): SalesBillingSubTab => {
+    if (!isValidSalesSubTab(val)) return 'estimates';
+    if (isIrdMode && val === 'manual_invoices') return 'tax_invoices';
+    if (!isIrdMode && val === 'tax_invoices') return 'manual_invoices';
+    return val;
+  };
+
+  const [subTab, setSubTab] = useState<SalesBillingSubTab>(() =>
+    normalizeSubTabForMode(externalSubTab)
+  );
 
   React.useEffect(() => {
-    if (
-      externalSubTab === 'estimates' ||
-      externalSubTab === 'manual_invoices' ||
-      externalSubTab === 'sales_register' ||
-      externalSubTab === 'challans' ||
-      externalSubTab === 'payments' ||
-      externalSubTab === 'returns' ||
-      externalSubTab === 'party_analysis'
-    ) {
-      setSubTab(externalSubTab);
+    if (externalSubTab) {
+      const next = normalizeSubTabForMode(externalSubTab);
+      setSubTab((prev) => (prev === next ? prev : next));
     }
-  }, [externalSubTab]);
+  }, [externalSubTab, isIrdMode]);
 
-  React.useEffect(() => {
-    onSubTabChange?.(subTab);
-  }, [subTab]);
+  // Unified Advance / Refund / Allocation state
+  const activeFinAccounts = useMemo(
+    () => financialAccounts.filter((a) => a.isActive),
+    [financialAccounts]
+  );
+  const customerAllocations = useMemo(
+    () => paymentAllocations.filter((a) => a.direction === 'customer'),
+    [paymentAllocations]
+  );
+  const [advMode, setAdvMode] = useState<'advance' | 'refund'>('advance');
+  const [advCustomerId, setAdvCustomerId] = useState<string>(() => customers[0]?.id || '');
+  const [advAccountId, setAdvAccountId] = useState<string>(() => activeFinAccounts[0]?.id || '');
+  const [advAmount, setAdvAmount] = useState('');
+  const [advDate, setAdvDate] = useState(getTodayDate());
+  const [advRef, setAdvRef] = useState('');
+  const [advNotes, setAdvNotes] = useState('');
+  const [allocPaymentId, setAllocPaymentId] = useState('');
+  const [allocDocKey, setAllocDocKey] = useState('');
+  const [allocAmountInput, setAllocAmountInput] = useState('');
+  const [allocError, setAllocError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [registerSourceFilter, setRegisterSourceFilter] = useState<string>('ALL');
@@ -1038,13 +1113,69 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
 
   const subTabs: Array<{ id: SalesBillingSubTab; label: string; icon: React.FC<{ className?: string }>; count?: number }> = [
     { id: 'estimates', label: '1. Estimates & Quotations', icon: FileText, count: quotations.length },
-    { id: 'manual_invoices', label: '2. Manual Invoice Register', icon: BookOpen, count: manualInvoices.length },
-    { id: 'sales_register', label: '3. Sales & Purchase Register', icon: BarChart3 },
+    ...(isIrdMode
+      ? [{ id: 'tax_invoices' as const, label: '2. Sales Invoices (IRD)', icon: Shield, count: invoices.length }]
+      : [{ id: 'manual_invoices' as const, label: '2. Manual Invoice Register', icon: BookOpen, count: manualInvoices.length }]),
+    { id: 'sales_register', label: '3. Sales Register', icon: BarChart3 },
     { id: 'challans', label: '4. Orders & Challans', icon: Send, count: deliveryChallans.length },
-    { id: 'payments', label: '5. Payment Collection', icon: Wallet, count: outstandingManualInvoices.length },
-    { id: 'returns', label: '6. Sales & Purchase Returns', icon: RotateCcw, count: salesReturns.length + purchaseReturns.length },
-    { id: 'party_analysis', label: '7. Areas, Agents & Price History', icon: Building2 }
+    { id: 'payments', label: '5. Customer Payments & Advances', icon: Wallet, count: outstandingManualInvoices.length },
+    { id: 'returns', label: '6. Sales Returns / Credit Notes', icon: RotateCcw, count: salesReturns.length },
+    { id: 'customer_ledger', label: '7. Customer Ledger', icon: Users, count: customers.length },
+    { id: 'party_analysis', label: '8. Areas, Agents & Price History', icon: Building2 }
   ];
+
+  const customerLedgerRows = useMemo(() => {
+    return customers.map((c) => {
+      const key = c.name.trim().toLowerCase();
+      const cManualInvs = manualInvoices.filter(
+        (m) => m.customerId === c.id || m.customerName.trim().toLowerCase() === key
+      );
+      const cIrdInvs = invoices.filter(
+        (i) => i.type !== 'Credit Note' && (i.customerId === c.id || i.customerName.trim().toLowerCase() === key)
+      );
+      const cIrdCns = invoices.filter(
+        (i) => i.type === 'Credit Note' && (i.customerId === c.id || i.customerName.trim().toLowerCase() === key)
+      );
+      const cManualRets = salesReturns.filter((r) => r.customerName.trim().toLowerCase() === key);
+      const cPays = paymentReceipts.filter(
+        (p) => !p.isRefund && (p.customerId === c.id || p.customerName.trim().toLowerCase() === key)
+      );
+      const cRefunds = paymentReceipts.filter(
+        (p) => p.isRefund && (p.customerId === c.id || p.customerName.trim().toLowerCase() === key)
+      );
+
+      const totalInvoiced = round2(
+        cManualInvs.reduce((s, m) => s + (m.totalAmount || 0), 0) +
+          cIrdInvs.reduce((s, i) => s + (i.grandTotal || 0), 0)
+      );
+      const irdDirectPaid = round2(
+        cIrdInvs.reduce((s, i) => s + (i.paidAmount ?? i.amountPaid ?? 0), 0)
+      );
+      const totalPaymentsReceived = round2(
+        cPays.reduce((s, p) => s + (p.amount || 0), 0) + irdDirectPaid
+      );
+      const totalCreditNotes = round2(
+        cManualRets.reduce((s, r) => s + Math.abs(r.totalAdjustment || 0), 0) +
+          cIrdCns.reduce((s, i) => s + Math.abs(i.grandTotal || 0), 0)
+      );
+      const totalRefunds = round2(cRefunds.reduce((s, r) => s + Math.abs(r.amount || 0), 0));
+
+      const bal = computeCustomerSubLedgerBalance({
+        totalInvoiced,
+        totalPaymentsReceived,
+        totalCreditNotes,
+        totalRefunds,
+      });
+      return {
+        customer: c,
+        totalInvoiced,
+        totalPaymentsReceived,
+        totalCreditNotes,
+        totalRefunds,
+        ...bal,
+      };
+    });
+  }, [customers, manualInvoices, invoices, salesReturns, paymentReceipts]);
 
   const paymentStatusBadge = (status: ManualInvoicePaymentStatus) => {
     if (status === 'Paid') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
@@ -1053,102 +1184,105 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Header Banner */}
-      <div className="bg-white rounded-xl border border-[#E2E8F0] p-4 sm:p-5 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] tracking-tight">
-                Sales &amp; Purchase
-              </h1>
-              <span className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold border ${
-                isIrdMode
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  : 'bg-amber-50 text-amber-800 border-amber-200'
-              }`}>
-                <AlertCircle className={`w-3.5 h-3.5 ${isIrdMode ? 'text-emerald-600' : 'text-amber-600'}`} />
-                <span>
-                  {isIrdMode
-                    ? 'IRD-Integrated Tenant · Shared Sales, Purchase & Historical Manual Register'
-                    : 'Non-IRD Mode · Permitted Manual Billing + Shared Financial Accounting'}
-                </span>
-              </span>
-            </div>
-            <p className="text-xs sm:text-sm text-[#64748B] mt-1">
-              Manage orders, challans, quotations (non-posting), physical manual invoice register (automatically posted to Shared GL), payment collections, sales/purchase returns, areas, agents &amp; price history.
-            </p>
-          </div>
+    <div className="space-y-4">
+      {/* Compact Sub-Tab Header & Actions */}
+      <div className="bg-white rounded-xl border border-[#E2E8F0] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+            {subTabs.find((t) => t.id === subTab)?.label || 'Sales & Billing'}
+          </h2>
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border ${
+              isIrdMode
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : 'bg-amber-50 text-amber-800 border-amber-200'
+            }`}
+          >
+            {isIrdMode ? 'IRD Mode' : 'Non-IRD Mode'}
+          </span>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowEstimateModal(true)}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-xs font-semibold transition"
-            >
-              <FileText className="w-4 h-4 text-[#2450e6]" />
-              <span>New Estimate</span>
-            </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowEstimateModal(true)}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-xs font-semibold transition cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#2450e6]" />
+            <span>New Estimate</span>
+          </button>
+          {isIrdMode ? (
+            onNavigateToIrdBilling && (
+              <button
+                type="button"
+                onClick={onNavigateToIrdBilling}
+                className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#0B2F49] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+              >
+                <Shield className="w-3.5 h-3.5 text-[#0EA5E9]" />
+                <span>Open IRD Tax Invoicing</span>
+              </button>
+            )
+          ) : (
             <button
               type="button"
               onClick={() => openNewManualInvoiceModal()}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#0B2F49] text-white text-xs font-semibold shadow-xs transition"
+              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#0B2F49] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-[#0EA5E9]" />
+              <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
               <span>Log Physical Invoice</span>
             </button>
-          </div>
+          )}
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-3 rounded-xl bg-white border border-[#E2E8F0]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+            Manual Register Sales
+          </p>
+          <p className="text-lg font-bold text-[#0F172A] font-mono mt-0.5">
+            NPR {formatNPR(totalManualSales)}
+          </p>
+          <p className="text-[11px] text-[#64748B] mt-0.5">
+            {manualInvoices.length} physical bills logged
+          </p>
         </div>
 
-        {/* KPI Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-[#E2E8F0]">
-          <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-              Manual Register Sales
-            </p>
-            <p className="text-lg sm:text-xl font-bold text-[#0F172A] font-mono mt-1">
-              NPR {formatNPR(totalManualSales)}
-            </p>
-            <p className="text-[11px] text-[#64748B] mt-0.5">
-              {manualInvoices.length} physical bills logged
-            </p>
-          </div>
+        <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+            Total Collected
+          </p>
+          <p className="text-lg font-bold text-emerald-800 font-mono mt-0.5">
+            NPR {formatNPR(totalCollected)}
+          </p>
+          <p className="text-[11px] text-emerald-700/80 mt-0.5">
+            {paymentReceipts.length} receipts (Cash/Bank/QR)
+          </p>
+        </div>
 
-          <div className="p-3 rounded-lg bg-emerald-50/60 border border-emerald-200/80">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
-              Total Collected
-            </p>
-            <p className="text-lg sm:text-xl font-bold text-emerald-800 font-mono mt-1">
-              NPR {formatNPR(totalCollected)}
-            </p>
-            <p className="text-[11px] text-emerald-700/80 mt-0.5">
-              {paymentReceipts.length} receipts (Cash/Bank/QR)
-            </p>
-          </div>
+        <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">
+            Outstanding Credit
+          </p>
+          <p className="text-lg font-bold text-amber-900 font-mono mt-0.5">
+            NPR {formatNPR(totalOutstanding)}
+          </p>
+          <p className="text-[11px] text-amber-800/80 mt-0.5">
+            {outstandingManualInvoices.length} unpaid / partial bills
+          </p>
+        </div>
 
-          <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200/80">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">
-              Outstanding Credit
-            </p>
-            <p className="text-lg sm:text-xl font-bold text-amber-900 font-mono mt-1">
-              NPR {formatNPR(totalOutstanding)}
-            </p>
-            <p className="text-[11px] text-amber-800/80 mt-0.5">
-              {outstandingManualInvoices.length} unpaid / partial bills
-            </p>
-          </div>
-
-          <div className="p-3 rounded-lg bg-rose-50/60 border border-rose-200/80">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">
-              Returns &amp; Credit Notes
-            </p>
-            <p className="text-lg sm:text-xl font-bold text-rose-800 font-mono mt-1">
-              NPR {formatNPR(totalReturnsValue)}
-            </p>
-            <p className="text-[11px] text-rose-700/80 mt-0.5">
-              {salesReturns.length} audited adjustments
-            </p>
-          </div>
+        <div className="p-3 rounded-xl bg-rose-50/60 border border-rose-200/80">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">
+            Returns &amp; Credit Notes
+          </p>
+          <p className="text-lg font-bold text-rose-800 font-mono mt-0.5">
+            NPR {formatNPR(totalReturnsValue)}
+          </p>
+          <p className="text-[11px] text-rose-700/80 mt-0.5">
+            {salesReturns.length} audited adjustments
+          </p>
         </div>
       </div>
 
@@ -1164,12 +1298,83 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
         </div>
       )}
 
-      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
-      <div className="bg-white rounded-xl border border-[#E2E8F0] px-4 py-3">
-        <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
-          {subTabs.find((t) => t.id === subTab)?.label || 'Sales & Purchase'}
-        </h3>
-      </div>
+      {/* IRD-INTEGRATED SALES INVOICES VIEW (Strictly hidden for Non-IRD tenants) */}
+      {isIrdMode && subTab === 'tax_invoices' && (
+        <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-[#0F172A]">Sales Invoices (IRD Electronic Tax Invoices)</h2>
+              <p className="text-xs text-[#64748B]">
+                Live list of IRD-compliant tax invoices &amp; CBMS synchronization status. Issue new tax invoices or credit notes from Invoicing &amp; IRD Tax.
+              </p>
+            </div>
+            {onNavigateToIrdBilling && (
+              <button
+                type="button"
+                onClick={onNavigateToIrdBilling}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#2450e6] hover:bg-blue-700 text-white text-xs font-semibold"
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>Issue IRD Tax Invoice</span>
+              </button>
+            )}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] uppercase text-[#64748B]">
+                  <th className="py-3 px-4">Invoice #</th>
+                  <th className="py-3 px-4">Date</th>
+                  <th className="py-3 px-4">Customer / Vehicle</th>
+                  <th className="py-3 px-4">CBMS Status</th>
+                  <th className="py-3 px-4 text-right">Grand Total</th>
+                  <th className="py-3 px-4 text-right">Balance Due</th>
+                  <th className="py-3 px-4">Payment Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {invoices.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-[#64748B]">
+                      No IRD tax invoices issued yet.
+                    </td>
+                  </tr>
+                ) : (
+                  invoices.map((inv) => {
+                    const synced = Boolean(inv.irdSyncDetails?.isSynced || inv.irdCompliance?.isTransmittedToCbms);
+                    return (
+                      <tr key={inv.id} className="hover:bg-[#F8FAFC]">
+                        <td className="py-3 px-4 font-mono font-bold text-[#2450e6]">{inv.invoiceNumber}</td>
+                        <td className="py-3 px-4 font-mono">{(inv.date || inv.createdAt || '').slice(0, 10)}</td>
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-[#0F172A]">{inv.customerName}</div>
+                          <div className="text-[10px] text-[#64748B]">{inv.vehicleReg || inv.type}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              synced ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {synced ? 'CBMS Synced' : 'Pending Sync'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold">NPR {formatNPR(inv.grandTotal)}</td>
+                        <td className="py-3 px-4 text-right font-mono text-rose-700">NPR {formatNPR(inv.balanceDue)}</td>
+                        <td className="py-3 px-4">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
+                            {inv.paymentStatus || inv.status || 'Unpaid'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* ============================================================ */}
       {/* TAB 1: ESTIMATES & QUOTATIONS                                */}
@@ -1311,7 +1516,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
       {/* ============================================================ */}
       {/* TAB 2: MANUAL INVOICE REGISTER                               */}
       {/* ============================================================ */}
-      {subTab === 'manual_invoices' && (
+      {!isIrdMode && subTab === 'manual_invoices' && (
         <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-xs overflow-hidden">
           <div className="p-4 border-b border-[#E2E8F0] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
@@ -1885,6 +2090,351 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
               </table>
             </div>
           </div>
+
+          {/* Customer Advance, Refund & Multi-Invoice Allocation Workspace */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setAllocError(null);
+                const cust = customers.find((c) => c.id === advCustomerId) || customers[0];
+                const acc = activeFinAccounts.find((a) => a.id === advAccountId);
+                const amt = round2(parseFloat(advAmount) || 0);
+                if (!cust || !acc || amt <= 0) {
+                  setAllocError('Select customer, active Cash/Bank account, and valid amount > 0.');
+                  return;
+                }
+                if (advMode === 'advance') {
+                  const receipt: SalesPaymentReceipt = {
+                    id: `ADV-${Date.now()}`,
+                    receiptNumber: `ADV-${String(paymentReceipts.length + 1).padStart(5, '0')}`,
+                    erpSalesId: 'ADVANCE',
+                    manualInvoiceId: '',
+                    customerId: cust.id,
+                    customerName: cust.name,
+                    date: advDate,
+                    amount: amt,
+                    method: acc.accountType === 'cash' ? 'Cash' : 'Bank',
+                    financialAccountId: acc.id,
+                    isAdvance: true,
+                    currencyCode: acc.currencyCode || 'NPR',
+                    referenceNumber: advRef.trim() || undefined,
+                    notes: advNotes.trim() || 'Customer Advance Deposit',
+                    recordedBy: currentUser.name,
+                    createdAt: new Date().toISOString(),
+                  };
+                  onRecordPayment(receipt);
+                  setAdvAmount('');
+                  setAdvRef('');
+                  setAdvNotes('');
+                  setFeedbackBanner(
+                    `Customer Advance ${receipt.receiptNumber} (NPR ${formatNPR(amt)}) posted to ${acc.displayName} / AR 1100. Allocate to open invoices below.`
+                  );
+                } else {
+                  const res = onRecordCustomerRefund?.({
+                    customerId: cust.id,
+                    customerName: cust.name,
+                    date: advDate,
+                    amount: amt,
+                    financialAccountId: acc.id,
+                    reason: advNotes.trim() || advRef.trim() || 'Customer advance / credit refund',
+                  });
+                  if (res && typeof res === 'object' && 'success' in res && !res.success) {
+                    setAllocError(res.error || 'Could not post customer refund.');
+                    return;
+                  }
+                  setAdvAmount('');
+                  setAdvRef('');
+                  setAdvNotes('');
+                  setFeedbackBanner(`Customer refund of NPR ${formatNPR(amt)} to ${cust.name} posted via ${acc.displayName}.`);
+                }
+              }}
+              className="bg-white rounded-xl border border-[#E2E8F0] p-5 space-y-3 shadow-xs"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#0F172A]">Customer Advance Receipt / Refund</h3>
+                <div className="flex gap-1">
+                  {(['advance', 'refund'] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setAdvMode(k)}
+                      className={`px-2.5 py-1 rounded text-[11px] font-semibold ${
+                        advMode === k ? 'bg-[#2450e6] text-white' : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {k === 'advance' ? 'Receive Advance' : 'Customer Refund'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {allocError && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 rounded-lg text-xs">
+                  {allocError}
+                </div>
+              )}
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Customer</label>
+                <select
+                  value={advCustomerId}
+                  onChange={(e) => setAdvCustomerId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                >
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.phone})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <FinancialAccountSelector
+                label={advMode === 'advance' ? 'Deposit Into Account (Active Cash / Bank)' : 'Refund From Account (Active Cash / Bank)'}
+                accounts={financialAccounts}
+                filterType="all"
+                value={advAccountId}
+                onChange={setAdvAccountId}
+                canViewAccountNumber={canViewAccountNumber}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  value={advDate}
+                  onChange={(e) => setAdvDate(e.target.value)}
+                  className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+                <input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  required
+                  placeholder="Amount (NPR)"
+                  value={advAmount}
+                  onChange={(e) => setAdvAmount(e.target.value)}
+                  className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Ref # / Cheque / QR Txn ID"
+                value={advRef}
+                onChange={(e) => setAdvRef(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+              />
+              <input
+                type="text"
+                placeholder="Notes / Reason"
+                value={advNotes}
+                onChange={(e) => setAdvNotes(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+              />
+              <button type="submit" className="w-full py-2 bg-[#2450e6] hover:bg-blue-700 text-white text-xs font-semibold rounded-lg">
+                {advMode === 'advance' ? 'Post Customer Advance to GL' : 'Post Customer Refund to GL'}
+              </button>
+            </form>
+
+            {/* Multi-Invoice Allocation Panel (Zero Duplicate GL) */}
+            <div className="bg-white rounded-xl border border-[#E2E8F0] p-5 space-y-3 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
+                  <Layers className="w-4 h-4 text-[#2450e6]" /> Multi-Invoice Payment Allocation
+                </h3>
+              </div>
+              <p className="text-[11px] text-[#64748B]">
+                Allocate unallocated customer payments/advances to open invoices (oldest due first or manual). Sub-ledger matching posts ZERO duplicate GL entries.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setAllocError(null);
+                  const pay = paymentReceipts.find((p) => p.id === allocPaymentId);
+                  if (!pay || !allocDocKey) {
+                    setAllocError('Select a payment and a target invoice.');
+                    return;
+                  }
+                  const [docType, docId] = allocDocKey.split('::');
+                  const manualInv = docType === 'manual_invoice' ? manualInvoices.find((m) => m.id === docId) : undefined;
+                  const irdInv = docType === 'ird_invoice' ? invoices.find((i) => i.id === docId) : undefined;
+                  const amt = round2(parseFloat(allocAmountInput) || 0);
+                  if ((!manualInv && !irdInv) || amt <= 0) {
+                    setAllocError('Enter a valid allocation amount.');
+                    return;
+                  }
+                  const res = onAllocateCustomerPayment?.({
+                    paymentId: pay.id,
+                    targetDocType: docType as 'manual_invoice' | 'ird_invoice',
+                    targetDocId: docId,
+                    targetDocNumber: manualInv ? manualInv.erpSalesId : irdInv!.invoiceNumber,
+                    allocatedAmount: amt,
+                  });
+                  if (res && typeof res === 'object' && 'success' in res && !res.success) {
+                    setAllocError(res.error || 'Allocation rejected.');
+                    return;
+                  }
+                  setAllocAmountInput('');
+                  setFeedbackBanner(
+                    `Allocated NPR ${formatNPR(amt)} from ${pay.receiptNumber} to ${manualInv ? manualInv.erpSalesId : irdInv!.invoiceNumber}. Zero duplicate GL postings.`
+                  );
+                }}
+                className="space-y-2.5"
+              >
+                <select
+                  value={allocPaymentId}
+                  onChange={(e) => {
+                    setAllocPaymentId(e.target.value);
+                    setAllocDocKey('');
+                  }}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                >
+                  <option value="">-- Select Payment / Advance with Unallocated Balance --</option>
+                  {paymentReceipts
+                    .filter((p) => !p.isRefund)
+                    .map((p) => {
+                      const unalloc = computePaymentUnallocated(p.amount, customerAllocations, p.id);
+                      return (
+                        <option key={p.id} value={p.id} disabled={unalloc <= 0.01}>
+                          {p.receiptNumber} · {p.customerName} · Unallocated NPR {formatNPR(unalloc)}
+                        </option>
+                      );
+                    })}
+                </select>
+                {(() => {
+                  const selPay = paymentReceipts.find((p) => p.id === allocPaymentId);
+                  const custKey = selPay ? selPay.customerName.trim().toLowerCase() : '';
+                  const openDocs = selPay
+                    ? [
+                        ...manualInvoices
+                          .filter(
+                            (m) =>
+                              (m.customerId && selPay.customerId ? m.customerId === selPay.customerId : m.customerName.trim().toLowerCase() === custKey) &&
+                              computeDocumentOutstanding(m.totalAmount, customerAllocations, m.id) > 0.01
+                          )
+                          .map((m) => ({
+                            key: `manual_invoice::${m.id}`,
+                            id: m.id,
+                            docType: 'manual_invoice' as const,
+                            docNum: m.erpSalesId,
+                            dueDate: m.dueDate || m.invoiceDate,
+                            out: computeDocumentOutstanding(m.totalAmount, customerAllocations, m.id),
+                          })),
+                        ...invoices
+                          .filter(
+                            (i) =>
+                              i.type !== 'Credit Note' &&
+                              (i.customerId && selPay.customerId ? i.customerId === selPay.customerId : i.customerName.trim().toLowerCase() === custKey) &&
+                              computeDocumentOutstanding(i.grandTotal, customerAllocations, i.id) > 0.01
+                          )
+                          .map((i) => ({
+                            key: `ird_invoice::${i.id}`,
+                            id: i.id,
+                            docType: 'ird_invoice' as const,
+                            docNum: i.invoiceNumber,
+                            dueDate: i.dueDate || (i.date || '').slice(0, 10),
+                            out: computeDocumentOutstanding(i.grandTotal, customerAllocations, i.id),
+                          })),
+                      ]
+                    : [];
+                  return (
+                    <>
+                      <select
+                        value={allocDocKey}
+                        onChange={(e) => {
+                          setAllocDocKey(e.target.value);
+                          const hit = openDocs.find((d) => d.key === e.target.value);
+                          if (hit && selPay) {
+                            const unalloc = computePaymentUnallocated(selPay.amount, customerAllocations, selPay.id);
+                            setAllocAmountInput(String(round2(Math.min(unalloc, hit.out))));
+                          }
+                        }}
+                        className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                      >
+                        <option value="">-- Choose Open Invoice (Same Customer) --</option>
+                        {openDocs.map((d) => (
+                          <option key={d.key} value={d.key}>
+                            {d.docNum} · Due NPR {formatNPR(d.out)}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          placeholder="Amount to Allocate (NPR)"
+                          value={allocAmountInput}
+                          onChange={(e) => setAllocAmountInput(e.target.value)}
+                          className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                        />
+                        <button type="submit" className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">
+                          Allocate
+                        </button>
+                        {selPay && openDocs.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const unalloc = computePaymentUnallocated(selPay.amount, customerAllocations, selPay.id);
+                              const suggestions = suggestOldestDueFirstAllocations(
+                                unalloc,
+                                openDocs.map((d) => ({
+                                  targetDocId: d.id,
+                                  targetDocNumber: d.docNum,
+                                  targetDocType: d.docType,
+                                  dueDate: d.dueDate,
+                                  outstandingAmount: d.out,
+                                }))
+                              );
+                              let count = 0;
+                              suggestions.forEach((s) => {
+                                const res = onAllocateCustomerPayment?.({
+                                  paymentId: selPay.id,
+                                  targetDocType: s.targetDocType as 'manual_invoice' | 'ird_invoice',
+                                  targetDocId: s.targetDocId,
+                                  targetDocNumber: s.targetDocNumber,
+                                  allocatedAmount: s.suggestedAmount,
+                                });
+                                if (!res || res.success) count += 1;
+                              });
+                              setFeedbackBanner(`Auto-allocated ${selPay.receiptNumber} across ${count} oldest-due invoice(s).`);
+                            }}
+                            className="px-3 py-2 bg-[#2450e6] text-white text-xs font-semibold rounded-lg"
+                          >
+                            Auto Oldest
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
+              </form>
+
+              {getActiveAllocations(customerAllocations).length > 0 && (
+                <div className="pt-2 border-t border-slate-200 space-y-1.5 max-h-44 overflow-y-auto">
+                  <div className="text-[11px] font-bold text-slate-700">Active Customer Allocations</div>
+                  {getActiveAllocations(customerAllocations).map((al) => (
+                    <div key={al.id} className="flex items-center justify-between text-[11px] bg-slate-50 px-2.5 py-1.5 rounded">
+                      <span>
+                        <strong className="font-mono text-[#2450e6]">{al.targetDocNumber}</strong> · {al.partyName} ·{' '}
+                        <strong className="font-mono">NPR {formatNPR(al.allocatedAmount)}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = onReverseAllocation?.(al.id, 'User de-allocated customer payment');
+                          if (res && typeof res === 'object' && 'success' in res && !res.success) {
+                            setAllocError(res.error || 'Could not reverse allocation.');
+                          } else {
+                            setFeedbackBanner(`De-allocated NPR ${formatNPR(al.allocatedAmount)} from ${al.targetDocNumber}. Cash/Bank unchanged.`);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 text-rose-700 hover:underline font-semibold"
+                      >
+                        <Undo2 className="w-3 h-3" /> De-Allocate
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1989,21 +2539,55 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
               </tbody>
             </table>
           </div>
-          <SalesPurchaseExtrasPanel
-            mode="purchase_returns"
-            customers={customers}
-            parts={parts}
-            salesOrders={salesOrders}
-            purchaseOrders={purchaseOrders}
-            manualInvoices={manualInvoices}
-            deliveryChallans={deliveryChallans}
-            purchaseReturns={purchaseReturns}
-            areaAgents={areaAgents}
-            currentUserName={currentUser.name}
-            onAddChallan={onAddChallan}
-            onAddPurchaseReturn={onAddPurchaseReturn}
-            onAddAreaAgent={onAddAreaAgent}
-          />
+        </div>
+      )}
+
+      {/* CUSTOMER SUB-LEDGER TAB */}
+      {subTab === 'customer_ledger' && (
+        <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-[#E2E8F0]">
+            <h2 className="text-sm font-bold text-[#0F172A]">Customer Sub-Ledger &amp; Net Balances</h2>
+            <p className="text-xs text-[#64748B]">
+              Reconciles Total Invoiced (Manual &amp; IRD), Payments Received, Credit Notes, and Refunds into Net Receivable Due vs Customer Advance Credit.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] uppercase text-[#64748B]">
+                  <th className="py-3 px-4">Customer</th>
+                  <th className="py-3 px-4 text-right">Total Invoiced</th>
+                  <th className="py-3 px-4 text-right">Payments Received</th>
+                  <th className="py-3 px-4 text-right">Credit Notes</th>
+                  <th className="py-3 px-4 text-right">Refunds</th>
+                  <th className="py-3 px-4 text-right">Net Balance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {customerLedgerRows.map((row) => (
+                  <tr key={row.customer.id} className="hover:bg-[#F8FAFC]">
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-[#0F172A]">{row.customer.name}</div>
+                      <div className="text-[10px] text-[#64748B]">{row.customer.phone}</div>
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono">NPR {formatNPR(row.totalInvoiced)}</td>
+                    <td className="py-3 px-4 text-right font-mono text-emerald-700">NPR {formatNPR(row.totalPaymentsReceived)}</td>
+                    <td className="py-3 px-4 text-right font-mono text-amber-700">NPR {formatNPR(row.totalCreditNotes)}</td>
+                    <td className="py-3 px-4 text-right font-mono">NPR {formatNPR(row.totalRefunds)}</td>
+                    <td className="py-3 px-4 text-right font-mono font-bold">
+                      {row.receivableDue > 0 ? (
+                        <span className="text-rose-700">Due NPR {formatNPR(row.receivableDue)}</span>
+                      ) : row.advanceCredit > 0 ? (
+                        <span className="text-emerald-700">Advance NPR {formatNPR(row.advanceCredit)}</span>
+                      ) : (
+                        <span className="text-slate-500">Settled</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

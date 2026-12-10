@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeftRight,
   Banknote,
   Building2,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import {
   BankReconciliationEntry,
+  FinancialAccount,
   GLAccount,
   GLJournalEntry,
   Invoice,
@@ -18,25 +20,36 @@ import {
   WorkshopProfile,
 } from '../../types';
 import {
+  buildAccountTransferJournalEntry,
   buildBankOrCashVoucherJournalEntry,
   computeCashFlowStatement,
   formatAccountingNPR,
   generateUniqueId,
   round2,
 } from '../../utils/accountingEngine';
+import { FinancialAccountInput, maskAccountNumber } from '../../utils/allocationEngine';
+import { FinancialAccountSelector } from '../common/FinancialAccountSelector';
 import { exportTableToExcel, exportTableToHtml, exportTableToWord } from '../../utils/documentExport';
 
 interface FinancialAccountingExtrasPanelProps {
-  mode: 'cash_bank_vouchers' | 'cash_bank_books' | 'bank_recon' | 'cash_flow';
+  mode: 'cash_bank_vouchers' | 'cash_bank_books' | 'cash_book' | 'bank_book' | 'bank_recon' | 'cash_flow';
   profile: WorkshopProfile;
   glAccounts: GLAccount[];
   journalEntries: GLJournalEntry[];
   bankReconciliations: BankReconciliationEntry[];
+  financialAccounts?: FinancialAccount[];
+  canViewAccountNumber?: boolean;
+  canManageFinancialAccounts?: boolean;
   invoices: Invoice[];
   manualInvoices: ManualInvoiceRecord[];
   purchaseOrders: PurchaseOrder[];
   currentUserName?: string;
   onAddJournalEntry?: (entry: GLJournalEntry) => void;
+  onAddGLAccount?: (account: GLAccount) => void;
+  onSaveFinancialAccount?: (
+    input: FinancialAccountInput,
+    existingId?: string
+  ) => { success: boolean; error?: string };
   onUpsertBankRecon?: (entry: BankReconciliationEntry) => void;
 }
 
@@ -46,17 +59,42 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
   glAccounts,
   journalEntries,
   bankReconciliations,
+  financialAccounts = [],
+  canViewAccountNumber = false,
+  canManageFinancialAccounts = true,
   invoices,
   manualInvoices,
   currentUserName = 'Accountant',
   onAddJournalEntry,
+  onAddGLAccount,
+  onSaveFinancialAccount,
   onUpsertBankRecon,
 }) => {
   const [banner, setBanner] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const activeCashAccounts = useMemo(
+    () => financialAccounts.filter((a) => a.accountType === 'cash' && a.isActive),
+    [financialAccounts]
+  );
+  const activeBankAccounts = useMemo(
+    () => financialAccounts.filter((a) => a.accountType === 'bank' && a.isActive),
+    [financialAccounts]
+  );
+  const cashBookAccounts = useMemo(
+    () => financialAccounts.filter((a) => a.accountType === 'cash'),
+    [financialAccounts]
+  );
+  const bankBookAccounts = useMemo(
+    () => financialAccounts.filter((a) => a.accountType === 'bank'),
+    [financialAccounts]
+  );
 
   // Cash & Bank Voucher Form
   const [vType, setVType] = useState<'Cash Receipt' | 'Cash Payment' | 'Bank Receipt' | 'Bank Payment'>('Bank Receipt');
-  const [cashBankCode, setCashBankCode] = useState('1020');
+  const [selectedVoucherAccountId, setSelectedVoucherAccountId] = useState<string>(
+    () => activeBankAccounts[0]?.id || activeCashAccounts[0]?.id || ''
+  );
   const [counterCode, setCounterCode] = useState('1100');
   const [vDate, setVDate] = useState(new Date().toISOString().slice(0, 10));
   const [vParty, setVParty] = useState('');
@@ -64,18 +102,61 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
   const [vNarration, setVNarration] = useState('');
   const [vJournalNote, setVJournalNote] = useState('');
 
-  // Cash / Bank Book selector
-  const [bookAccountCode, setBookAccountCode] = useState<'1010' | '1020' | '1030' | '1040'>('1010');
+  // Inline Quick-Add Custom Cash/Bank Account state
+  const [showQuickFinAcc, setShowQuickFinAcc] = useState(false);
+  const [quickFinType, setQuickFinType] = useState<'cash' | 'bank'>('bank');
+  const [quickFinName, setQuickFinName] = useState('');
+  const [quickFinCode, setQuickFinCode] = useState('');
+  const [quickFinBankName, setQuickFinBankName] = useState('');
+  const [quickFinHolder, setQuickFinHolder] = useState('');
+  const [quickFinNumber, setQuickFinNumber] = useState('');
 
-  // Bank recon quick entry
+  // Inline Quick-Add Custom Offsetting GL Account state
+  const [showQuickGl, setShowQuickGl] = useState(false);
+  const [quickGlCode, setQuickGlCode] = useState('');
+  const [quickGlName, setQuickGlName] = useState('');
+  const [quickGlCategory, setQuickGlCategory] = useState<GLAccount['category']>('Expense');
+
+  // Internal Account Transfer Form (Cash <-> Bank / Bank <-> Bank)
+  const [transferFromId, setTransferFromId] = useState<string>(() => activeCashAccounts[0]?.id || '');
+  const [transferToId, setTransferToId] = useState<string>(() => activeBankAccounts[0]?.id || '');
+  const [transferAmount, setTransferAmount] = useState('');
+  const [transferDate, setTransferDate] = useState(new Date().toISOString().slice(0, 10));
+  const [transferRef, setTransferRef] = useState('');
+  const [transferNote, setTransferNote] = useState('');
+
+  // Cash / Bank Book selector
+  const [bookAccountCode, setBookAccountCode] = useState<string>(() =>
+    mode === 'bank_book'
+      ? bankBookAccounts[0]?.glAccountCode || '1020'
+      : cashBookAccounts[0]?.glAccountCode || '1010'
+  );
+
+  useEffect(() => {
+    if (mode === 'cash_book') {
+      const valid = cashBookAccounts.some((a) => a.glAccountCode === bookAccountCode);
+      if (!valid) setBookAccountCode(cashBookAccounts[0]?.glAccountCode || '1010');
+    } else if (mode === 'bank_book') {
+      const valid = bankBookAccounts.some((a) => a.glAccountCode === bookAccountCode);
+      if (!valid) setBookAccountCode(bankBookAccounts[0]?.glAccountCode || '1020');
+    }
+  }, [mode, cashBookAccounts, bankBookAccounts, bookAccountCode]);
+
+  // Bank recon quick entry (STRICTLY Bank Accounts only!)
+  const [reconBankAccountId, setReconBankAccountId] = useState<string>(() => activeBankAccounts[0]?.id || '');
   const [reconRef, setReconRef] = useState('');
   const [reconDesc, setReconDesc] = useState('');
   const [reconBookAmt, setReconBookAmt] = useState('');
   const [reconBankAmt, setReconBankAmt] = useState('');
 
+  const selectedReconBank = useMemo(
+    () => activeBankAccounts.find((a) => a.id === reconBankAccountId) || activeBankAccounts[0],
+    [activeBankAccounts, reconBankAccountId]
+  );
+
   const cashFlow = useMemo(
-    () => computeCashFlowStatement(glAccounts, journalEntries),
-    [glAccounts, journalEntries]
+    () => computeCashFlowStatement(glAccounts, journalEntries, financialAccounts),
+    [glAccounts, journalEntries, financialAccounts]
   );
 
   // Merged P&L + Balance Sheet numbers for Merged Financial Reporting
@@ -93,13 +174,20 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
 
   const handlePostVoucher = (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorBanner(null);
     if (!onAddJournalEntry || !vParty.trim()) return;
     const amt = round2(Number(vAmount) || 0);
     if (amt <= 0) return;
 
-    const cbAcc = glAccounts.find((a) => a.accountCode === cashBankCode) || {
-      accountCode: cashBankCode,
-      accountName: cashBankCode === '1010' ? 'Cash in Hand (Cashier Drawer)' : 'Nabil Bank Ltd. - Current Account',
+    const isCashVoucher = vType.startsWith('Cash');
+    const matchedFinAcc = financialAccounts.find(
+      (a) => a.id === selectedVoucherAccountId && a.isActive
+    ) || (isCashVoucher ? activeCashAccounts[0] : activeBankAccounts[0]);
+
+    const resolvedGlCode = matchedFinAcc?.glAccountCode || (isCashVoucher ? '1010' : '1020');
+    const cbAcc = glAccounts.find((a) => a.accountCode === resolvedGlCode) || {
+      accountCode: resolvedGlCode,
+      accountName: matchedFinAcc?.glAccountName || (isCashVoucher ? 'Cash in Hand (Cashier Drawer)' : 'Nabil Bank Ltd. - Current Account'),
     };
     const ctrAcc = glAccounts.find((a) => a.accountCode === counterCode) || {
       accountCode: counterCode,
@@ -125,12 +213,123 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
     );
 
     if (entry) {
+      if (matchedFinAcc) entry.financialAccountId = matchedFinAcc.id;
       onAddJournalEntry(entry);
       setVParty('');
       setVAmount('');
       setVNarration('');
       setVJournalNote('');
       setBanner(`Posted balanced ${vType} voucher ${entry.entryNumber} (${formatAccountingNPR(amt)}) to General Ledger.`);
+    }
+  };
+
+  const handleQuickCreateFinancialAccount = () => {
+    setErrorBanner(null);
+    if (!onSaveFinancialAccount) return;
+    if (!quickFinName.trim() || !quickFinCode.trim()) {
+      setErrorBanner('Enter both Display Name and Code for the new account.');
+      return;
+    }
+    if (quickFinType === 'bank' && (!quickFinBankName.trim() || !quickFinHolder.trim() || !quickFinNumber.trim())) {
+      setErrorBanner('For a Bank account, enter Bank Name, Account Holder Name, and Account Number.');
+      return;
+    }
+    const payload: FinancialAccountInput =
+      quickFinType === 'cash'
+        ? {
+            accountType: 'cash',
+            displayName: quickFinName.trim(),
+            code: quickFinCode.trim().toUpperCase(),
+            currencyCode: 'NPR',
+          }
+        : {
+            accountType: 'bank',
+            displayName: quickFinName.trim(),
+            code: quickFinCode.trim().toUpperCase(),
+            bankName: quickFinBankName.trim(),
+            accountName: quickFinHolder.trim(),
+            accountNumber: quickFinNumber.trim(),
+            bankAccountType: 'Current',
+            currencyCode: 'NPR',
+          };
+
+    const res = onSaveFinancialAccount(payload);
+    if (!res.success) {
+      setErrorBanner(res.error || 'Could not create custom Cash/Bank account.');
+      return;
+    }
+    setBanner(`Created ${quickFinType === 'cash' ? 'Cash' : 'Bank'} account "${payload.displayName}" (${payload.code}) and linked to Chart of Accounts.`);
+    setQuickFinName('');
+    setQuickFinCode('');
+    setQuickFinBankName('');
+    setQuickFinHolder('');
+    setQuickFinNumber('');
+    setShowQuickFinAcc(false);
+  };
+
+  const handleQuickCreateGlAccount = () => {
+    setErrorBanner(null);
+    if (!onAddGLAccount) return;
+    const cleanCode = quickGlCode.trim().toUpperCase();
+    const cleanName = quickGlName.trim();
+    if (!cleanCode || !cleanName) {
+      setErrorBanner('Enter both GL Account Code and Account Name.');
+      return;
+    }
+    if (glAccounts.some((g) => g.accountCode.toUpperCase() === cleanCode)) {
+      setErrorBanner(`GL Account code "${cleanCode}" already exists.`);
+      return;
+    }
+    const newGl: GLAccount = {
+      id: generateUniqueId('GL'),
+      accountCode: cleanCode,
+      accountName: cleanName,
+      category: quickGlCategory,
+      subCategory: `Custom ${quickGlCategory}`,
+      currentBalance: 0,
+    };
+    onAddGLAccount(newGl);
+    setCounterCode(cleanCode);
+    setQuickGlCode('');
+    setQuickGlName('');
+    setShowQuickGl(false);
+    setBanner(`Added custom GL Account ${cleanCode} — ${cleanName} (${quickGlCategory}) and selected it.`);
+  };
+
+  const handlePostTransfer = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorBanner(null);
+    setBanner(null);
+    if (!onAddJournalEntry) return;
+    const amt = round2(Number(transferAmount) || 0);
+    if (amt <= 0) {
+      setErrorBanner('Enter a transfer amount greater than zero.');
+      return;
+    }
+    try {
+      const entry = buildAccountTransferJournalEntry(
+        {
+          transferNumber: `TRF-${Date.now().toString().slice(-6)}`,
+          date: transferDate,
+          fromAccountId: transferFromId,
+          toAccountId: transferToId,
+          amount: amt,
+          referenceNumber: transferRef.trim() || undefined,
+          narration: transferNote.trim() || undefined,
+          createdBy: currentUserName,
+        },
+        financialAccounts,
+        journalEntries.length
+      );
+      if (entry) {
+        onAddJournalEntry(entry);
+        setTransferAmount('');
+        setTransferRef('');
+        setTransferNote('');
+        setBanner(`Posted internal transfer ${entry.entryNumber} (${formatAccountingNPR(amt)}). Zero P&L impact.`);
+      }
+    } catch (err: any) {
+      setErrorBanner(err?.message || 'Could not post internal transfer.');
     }
   };
 
@@ -151,7 +350,7 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
         if (l.accountCode === bookAccountCode) {
           running = round2(running + (l.debit || 0) - (l.credit || 0));
           matching.push({
-            id: `${e.id}-${l.accountCode}`,
+            id: `${e.id}-${l.accountCode}-${matching.length}`,
             date: e.date,
             voucher: e.entryNumber,
             narration: e.narration,
@@ -167,13 +366,18 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
 
   const handleAddReconRow = (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorBanner(null);
     if (!onUpsertBankRecon || !reconRef.trim()) return;
+    if (!selectedReconBank) {
+      setErrorBanner('Select an active Bank account before adding a bank reconciliation line.');
+      return;
+    }
     const bookAmt = round2(Number(reconBookAmt) || 0);
     const bankAmt = round2(Number(reconBankAmt) || 0);
     onUpsertBankRecon({
       id: generateUniqueId('BREC'),
-      bankAccountCode: '1020',
-      bankAccountName: 'Nabil Bank Ltd. - Current Account',
+      bankAccountCode: selectedReconBank.glAccountCode,
+      bankAccountName: `${selectedReconBank.displayName} (${selectedReconBank.bankName || 'Bank'})`,
       statementDate: new Date().toISOString().slice(0, 10),
       referenceNumber: reconRef.trim(),
       description: reconDesc.trim() || 'Bank statement line item',
@@ -187,7 +391,7 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
     setReconDesc('');
     setReconBookAmt('');
     setReconBankAmt('');
-    setBanner('Bank statement line added to reconciliation schedule.');
+    setBanner(`Bank statement line added to ${selectedReconBank.displayName} reconciliation schedule.`);
   };
 
   const handleExportMerged = (format: 'word' | 'excel' | 'html') => {
@@ -225,9 +429,14 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
         e.voucherType === 'Cash Payment' ||
         e.voucherType === 'Bank Receipt' ||
         e.voucherType === 'Bank Payment' ||
+        e.voucherType === 'Transfer' ||
         e.documentSource === 'bank_voucher' ||
-        e.documentSource === 'cashier_voucher'
+        e.documentSource === 'cashier_voucher' ||
+        e.documentSource === 'account_transfer'
     );
+    const isCashVoucher = vType.startsWith('Cash');
+    const allCashBankGlCodes = new Set(financialAccounts.map((a) => a.glAccountCode));
+    ['1010', '1020', '1030', '1040'].forEach((c) => allCashBankGlCodes.add(c));
 
     return (
       <div className="space-y-4">
@@ -236,102 +445,310 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
             <CheckCircle2 className="w-4 h-4" /> {banner}
           </div>
         )}
+        {errorBanner && (
+          <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-2.5 rounded-xl text-xs font-medium">
+            {errorBanner}
+          </div>
+        )}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <form onSubmit={handlePostVoucher} className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 shadow-sm">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Plus className="w-4 h-4 text-[#2450e6]" /> Post Cash / Bank Voucher
-            </h3>
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={vType}
-                onChange={(e) => {
-                  const next = e.target.value as typeof vType;
-                  setVType(next);
-                  setCashBankCode(next.startsWith('Cash') ? '1010' : '1020');
-                }}
-                className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              >
-                <option value="Cash Receipt">Cash Receipt</option>
-                <option value="Cash Payment">Cash Payment</option>
-                <option value="Bank Receipt">Bank Receipt</option>
-                <option value="Bank Payment">Bank Payment</option>
-              </select>
+          <div className="space-y-4">
+            <form onSubmit={handlePostVoucher} className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 shadow-sm">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Plus className="w-4 h-4 text-[#2450e6]" /> Post Cash / Bank Voucher
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={vType}
+                  onChange={(e) => {
+                    const next = e.target.value as typeof vType;
+                    setVType(next);
+                    const nextAcc = next.startsWith('Cash') ? activeCashAccounts[0] : activeBankAccounts[0];
+                    if (nextAcc) setSelectedVoucherAccountId(nextAcc.id);
+                  }}
+                  className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                >
+                  <option value="Cash Receipt">Cash Receipt</option>
+                  <option value="Cash Payment">Cash Payment</option>
+                  <option value="Bank Receipt">Bank Receipt</option>
+                  <option value="Bank Payment">Bank Payment</option>
+                </select>
+                <input
+                  type="date"
+                  value={vDate}
+                  onChange={(e) => setVDate(e.target.value)}
+                  className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-600">
+                    {isCashVoucher ? 'Cash Account (Active Only)' : 'Bank Account (Active Only)'}
+                  </span>
+                  {onSaveFinancialAccount && canManageFinancialAccounts && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickFinType(isCashVoucher ? 'cash' : 'bank');
+                        setShowQuickFinAcc((v) => !v);
+                      }}
+                      className="text-[11px] font-semibold text-[#2450e6] hover:underline cursor-pointer"
+                    >
+                      {showQuickFinAcc ? 'Close' : `+ New ${isCashVoucher ? 'Cash' : 'Bank'} Account`}
+                    </button>
+                  )}
+                </div>
+                <FinancialAccountSelector
+                  accounts={financialAccounts}
+                  filterType={isCashVoucher ? 'cash' : 'bank'}
+                  value={selectedVoucherAccountId}
+                  onChange={setSelectedVoucherAccountId}
+                  canViewAccountNumber={canViewAccountNumber}
+                />
+                {showQuickFinAcc && onSaveFinancialAccount && (
+                  <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-[#0F172A]">
+                        Quick Add Custom {quickFinType === 'cash' ? 'Cash' : 'Bank'} Account
+                      </span>
+                      <div className="inline-flex rounded border border-slate-200 bg-white overflow-hidden">
+                        {(['cash', 'bank'] as const).map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setQuickFinType(t)}
+                            className={`px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                              quickFinType === t ? 'bg-[#2450e6] text-white' : 'text-slate-600'
+                            }`}
+                          >
+                            {t === 'cash' ? 'Cash' : 'Bank'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="text"
+                        placeholder={quickFinType === 'cash' ? 'Account Name (e.g. Petty Cash)' : 'Display Name'}
+                        value={quickFinName}
+                        onChange={(e) => setQuickFinName(e.target.value)}
+                        className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                      />
+                      <input
+                        type="text"
+                        placeholder={quickFinType === 'cash' ? 'Code (e.g. CASH-2)' : 'Code (e.g. BNK-02)'}
+                        value={quickFinCode}
+                        onChange={(e) => setQuickFinCode(e.target.value.toUpperCase())}
+                        className="px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                      />
+                    </div>
+                    {quickFinType === 'bank' && (
+                      <div className="space-y-1.5">
+                        <input
+                          type="text"
+                          placeholder="Bank Name (any bank of your choice)"
+                          value={quickFinBankName}
+                          onChange={(e) => setQuickFinBankName(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                        />
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="text"
+                            placeholder="Account Holder Name"
+                            value={quickFinHolder}
+                            onChange={(e) => setQuickFinHolder(e.target.value)}
+                            className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Account Number"
+                            value={quickFinNumber}
+                            onChange={(e) => setQuickFinNumber(e.target.value)}
+                            className="px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                          />
+                        </div>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleQuickCreateFinancialAccount}
+                      className="w-full py-1.5 bg-[#2450e6] hover:bg-blue-700 text-white text-[11px] font-semibold rounded-md cursor-pointer"
+                    >
+                      Save {quickFinType === 'cash' ? 'Cash' : 'Bank'} Account
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-[11px] font-semibold text-slate-600">Offsetting GL Account</label>
+                  {onAddGLAccount && (
+                    <button
+                      type="button"
+                      onClick={() => setShowQuickGl((v) => !v)}
+                      className="text-[11px] font-semibold text-[#2450e6] hover:underline cursor-pointer"
+                    >
+                      {showQuickGl ? 'Close' : '+ New GL Account'}
+                    </button>
+                  )}
+                </div>
+                <select
+                  value={counterCode}
+                  onChange={(e) => setCounterCode(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
+                >
+                  {glAccounts
+                    .filter((a) => !allCashBankGlCodes.has(a.accountCode))
+                    .map((a) => (
+                      <option key={a.accountCode} value={a.accountCode}>
+                        {a.accountCode} — {a.accountName} ({a.category})
+                      </option>
+                    ))}
+                </select>
+                {showQuickGl && onAddGLAccount && (
+                  <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] space-y-2">
+                    <span className="block text-[11px] font-bold text-[#0F172A]">
+                      Quick Add Custom Offsetting GL Account
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Code (e.g. 5210)"
+                        value={quickGlCode}
+                        onChange={(e) => setQuickGlCode(e.target.value.toUpperCase())}
+                        className="px-2 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                      />
+                      <select
+                        value={quickGlCategory}
+                        onChange={(e) => setQuickGlCategory(e.target.value as GLAccount['category'])}
+                        className="col-span-2 px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                      >
+                        <option value="Expense">Expense</option>
+                        <option value="Revenue">Revenue</option>
+                        <option value="Asset">Asset</option>
+                        <option value="Liability">Liability</option>
+                        <option value="Equity">Equity</option>
+                      </select>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="GL Account Name (e.g. Generator Fuel Expense)"
+                      value={quickGlName}
+                      onChange={(e) => setQuickGlName(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleQuickCreateGlAccount}
+                      className="w-full py-1.5 bg-[#2450e6] hover:bg-blue-700 text-white text-[11px] font-semibold rounded-md cursor-pointer"
+                    >
+                      Add &amp; Select GL Account
+                    </button>
+                  </div>
+                )}
+              </div>
               <input
-                type="date"
-                value={vDate}
-                onChange={(e) => setVDate(e.target.value)}
-                className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                type="text"
+                required
+                placeholder="Party / Payee / Payer Name"
+                value={vParty}
+                onChange={(e) => setVParty(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
               />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Cash / Bank Account</label>
-              <select
-                value={cashBankCode}
-                onChange={(e) => setCashBankCode(e.target.value)}
+              <input
+                type="number"
+                required
+                min="1"
+                step="0.01"
+                placeholder="Amount (NPR)"
+                value={vAmount}
+                onChange={(e) => setVAmount(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              >
-                <option value="1010">1010 — Cash in Hand (Cashier Drawer)</option>
-                <option value="1020">1020 — Nabil Bank Ltd. Current Account</option>
-                <option value="1030">1030 — Fonepay Settlement Clearing</option>
-                <option value="1040">1040 — NepalPay / connectIPS Clearing</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Offsetting GL Account</label>
-              <select
-                value={counterCode}
-                onChange={(e) => setCounterCode(e.target.value)}
+              />
+              <input
+                type="text"
+                placeholder="Voucher Narration"
+                value={vNarration}
+                onChange={(e) => setVNarration(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              >
-                {glAccounts
-                  .filter((a) => !['1010', '1020', '1030', '1040'].includes(a.accountCode))
-                  .map((a) => (
-                    <option key={a.accountCode} value={a.accountCode}>
-                      {a.accountCode} — {a.accountName}
-                    </option>
-                  ))}
-              </select>
-            </div>
-            <input
-              type="text"
-              required
-              placeholder="Party / Payee / Payer Name"
-              value={vParty}
-              onChange={(e) => setVParty(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-            />
-            <input
-              type="number"
-              required
-              min="1"
-              step="0.01"
-              placeholder="Amount (NPR)"
-              value={vAmount}
-              onChange={(e) => setVAmount(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-            />
-            <input
-              type="text"
-              placeholder="Voucher Narration"
-              value={vNarration}
-              onChange={(e) => setVNarration(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-            />
-            <input
-              type="text"
-              placeholder="Journal Note / Audit Memo (optional)"
-              value={vJournalNote}
-              onChange={(e) => setVJournalNote(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-            />
-            <button type="submit" className="w-full py-2 bg-[#2450e6] text-white text-xs font-semibold rounded-lg hover:bg-blue-700">
-              Post Balanced Voucher to GL
-            </button>
-          </form>
+              />
+              <input
+                type="text"
+                placeholder="Journal Note / Audit Memo (optional)"
+                value={vJournalNote}
+                onChange={(e) => setVJournalNote(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+              />
+              <button type="submit" className="w-full py-2 bg-[#2450e6] text-white text-xs font-semibold rounded-lg hover:bg-blue-700">
+                Post Balanced Voucher to GL
+              </button>
+            </form>
+
+            {/* Internal Account Transfer (Cash <-> Bank / Bank <-> Bank) */}
+            <form onSubmit={handlePostTransfer} className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 shadow-sm">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <ArrowLeftRight className="w-4 h-4 text-[#2450e6]" /> Internal Account Transfer
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Move funds between active Cash &amp; Bank accounts (e.g., Cash deposit to Bank). Posts Dr Destination / Cr Source with zero P&amp;L impact.
+              </p>
+              <FinancialAccountSelector
+                label="From Account (Source — Credit)"
+                accounts={financialAccounts}
+                filterType="all"
+                value={transferFromId}
+                onChange={setTransferFromId}
+                canViewAccountNumber={canViewAccountNumber}
+              />
+              <FinancialAccountSelector
+                label="To Account (Destination — Debit)"
+                accounts={financialAccounts}
+                filterType="all"
+                value={transferToId}
+                onChange={setTransferToId}
+                canViewAccountNumber={canViewAccountNumber}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  value={transferDate}
+                  onChange={(e) => setTransferDate(e.target.value)}
+                  className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  step="0.01"
+                  placeholder="Amount (NPR)"
+                  value={transferAmount}
+                  onChange={(e) => setTransferAmount(e.target.value)}
+                  className="px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Deposit Slip / Transfer Ref # (optional)"
+                value={transferRef}
+                onChange={(e) => setTransferRef(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+              />
+              <input
+                type="text"
+                placeholder="Transfer Note (optional)"
+                value={transferNote}
+                onChange={(e) => setTransferNote(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+              />
+              <button type="submit" className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">
+                Post Internal Transfer
+              </button>
+            </form>
+          </div>
 
           <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
             <div className="p-4 border-b border-slate-200">
-              <h3 className="text-sm font-bold text-slate-900">Posted Cash &amp; Bank Vouchers ({cashBankVouchers.length})</h3>
+              <h3 className="text-sm font-bold text-slate-900">Posted Cash, Bank Vouchers &amp; Transfers ({cashBankVouchers.length})</h3>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -374,32 +791,62 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
     );
   }
 
-  if (mode === 'cash_bank_books') {
+  if (mode === 'cash_bank_books' || mode === 'cash_book' || mode === 'bank_book') {
+    const listAccounts =
+      mode === 'cash_book'
+        ? cashBookAccounts
+        : mode === 'bank_book'
+          ? bankBookAccounts
+          : financialAccounts;
+    const dynamicButtons =
+      listAccounts.length > 0
+        ? listAccounts.map((acc) => ({
+            code: acc.glAccountCode,
+            label: `${acc.displayName} (${acc.glAccountCode})`,
+            type: acc.accountType,
+            sub: acc.accountType === 'bank' ? `${acc.bankName || ''} · ${maskAccountNumber(acc.accountNumber, canViewAccountNumber)}` : acc.code,
+          }))
+        : mode === 'cash_book'
+          ? [{ code: '1010', label: 'Cash Book (1010)', type: 'cash' as const, sub: 'CASH-MAIN' }]
+          : mode === 'bank_book'
+            ? [
+                { code: '1020', label: 'Bank Book (1020)', type: 'bank' as const, sub: 'BANK-NABIL' },
+                { code: '1030', label: 'Fonepay (1030)', type: 'bank' as const, sub: 'BANK-FONEPAY' },
+                { code: '1040', label: 'connectIPS (1040)', type: 'bank' as const, sub: 'BANK-NCHL' },
+              ]
+            : [
+                { code: '1010', label: 'Cash Book (1010)', type: 'cash' as const, sub: 'CASH-MAIN' },
+                { code: '1020', label: 'Bank Book (1020)', type: 'bank' as const, sub: 'BANK-NABIL' },
+                { code: '1030', label: 'Fonepay (1030)', type: 'bank' as const, sub: 'BANK-FONEPAY' },
+                { code: '1040', label: 'connectIPS (1040)', type: 'bank' as const, sub: 'BANK-NCHL' },
+              ];
+    const currentBookBtn = dynamicButtons.find((b) => b.code === bookAccountCode) || dynamicButtons[0];
+    const isCashMode = mode === 'cash_book' || currentBookBtn?.type === 'cash';
+
     return (
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
         <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            {bookAccountCode === '1010' ? (
+            {isCashMode ? (
               <Banknote className="w-5 h-5 text-[#2450e6]" />
             ) : (
               <Building2 className="w-5 h-5 text-[#2450e6]" />
             )}
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                {bookAccountCode === '1010' ? 'Cash Book (GL 1010)' : `Bank / Digital Clearing Book (GL ${bookAccountCode})`}
+                {mode === 'cash_book'
+                  ? `Cash Book — ${currentBookBtn?.label || `GL ${bookAccountCode}`}`
+                  : mode === 'bank_book'
+                    ? `Bank Book — ${currentBookBtn?.label || `GL ${bookAccountCode}`}`
+                    : `${currentBookBtn?.label || `GL ${bookAccountCode}`}`}
               </h3>
-              <p className="text-xs text-slate-500">Running daily balance ledger across all Manual &amp; IRD transactions</p>
+              <p className="text-xs text-slate-500">
+                Running daily balance ledger across all Manual &amp; IRD transactions · {currentBookBtn?.sub || ''}
+              </p>
             </div>
           </div>
-          <div className="flex gap-1.5">
-            {(
-              [
-                { code: '1010', label: 'Cash Book (1010)' },
-                { code: '1020', label: 'Bank Book (1020)' },
-                { code: '1030', label: 'Fonepay (1030)' },
-                { code: '1040', label: 'connectIPS (1040)' },
-              ] as const
-            ).map((btn) => (
+          <div className="flex flex-wrap gap-1.5">
+            {dynamicButtons.map((btn) => (
               <button
                 key={btn.code}
                 type="button"
@@ -460,9 +907,13 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
   }
 
   if (mode === 'bank_recon') {
-    const bankGlBalance = glAccounts.find((a) => a.accountCode === '1020')?.currentBalance || 0;
+    const activeReconGlCode = selectedReconBank?.glAccountCode || '1020';
+    const bankGlBalance = glAccounts.find((a) => a.accountCode === activeReconGlCode)?.currentBalance || 0;
+    const filteredRecons = bankReconciliations.filter(
+      (r) => !selectedReconBank || r.bankAccountCode === activeReconGlCode
+    );
     const unreconciledVariance = round2(
-      bankReconciliations.reduce((s, r) => s + (r.reconciled ? 0 : r.bookAmount - r.bankAmount), 0)
+      filteredRecons.reduce((s, r) => s + (r.reconciled ? 0 : r.bookAmount - r.bankAmount), 0)
     );
     return (
       <div className="space-y-4">
@@ -471,15 +922,42 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
             {banner}
           </div>
         )}
+        {errorBanner && (
+          <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-2.5 rounded-xl text-xs font-medium">
+            {errorBanner}
+          </div>
+        )}
+        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="w-full md:w-96">
+            <FinancialAccountSelector
+              label="Select Bank Account for Reconciliation (Bank Accounts Only)"
+              accounts={financialAccounts}
+              filterType="bank"
+              value={selectedReconBank?.id || ''}
+              onChange={setReconBankAccountId}
+              canViewAccountNumber={canViewAccountNumber}
+            />
+          </div>
+          {selectedReconBank && (
+            <div className="text-xs text-slate-600">
+              <div className="font-semibold text-slate-900">{selectedReconBank.bankName} · {selectedReconBank.bankAccountType}</div>
+              <div className="font-mono text-[11px]">
+                A/C {maskAccountNumber(selectedReconBank.accountNumber, canViewAccountNumber)} · GL {selectedReconBank.glAccountCode}
+              </div>
+            </div>
+          )}
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase">Bank Ledger Balance (GL 1020)</div>
+            <div className="text-[11px] font-semibold text-slate-500 uppercase">
+              Bank Ledger Balance (GL {activeReconGlCode})
+            </div>
             <div className="text-xl font-bold text-[#2450e6] mt-1 font-mono">{formatAccountingNPR(bankGlBalance)}</div>
           </div>
           <div className="bg-white border border-slate-200 rounded-xl p-4">
             <div className="text-[11px] font-semibold text-slate-500 uppercase">Matched Statement Items</div>
             <div className="text-xl font-bold text-emerald-700 mt-1">
-              {bankReconciliations.filter((r) => r.reconciled).length} / {bankReconciliations.length}
+              {filteredRecons.filter((r) => r.reconciled).length} / {filteredRecons.length}
             </div>
           </div>
           <div className="bg-white border border-slate-200 rounded-xl p-4">
@@ -490,7 +968,7 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
 
         <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-sm">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Landmark className="w-4 h-4 text-[#2450e6]" /> Bank Statement Reconciliation
+            <Landmark className="w-4 h-4 text-[#2450e6]" /> Bank Statement Reconciliation ({selectedReconBank?.displayName || 'Select Bank'})
           </h3>
           <form onSubmit={handleAddReconRow} className="grid grid-cols-1 md:grid-cols-5 gap-2">
             <input
@@ -541,14 +1019,14 @@ export const FinancialAccountingExtrasPanel: React.FC<FinancialAccountingExtrasP
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {bankReconciliations.length === 0 ? (
+                {filteredRecons.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-3 py-6 text-center text-slate-400">
-                      Add bank statement entries above to reconcile against GL 1020.
+                      Add bank statement entries above to reconcile against GL {activeReconGlCode}.
                     </td>
                   </tr>
                 ) : (
-                  bankReconciliations.map((r) => (
+                  filteredRecons.map((r) => (
                     <tr key={r.id}>
                       <td className="px-3 py-2">{r.statementDate}</td>
                       <td className="px-3 py-2 font-mono font-semibold">{r.referenceNumber}</td>

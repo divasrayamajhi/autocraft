@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Wrench,
   CheckCircle2,
@@ -11,7 +11,17 @@ import {
   Plus,
   ArrowRight,
   Package,
-  Receipt
+  Receipt,
+  Zap,
+  X,
+  BookOpen,
+  CreditCard,
+  ShoppingBag,
+  Landmark,
+  FileSpreadsheet,
+  Settings,
+  ClipboardList,
+  Ban,
 } from 'lucide-react';
 import {
   JobCard,
@@ -20,9 +30,11 @@ import {
   Invoice,
   Technician,
   WorkshopProfile,
-  WarrantyClaim
+  WarrantyClaim,
+  BayArea,
 } from '../../types';
 import { round2 } from '../../utils/accountingEngine';
+import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
 
 interface WorkshopOverviewProps {
   jobCards: JobCard[];
@@ -31,11 +43,23 @@ interface WorkshopOverviewProps {
   invoices: Invoice[];
   technicians: Technician[];
   warrantyClaims: WarrantyClaim[];
+  bays?: BayArea[];
   profile: WorkshopProfile;
+  isIrdMode?: boolean;
   onNavigateTab: (tab: any) => void;
+  onNavigateSubTab?: (tab: any, subTab?: string) => void;
   onSelectJobCard: (jc: JobCard) => void;
   onNewIntake: () => void;
 }
+
+const DEFAULT_BAYS: BayArea[] = [
+  { id: 'BAY-01', bayNumber: 'Bay 1', name: 'Bay 1 (Mechanical Lift)', type: '2-Post Electro-Hydraulic Lift', status: 'Available' },
+  { id: 'BAY-02', bayNumber: 'Bay 2', name: 'Bay 2 (Express Service)', type: 'Scissor Express Lift', status: 'Available' },
+  { id: 'BAY-03', bayNumber: 'Bay 3', name: 'Bay 3 (3D Wheel Alignment)', type: '3D Wheel Alignment Bay', status: 'Available' },
+  { id: 'BAY-04', bayNumber: 'Bay 4', name: 'Bay 4 (Diagnostics)', type: 'Diagnostics & Electrical', status: 'Available' },
+  { id: 'BAY-05', bayNumber: 'Bay 5', name: 'Bay 5 (Body & Paint)', type: 'Paint Booth & Oven', status: 'Available' },
+  { id: 'BAY-06', bayNumber: 'Bay 6', name: 'Bay 6 (Wash & Detailing)', type: 'Washing & Detailing Bay', status: 'Available' },
+];
 
 export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
   jobCards = [],
@@ -43,16 +67,32 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
   parts = [],
   invoices = [],
   warrantyClaims = [],
+  bays = [],
   profile,
+  isIrdMode = true,
   onNavigateTab,
+  onNavigateSubTab,
   onSelectJobCard,
-  onNewIntake
+  onNewIntake,
 }) => {
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  useEscapeKey(isShortcutsOpen, () => setIsShortcutsOpen(false));
+
   const safeJobCards = Array.isArray(jobCards) ? jobCards.filter(Boolean) : [];
   const safeAppointments = Array.isArray(appointments) ? appointments.filter(Boolean) : [];
   const safeParts = Array.isArray(parts) ? parts.filter(Boolean) : [];
   const safeInvoices = Array.isArray(invoices) ? invoices.filter(Boolean) : [];
   const safeWarrantyClaims = Array.isArray(warrantyClaims) ? warrantyClaims.filter(Boolean) : [];
+  const liveBays = Array.isArray(bays) && bays.length > 0 ? bays.filter(Boolean) : DEFAULT_BAYS;
+
+  const navigateTarget = (tab: string, subTab?: string) => {
+    setIsShortcutsOpen(false);
+    if (onNavigateSubTab) {
+      onNavigateSubTab(tab, subTab);
+    } else {
+      onNavigateTab(tab);
+    }
+  };
 
   const {
     activeJobCards,
@@ -61,11 +101,13 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
     pendingWarranty,
     collectedRevenue,
     totalVat13Collected,
-    bayOccupantMap,
+    bayViews,
+    occupiedCount,
+    maintenanceCount,
+    availableCount,
   } = useMemo(() => {
     const active: JobCard[] = [];
     const delivered: JobCard[] = [];
-    const bMap = new Map<number, JobCard>();
 
     for (const j of safeJobCards) {
       if (!j) continue;
@@ -73,13 +115,47 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
         delivered.push(j);
       } else {
         active.push(j);
-        const match = (j.bayNumber || '').match(/bay\s*(\d+)/i);
-        if (match) {
-          const idx = Number(match[1]);
-          if (!bMap.has(idx)) bMap.set(idx, j);
-        }
       }
     }
+
+    const findOccupyingJobCard = (bay: BayArea): JobCard | undefined => {
+      const bayNameLower = (bay.name || '').trim().toLowerCase();
+      const bayNumLower = (bay.bayNumber || '').trim().toLowerCase();
+      return active.find((jc) => {
+        if (jc.status === 'Ready for Billing' || jc.status === 'Delivered') return false;
+        if (bay.currentJobCardId && jc.id === bay.currentJobCardId) return true;
+        const jcBayLower = (jc.bayNumber || '').trim().toLowerCase();
+        if (!jcBayLower) return false;
+        return (
+          jcBayLower === bayNameLower ||
+          jcBayLower === bayNumLower ||
+          (bayNameLower.length > 0 && jcBayLower.includes(bayNameLower)) ||
+          (bayNumLower.length > 0 &&
+            new RegExp(`^${bayNumLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\b|\\s|\\()`, 'i').test(jcBayLower))
+        );
+      });
+    };
+
+    let occ = 0;
+    let maint = 0;
+    let avail = 0;
+
+    const views = liveBays.map((bay) => {
+      const isMaintenance = bay.status === 'Maintenance';
+      const occupyingJc = isMaintenance ? undefined : findOccupyingJobCard(bay);
+      const isOccupied = !isMaintenance && (Boolean(occupyingJc) || bay.status === 'Occupied');
+
+      if (isMaintenance) maint += 1;
+      else if (isOccupied) occ += 1;
+      else avail += 1;
+
+      return {
+        bay,
+        isMaintenance,
+        isOccupied,
+        occupyingJc,
+      };
+    });
 
     const lowStock = safeParts.filter((p) => p && p.currentStock <= p.minReorderLevel);
     const pendingW = safeWarrantyClaims.filter(
@@ -100,68 +176,130 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
       pendingWarranty: pendingW,
       collectedRevenue: collected,
       totalVat13Collected: vat13,
-      bayOccupantMap: bMap,
+      bayViews: views,
+      occupiedCount: occ,
+      maintenanceCount: maint,
+      availableCount: avail,
     };
-  }, [safeJobCards, safeParts, safeWarrantyClaims, safeInvoices]);
+  }, [safeJobCards, safeParts, safeWarrantyClaims, safeInvoices, liveBays]);
 
-  const BAYS = [
-    { bay: 'Bay 1 (Mechanical Lift)', type: 'Two-Post Hydraulic' },
-    { bay: 'Bay 2 (Express Service)', type: 'Scissor Lift' },
-    { bay: 'Bay 3 (3D Wheel Alignment)', type: 'Four-Post Aligner' },
-    { bay: 'Bay 4 (Diagnostics)', type: 'OBD-II Scan Station' },
-    { bay: 'Bay 5 (Body & Paint)', type: 'Tinkering / Spray' },
-    { bay: 'Bay 6 (Wash & Detailing)', type: 'High-Pressure Wash' }
+  const shortcutItems = [
+    {
+      title: 'New Vehicle Intake',
+      subtitle: 'Open a new job card & assign an available bay',
+      icon: Car,
+      accent: 'bg-[#EEF2FF] text-[#2450e6]',
+      onClick: () => {
+        setIsShortcutsOpen(false);
+        onNewIntake();
+      },
+    },
+    {
+      title: isIrdMode ? 'IRD Tax Invoices' : 'Manual Invoice Register',
+      subtitle: isIrdMode
+        ? 'Generate CBMS-synced Nepal 13% VAT tax bills'
+        : 'Record manual / physical customer bills & receipts',
+      icon: Receipt,
+      accent: 'bg-emerald-50 text-[#16A34A]',
+      onClick: () => navigateTarget(isIrdMode ? 'billing' : 'sales_billing', isIrdMode ? 'invoices' : 'invoices'),
+    },
+    {
+      title: 'Cashier Day Book',
+      subtitle: 'Daily cash/bank collections, vouchers & day close',
+      icon: BookOpen,
+      accent: 'bg-sky-50 text-[#0284C7]',
+      onClick: () => navigateTarget('accounting', 'cashier_daybook'),
+    },
+    {
+      title: 'Customer Payments & Advances',
+      subtitle: 'Receive customer settlements & allocate invoices',
+      icon: CreditCard,
+      accent: 'bg-violet-50 text-violet-700',
+      onClick: () => navigateTarget('sales_billing', 'payments'),
+    },
+    {
+      title: 'Spare Parts Master',
+      subtitle: 'Check live stock levels, reorder alerts & OTC issue',
+      icon: Package,
+      accent: 'bg-amber-50 text-[#D97706]',
+      onClick: () => navigateTarget('inventory', 'master'),
+    },
+    {
+      title: 'Purchase Bills & Expenses',
+      subtitle: 'Record supplier bills, POs & workshop expenses',
+      icon: ShoppingBag,
+      accent: 'bg-indigo-50 text-indigo-700',
+      onClick: () => navigateTarget('purchase', 'bills'),
+    },
+    {
+      title: 'Cash & Bank Accounts',
+      subtitle: 'Manage custom cash boxes, bank accounts & balances',
+      icon: Landmark,
+      accent: 'bg-teal-50 text-teal-700',
+      onClick: () => navigateTarget('accounting', 'accounts'),
+    },
+    {
+      title: 'Trial Balance & P&L',
+      subtitle: 'View live General Ledger, Trial Balance & statements',
+      icon: FileSpreadsheet,
+      accent: 'bg-slate-100 text-slate-700',
+      onClick: () => navigateTarget('accounting', 'trial_balance'),
+    },
+    {
+      title: 'Workshop Bays & Lifts',
+      subtitle: 'Toggle bay availability or mark bays under maintenance',
+      icon: Settings,
+      accent: 'bg-rose-50 text-rose-700',
+      onClick: () => navigateTarget('admin_settings', 'bays'),
+    },
+    {
+      title: 'Job Card Kanban Board',
+      subtitle: 'Track live bay workflow & technician assignments',
+      icon: ClipboardList,
+      accent: 'bg-blue-50 text-blue-700',
+      onClick: () => navigateTarget('jobcards', 'kanban'),
+    },
   ];
 
-  const occupiedCount = BAYS.reduce((acc, _, i) => acc + (bayOccupantMap.has(i + 1) ? 1 : 0), 0);
-
   return (
-    <div className="space-y-5">
-      {/* SAP Fiori / Salesforce Lightning Object Page Header */}
-      <div className="bg-[#FFFFFF] px-5 py-5 rounded-xl border border-[#E2E8F0] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium text-[#64748B]">
-            <span className="font-semibold text-[#2450e6]">Workshop Operations</span>
-            <span className="text-[#CBD5E1]">·</span>
-            <span>
-              FY <span className="font-mono tabular-nums text-[#0F172A]">{profile.fiscalYear} B.S.</span>
-            </span>
-            <span className="text-[#CBD5E1]">·</span>
-            <span>
-              PAN <span className="font-mono tabular-nums text-[#0F172A]">{profile.panVatNumber}</span>
-            </span>
-            <span className="text-[#CBD5E1]">·</span>
-            <span>Nepal IRD 13% VAT</span>
-          </div>
-          <h2 className="text-xl font-semibold text-[#0F172A] tracking-tight">
+    <div className="space-y-4">
+      {/* Compact Sub-Tab Header Row with Quick Shortcuts & Actions */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
             {profile.name}
           </h2>
-          <p className="text-xs text-[#64748B] max-w-2xl">
-            Live bay occupancy, job card throughput, spares reorder status, and Nepal VAT billing overview.
-          </p>
+          <span className="text-[#CBD5E1]">·</span>
+          <span className="text-xs text-[#64748B]">
+            FY <span className="font-mono tabular-nums font-semibold text-[#0F172A]">{profile.fiscalYear}</span>
+          </span>
+          <span className="hidden sm:inline text-[#CBD5E1]">·</span>
+          <span className="hidden sm:inline text-xs text-[#64748B]">
+            PAN <span className="font-mono tabular-nums font-semibold text-[#0F172A]">{profile.panVatNumber}</span>
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => onNavigateTab('inventory')}
-            className="px-3.5 py-2 bg-[#FFFFFF] hover:bg-[#F8FAFC] text-[#334155] border border-[#CBD5E1] rounded-lg text-xs font-medium transition inline-flex items-center space-x-1.5 cursor-pointer"
+            onClick={() => setIsShortcutsOpen(true)}
+            className="px-3.5 py-2 bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#2450e6] border border-[#C7D2FE] rounded-lg text-xs font-semibold transition inline-flex items-center space-x-1.5 cursor-pointer"
           >
-            <Package className="w-3.5 h-3.5 text-[#2450e6]" />
-            <span>Spare Parts</span>
+            <Zap className="w-3.5 h-3.5" />
+            <span>Quick Shortcuts</span>
           </button>
           <button
             type="button"
-            onClick={() => onNavigateTab('billing')}
-            className="px-3.5 py-2 bg-[#FFFFFF] hover:bg-[#F8FAFC] text-[#334155] border border-[#CBD5E1] rounded-lg text-xs font-medium transition inline-flex items-center space-x-1.5 cursor-pointer"
+            onClick={() => navigateTarget(isIrdMode ? 'billing' : 'sales_billing', 'invoices')}
+            className="px-3 py-2 bg-[#FFFFFF] hover:bg-[#F8FAFC] text-[#334155] border border-[#CBD5E1] rounded-lg text-xs font-medium transition inline-flex items-center space-x-1.5 cursor-pointer"
           >
             <Receipt className="w-3.5 h-3.5 text-[#2450e6]" />
-            <span>Billing Register</span>
+            <span>{isIrdMode ? 'Billing Register' : 'Sales & Bills'}</span>
           </button>
           <button
             type="button"
             onClick={onNewIntake}
-            className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold transition inline-flex items-center space-x-1.5 whitespace-nowrap cursor-pointer shadow-xs"
+            className="px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold transition inline-flex items-center space-x-1.5 whitespace-nowrap cursor-pointer shadow-xs"
           >
             <Plus className="w-4 h-4" />
             <span>New Vehicle Intake</span>
@@ -174,7 +312,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
         <button
           type="button"
           onClick={() => onNavigateTab('jobcards')}
-          className="text-left bg-[#FFFFFF] p-4.5 rounded-xl border border-[#E2E8F0] hover:border-[#2450e6]/50 transition cursor-pointer group"
+          className="text-left bg-[#FFFFFF] p-4 rounded-xl border border-[#E2E8F0] hover:border-[#2450e6]/50 transition cursor-pointer group"
         >
           <div className="flex justify-between items-start">
             <span className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
@@ -184,7 +322,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
               <Car className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-bold text-[#0F172A] font-mono tabular-nums mt-2.5">
+          <div className="text-2xl font-bold text-[#0F172A] font-mono tabular-nums mt-2">
             {activeJobCards.length}
           </div>
           <div className="text-[11px] text-[#64748B] mt-1.5 flex items-center justify-between">
@@ -198,8 +336,8 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
 
         <button
           type="button"
-          onClick={() => onNavigateTab('billing')}
-          className="text-left bg-[#FFFFFF] p-4.5 rounded-xl border border-[#E2E8F0] hover:border-[#16A34A]/50 transition cursor-pointer group"
+          onClick={() => navigateTarget(isIrdMode ? 'billing' : 'sales_billing', 'payments')}
+          className="text-left bg-[#FFFFFF] p-4 rounded-xl border border-[#E2E8F0] hover:border-[#16A34A]/50 transition cursor-pointer group"
         >
           <div className="flex justify-between items-start">
             <span className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
@@ -209,7 +347,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
               <QrCode className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-bold text-[#0F172A] font-mono tabular-nums mt-2.5">
+          <div className="text-2xl font-bold text-[#0F172A] font-mono tabular-nums mt-2">
             Rs. {collectedRevenue.toLocaleString()}
           </div>
           <div className="text-[11px] text-[#64748B] mt-1.5 flex items-center justify-between">
@@ -221,7 +359,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
         <button
           type="button"
           onClick={() => onNavigateTab('accounting')}
-          className="text-left bg-[#FFFFFF] p-4.5 rounded-xl border border-[#E2E8F0] hover:border-[#2450e6]/50 transition cursor-pointer group"
+          className="text-left bg-[#FFFFFF] p-4 rounded-xl border border-[#E2E8F0] hover:border-[#2450e6]/50 transition cursor-pointer group"
         >
           <div className="flex justify-between items-start">
             <span className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
@@ -231,7 +369,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
               <TrendingUp className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-bold text-[#2450e6] font-mono tabular-nums mt-2.5">
+          <div className="text-2xl font-bold text-[#2450e6] font-mono tabular-nums mt-2">
             Rs. {totalVat13Collected.toLocaleString()}
           </div>
           <div className="text-[11px] text-[#64748B] mt-1.5 flex items-center justify-between">
@@ -243,7 +381,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
         <button
           type="button"
           onClick={() => onNavigateTab('inventory')}
-          className="text-left bg-[#FFFFFF] p-4.5 rounded-xl border border-[#E2E8F0] hover:border-[#F59E0B]/60 transition cursor-pointer group"
+          className="text-left bg-[#FFFFFF] p-4 rounded-xl border border-[#E2E8F0] hover:border-[#F59E0B]/60 transition cursor-pointer group"
         >
           <div className="flex justify-between items-start">
             <span className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider">
@@ -253,7 +391,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-bold text-[#D97706] font-mono tabular-nums mt-2.5">
+          <div className="text-2xl font-bold text-[#D97706] font-mono tabular-nums mt-2">
             {lowStockParts.length} SKUs
           </div>
           <div className="text-[11px] text-[#64748B] mt-1.5 flex items-center justify-between">
@@ -263,56 +401,80 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
         </button>
       </div>
 
-      {/* Main Operations Split: Bay Occupancy + Appointments & Warranty */}
+      {/* Main Operations Split: Live Bay Allocation + Appointments & Warranty */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Left 2 Columns: Bay Allocation Matrix */}
+        {/* Left 2 Columns: Live Workshop Bay Allocation */}
         <div className="lg:col-span-2 bg-[#FFFFFF] rounded-xl border border-[#E2E8F0] p-5 space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-2 border-b border-[#E2E8F0] pb-3.5">
-            <div>
-              <h3 className="text-sm font-semibold text-[#0F172A] flex items-center space-x-2">
-                <Wrench className="w-4 h-4 text-[#2450e6]" />
-                <span>Live Workshop Bay Allocation</span>
+            <div className="flex items-center space-x-2">
+              <Wrench className="w-4 h-4 text-[#2450e6]" />
+              <h3 className="text-sm font-semibold text-[#0F172A]">
+                Live Workshop Bay Allocation
               </h3>
-              <p className="text-xs text-[#64748B] mt-0.5">
-                Select any occupied bay to open its active job card and technician tasks.
-              </p>
             </div>
-            <span className="text-xs font-mono tabular-nums font-semibold text-[#2450e6]">
-              {occupiedCount} / {BAYS.length} Bays Occupied
-            </span>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
+              <span className="font-semibold text-[#2450e6]">{occupiedCount} Occupied</span>
+              <span className="text-[#CBD5E1]">·</span>
+              <span className="font-semibold text-[#16A34A]">{availableCount} Available</span>
+              {maintenanceCount > 0 && (
+                <>
+                  <span className="text-[#CBD5E1]">·</span>
+                  <span className="font-semibold text-rose-600">{maintenanceCount} Maintenance</span>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => navigateTarget('admin_settings', 'bays')}
+                className="ml-1 px-2 py-0.5 text-[10px] font-sans font-semibold text-[#475569] hover:text-[#2450e6] bg-[#F8FAFC] border border-[#E2E8F0] rounded cursor-pointer transition"
+              >
+                Manage Bays
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {BAYS.map((b, i) => {
-              const occupyingJc = bayOccupantMap.get(i + 1);
-              const isOccupied = !!occupyingJc;
-
+            {bayViews.map(({ bay, isMaintenance, isOccupied, occupyingJc }) => {
               return (
                 <div
-                  key={b.bay}
-                  onClick={() => occupyingJc && onSelectJobCard(occupyingJc)}
+                  key={bay.id}
+                  onClick={() => {
+                    if (!isMaintenance && occupyingJc) {
+                      onSelectJobCard(occupyingJc);
+                    }
+                  }}
                   className={`p-3.5 rounded-lg border transition-colors ${
-                    isOccupied
+                    isMaintenance
+                      ? 'border-rose-200 bg-rose-50/70 opacity-90 cursor-not-allowed'
+                      : isOccupied
                       ? 'border-[#C7D2FE] bg-[#F8FAFF] cursor-pointer hover:border-[#2450e6]'
                       : 'border-[#E2E8F0] bg-[#F8FAFC]'
                   }`}
                 >
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="text-xs font-semibold text-[#0F172A]">Bay {i + 1}</span>
+                  <div className="flex justify-between items-center gap-1 mb-1">
+                    <span className="text-xs font-semibold text-[#0F172A] truncate">{bay.bayNumber || bay.name}</span>
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold tracking-wide ${
-                        isOccupied
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold tracking-wide shrink-0 ${
+                        isMaintenance
+                          ? 'bg-rose-600 text-white'
+                          : isOccupied
                           ? 'bg-[#2450e6] text-white'
-                          : 'bg-[#E2E8F0] text-[#475569]'
+                          : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
-                      {isOccupied ? 'OCCUPIED' : 'VACANT'}
+                      {isMaintenance ? 'MAINTENANCE' : isOccupied ? 'OCCUPIED' : 'VACANT'}
                     </span>
                   </div>
 
-                  <span className="text-[11px] text-[#64748B] block mb-2.5">{b.type}</span>
+                  <span className="text-[11px] text-[#64748B] block mb-2.5 truncate" title={`${bay.name} — ${bay.type}`}>
+                    {bay.type || bay.name}
+                  </span>
 
-                  {isOccupied && occupyingJc ? (
+                  {isMaintenance ? (
+                    <div className="pt-2 border-t border-rose-200 text-[11px] text-rose-700 font-medium flex items-center space-x-1.5">
+                      <Ban className="w-3.5 h-3.5 shrink-0" />
+                      <span>Unavailable — under maintenance</span>
+                    </div>
+                  ) : isOccupied && occupyingJc ? (
                     <div className="space-y-1 pt-2 border-t border-[#E0E7FF]">
                       <div className="font-mono text-xs font-semibold text-[#0F172A] truncate">
                         {occupyingJc.vehicle.registrationNumber}
@@ -324,9 +486,13 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
                         {occupyingJc.assignedTechnicianName || 'Workshop Tech'}
                       </div>
                     </div>
+                  ) : isOccupied ? (
+                    <div className="pt-2 border-t border-[#E0E7FF] text-[11px] text-[#2450e6] font-medium">
+                      {bay.currentVehicleReg ? `Occupied by ${bay.currentVehicleReg}` : 'Marked Occupied'}
+                    </div>
                   ) : (
-                    <div className="pt-2 border-t border-[#E2E8F0] text-[11px] text-[#94A3B8]">
-                      Available for next vehicle intake
+                    <div className="pt-2 border-t border-[#E2E8F0] text-[11px] text-[#16A34A] font-medium">
+                      Available for vehicle intake
                     </div>
                   )}
                 </div>
@@ -365,7 +531,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
                         {apt.scheduledDate
                           ? new Date(apt.scheduledDate).toLocaleTimeString([], {
                               hour: '2-digit',
-                              minute: '2-digit'
+                              minute: '2-digit',
                             })
                           : 'Scheduled'}
                       </span>
@@ -395,6 +561,68 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Quick Shortcuts Modal Box */}
+      {isShortcutsOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setIsShortcutsOpen(false)}
+        >
+          <div
+            className="bg-[#FFFFFF] rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between bg-[#F8FAFC]">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-lg bg-[#2450e6] text-white flex items-center justify-center">
+                  <Zap className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A]">Workshop Quick Shortcuts</h3>
+                  <p className="text-[11px] text-[#64748B]">Jump directly to the most used workflows</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsShortcutsOpen(false)}
+                className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-[#E2E8F0]/60 transition cursor-pointer"
+                aria-label="Close shortcuts"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[70vh] overflow-y-auto">
+              {shortcutItems.map((item) => {
+                const IconComp = item.icon;
+                return (
+                  <button
+                    key={item.title}
+                    type="button"
+                    onClick={item.onClick}
+                    className="flex items-start space-x-3 p-3 rounded-xl border border-[#E2E8F0] bg-white hover:border-[#2450e6] hover:bg-[#F8FAFF] text-left transition group cursor-pointer"
+                  >
+                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${item.accent}`}>
+                      <IconComp className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-[#0F172A] group-hover:text-[#2450e6] truncate">
+                          {item.title}
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[#94A3B8] group-hover:text-[#2450e6] shrink-0 transition" />
+                      </div>
+                      <p className="text-[11px] text-[#64748B] leading-snug mt-0.5 line-clamp-2">
+                        {item.subtitle}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

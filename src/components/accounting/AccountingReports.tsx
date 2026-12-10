@@ -1,15 +1,22 @@
 import React, { useState, useMemo } from 'react';
 import {
   BankReconciliationEntry,
+  CashierDayCloseRecord,
+  CashierVoucher,
+  ExpenseRecord,
+  FinancialAccount,
   Invoice,
   ManualInvoiceRecord,
+  SalesPaymentReceipt,
   SparePart,
+  SupplierPaymentRecord,
   WorkshopProfile,
   GLAccount,
   GLJournalEntry,
   PurchaseOrder,
   UserRole,
 } from '../../types';
+import { FinancialAccountInput } from '../../utils/allocationEngine';
 import {
   BookOpen,
   FileSpreadsheet,
@@ -40,11 +47,21 @@ import {
 } from '../../utils/accountingEngine';
 
 import { FinancialAccountingExtrasPanel } from './FinancialAccountingExtrasPanel';
+import { FinancialAccountsPanel } from './FinancialAccountsPanel';
+import { DaybookView } from '../billing/DaybookView';
 
 interface AccountingReportsProps {
   invoices: Invoice[];
   manualInvoices?: ManualInvoiceRecord[];
   bankReconciliations?: BankReconciliationEntry[];
+  financialAccounts?: FinancialAccount[];
+  cashierVouchers?: CashierVoucher[];
+  manualSalesPayments?: SalesPaymentReceipt[];
+  supplierPayments?: SupplierPaymentRecord[];
+  expenses?: ExpenseRecord[];
+  cashierDayCloses?: CashierDayCloseRecord[];
+  canManageFinancialAccounts?: boolean;
+  canViewAccountNumber?: boolean;
   parts: SparePart[];
   profile: WorkshopProfile;
   glAccounts: GLAccount[];
@@ -55,12 +72,19 @@ interface AccountingReportsProps {
   onAddJournalEntry?: (entry: GLJournalEntry) => void;
   onAddGLAccount?: (account: GLAccount) => void;
   onUpsertBankRecon?: (entry: BankReconciliationEntry) => void;
+  onSaveFinancialAccount?: (input: FinancialAccountInput, existingId?: string) => { success: boolean; error?: string };
+  onToggleFinancialAccountActive?: (accountId: string) => { success: boolean; error?: string };
+  onDeleteFinancialAccount?: (accountId: string) => { success: boolean; error?: string };
+  onAddCashierVoucher?: (voucher: CashierVoucher) => void;
+  onCloseCashierDay?: (record: CashierDayCloseRecord) => { success: boolean; error?: string } | void;
   userRole: UserRole;
   externalSubTab?: string;
   onSubTabChange?: (subTab: string) => void;
 }
 
 type AccountingTab =
+  | 'cashier_daybook'
+  | 'financial_accounts'
   | 'vat_sales'
   | 'vat_purchases'
   | 'vat_return'
@@ -68,6 +92,8 @@ type AccountingTab =
   | 'cash_bank_vouchers'
   | 'journal_entries'
   | 'cash_bank_books'
+  | 'cash_book'
+  | 'bank_book'
   | 'account_ledger'
   | 'trial_balance'
   | 'ar_ap'
@@ -77,6 +103,8 @@ type AccountingTab =
   | 'cash_flow';
 
 const VALID_ACCOUNTING_TABS: AccountingTab[] = [
+  'cashier_daybook',
+  'financial_accounts',
   'vat_sales',
   'vat_purchases',
   'vat_return',
@@ -84,6 +112,8 @@ const VALID_ACCOUNTING_TABS: AccountingTab[] = [
   'cash_bank_vouchers',
   'journal_entries',
   'cash_bank_books',
+  'cash_book',
+  'bank_book',
   'account_ledger',
   'trial_balance',
   'ar_ap',
@@ -97,6 +127,14 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
   invoices = [],
   manualInvoices = [],
   bankReconciliations = [],
+  financialAccounts = [],
+  cashierVouchers = [],
+  manualSalesPayments = [],
+  supplierPayments = [],
+  expenses = [],
+  cashierDayCloses = [],
+  canManageFinancialAccounts = true,
+  canViewAccountNumber = false,
   profile,
   glAccounts = [],
   journalEntries = [],
@@ -106,20 +144,33 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
   onAddJournalEntry,
   onAddGLAccount,
   onUpsertBankRecon,
+  onSaveFinancialAccount,
+  onToggleFinancialAccountActive,
+  onDeleteFinancialAccount,
+  onAddCashierVoucher,
+  onCloseCashierDay,
+  userRole,
   externalSubTab,
   onSubTabChange,
 }) => {
-  const [activeTab, setActiveTab] = useState<AccountingTab>('gl_accounts');
+  const [activeTab, setActiveTab] = useState<AccountingTab>(() =>
+    externalSubTab && VALID_ACCOUNTING_TABS.includes(externalSubTab as AccountingTab)
+      ? (externalSubTab as AccountingTab)
+      : 'cashier_daybook'
+  );
 
   React.useEffect(() => {
     if (externalSubTab && VALID_ACCOUNTING_TABS.includes(externalSubTab as AccountingTab)) {
-      setActiveTab(externalSubTab as AccountingTab);
+      setActiveTab((prev) =>
+        prev === externalSubTab ? prev : (externalSubTab as AccountingTab)
+      );
     }
   }, [externalSubTab]);
 
-  React.useEffect(() => {
-    onSubTabChange?.(activeTab);
-  }, [activeTab]);
+  const selectTab = (tab: AccountingTab) => {
+    setActiveTab(tab);
+    onSubTabChange?.(tab);
+  };
 
   // Filter & Search States
   const [searchQuery, setSearchQuery] = useState('');
@@ -636,10 +687,13 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
   };
 
   const tabs: { id: AccountingTab; label: string; tag: string; icon: any }[] = [
-    { id: 'gl_accounts', label: 'Chart of Accounts', tag: 'COA', icon: BookOpen },
-    { id: 'cash_bank_vouchers', label: 'Cash & Bank Vouchers', tag: 'CBV', icon: Receipt },
+    { id: 'cashier_daybook', label: 'Cashier Day Book', tag: 'Drawer', icon: Receipt },
+    { id: 'financial_accounts', label: 'Cash & Bank Accounts', tag: 'Master', icon: Layers },
+    { id: 'cash_book', label: 'Cash Book', tag: 'Cash', icon: BookOpen },
+    { id: 'bank_book', label: 'Bank Book', tag: 'Bank', icon: BookOpen },
+    { id: 'cash_bank_vouchers', label: 'Vouchers & Transfers', tag: 'CBV', icon: Receipt },
     { id: 'journal_entries', label: 'Journal Vouchers', tag: 'JV', icon: FileSpreadsheet },
-    { id: 'cash_bank_books', label: 'Cash & Bank Books', tag: 'Books', icon: BookOpen },
+    { id: 'gl_accounts', label: 'Chart of Accounts', tag: 'COA', icon: BookOpen },
     { id: 'account_ledger', label: 'Account Ledger', tag: 'GL', icon: Layers },
     { id: 'trial_balance', label: 'Trial Balance', tag: trialBalanceData.isBalanced ? 'Tallied' : 'Check', icon: CheckCircle2 },
     { id: 'ar_ap', label: 'AR & AP Aging', tag: 'Aging', icon: Layers },
@@ -652,21 +706,17 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
     { id: 'vat_return', label: 'VAT Return (VAT-01)', tag: 'Sched 10', icon: ShieldCheck },
   ];
 
+  const activeTabLabel = tabs.find((t) => t.id === activeTab)?.label || 'Finance & Accounting';
+
   return (
-    <div className="space-y-5">
-      {/* Header Banner */}
-      <div className="bg-[#FFFFFF] p-4 sm:p-5 rounded-xl border border-[#E2E8F0] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
+    <div className="space-y-4">
+      {/* Compact Sub-Tab Header & Actions */}
+      {activeTab !== 'financial_accounts' && (
+        <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base sm:text-lg font-bold text-[#0F172A]">
-              Financial Accounting, General Ledger &amp; Statutory Statements
+            <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+              {activeTabLabel}
             </h2>
-            <span className="px-2 py-0.5 rounded bg-sky-50 text-[#0284C7] border border-sky-200 text-[10px] font-bold">
-              FY {profile.fiscalYear} B.S.
-            </span>
-            <span className="px-2 py-0.5 rounded bg-blue-50 text-[#2450e6] border border-blue-200 text-[10px] font-bold">
-              {isIrdMode ? 'Shared Engine · IRD + Manual' : 'Shared Engine · Non-IRD Full Accounting'}
-            </span>
             <span
               className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
                 trialBalanceData.isBalanced && balanceSheetData.isBalanced
@@ -674,45 +724,40 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                   : 'bg-red-50 text-[#DC2626] border-red-200'
               }`}
             >
-              {trialBalanceData.isBalanced && balanceSheetData.isBalanced
-                ? 'Books Audited & Balanced'
-                : 'Reconciliation Required'}
+              {trialBalanceData.isBalanced && balanceSheetData.isBalanced ? 'Balanced' : 'Check Balance'}
             </span>
           </div>
-          <p className="text-xs text-[#64748B] mt-1">
-            {profile.name} • PAN/VAT: <span className="font-mono font-semibold text-[#0F172A]">{profile.panVatNumber}</span> • Unified Double-Entry Accrual Engine ({manualInvoices.length} Manual + {invoices.length} IRD Invoices)
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => {
-              setPrintModalType(
-                activeTab === 'vat_purchases'
-                  ? 'purchase'
-                  : activeTab === 'vat_return'
-                  ? 'vat_return'
-                  : 'sales'
-              );
-              setIsPrintModalOpen(true);
-            }}
-            className="px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Print IRD Registers (A4)</span>
-          </button>
-
-          {onAddJournalEntry && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => setIsNewVoucherModalOpen(true)}
-              className="px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
+              onClick={() => {
+                setPrintModalType(
+                  activeTab === 'vat_purchases'
+                    ? 'purchase'
+                    : activeTab === 'vat_return'
+                    ? 'vat_return'
+                    : 'sales'
+                );
+                setIsPrintModalOpen(true);
+              }}
+              className="px-3 py-1.5 bg-white hover:bg-slate-50 text-[#0F172A] border border-[#CBD5E1] rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Post Journal Voucher</span>
+              <Printer className="w-3.5 h-3.5 text-[#2450e6]" />
+              <span>Print IRD Registers</span>
             </button>
-          )}
+
+            {onAddJournalEntry && (
+              <button
+                onClick={() => setIsNewVoucherModalOpen(true)}
+                className="px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Post Journal Voucher</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* KPI Strip: Net Turnover, Net Output VAT, Claimable ITC, Net VAT Position */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1291,7 +1336,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                           <button
                             onClick={() => {
                               setSelectedLedgerAccountCode(acc.accountCode);
-                              setActiveTab('account_ledger');
+                              selectTab('account_ledger');
                             }}
                             className="px-2.5 py-1 text-[11px] text-[#0284C7] hover:bg-sky-50 border border-sky-200 rounded-lg font-semibold"
                           >
@@ -1939,8 +1984,46 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
         </div>
       )}
 
+      {activeTab === 'cashier_daybook' && (
+        <DaybookView
+          invoices={invoices}
+          cashierVouchers={cashierVouchers}
+          financialAccounts={financialAccounts}
+          manualSalesPayments={manualSalesPayments}
+          supplierPayments={supplierPayments}
+          expenses={expenses}
+          cashierDayCloses={cashierDayCloses}
+          isIrdMode={isIrdMode}
+          profile={profile}
+          userRole={userRole}
+          currentUserName={currentUserName}
+          onAddCashierVoucher={onAddCashierVoucher}
+          onCloseCashierDay={onCloseCashierDay}
+        />
+      )}
+
+      {activeTab === 'financial_accounts' && (
+        <FinancialAccountsPanel
+          financialAccounts={financialAccounts}
+          glAccounts={glAccounts}
+          canManage={canManageFinancialAccounts}
+          canViewAccountNumber={canViewAccountNumber}
+          onSaveAccount={
+            onSaveFinancialAccount ||
+            (() => ({ success: false, error: 'Account management handler not wired.' }))
+          }
+          onToggleActive={
+            onToggleFinancialAccountActive ||
+            (() => ({ success: false, error: 'Account toggle handler not wired.' }))
+          }
+          onDeleteAccount={onDeleteFinancialAccount}
+        />
+      )}
+
       {(activeTab === 'cash_bank_vouchers' ||
         activeTab === 'cash_bank_books' ||
+        activeTab === 'cash_book' ||
+        activeTab === 'bank_book' ||
         activeTab === 'bank_recon' ||
         activeTab === 'cash_flow') && (
         <FinancialAccountingExtrasPanel
@@ -1949,11 +2032,16 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
           glAccounts={glAccounts}
           journalEntries={journalEntries}
           bankReconciliations={bankReconciliations}
+          financialAccounts={financialAccounts}
+          canViewAccountNumber={canViewAccountNumber}
+          canManageFinancialAccounts={canManageFinancialAccounts}
           invoices={invoices}
           manualInvoices={manualInvoices}
           purchaseOrders={purchaseOrders}
           currentUserName={currentUserName}
           onAddJournalEntry={onAddJournalEntry}
+          onAddGLAccount={onAddGLAccount}
+          onSaveFinancialAccount={onSaveFinancialAccount}
           onUpsertBankRecon={onUpsertBankRecon}
         />
       )}

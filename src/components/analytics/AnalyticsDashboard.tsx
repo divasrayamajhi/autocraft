@@ -103,17 +103,19 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
   const safeWarrantyClaims = Array.isArray(warrantyClaims) ? warrantyClaims : [];
 
   const [period, setPeriod] = useState<PeriodFilter>('all');
-  const [activeSubTab, setActiveSubTab] = useState<AnalyticsSubTab>('overview');
+  const [activeSubTab, setActiveSubTab] = useState<AnalyticsSubTab>(() =>
+    externalSubTab && VALID_ANALYTICS_SUBTABS.includes(externalSubTab as AnalyticsSubTab)
+      ? (externalSubTab as AnalyticsSubTab)
+      : 'overview'
+  );
 
   React.useEffect(() => {
     if (externalSubTab && VALID_ANALYTICS_SUBTABS.includes(externalSubTab as AnalyticsSubTab)) {
-      setActiveSubTab(externalSubTab as AnalyticsSubTab);
+      setActiveSubTab((prev) =>
+        prev === externalSubTab ? prev : (externalSubTab as AnalyticsSubTab)
+      );
     }
   }, [externalSubTab]);
-
-  React.useEffect(() => {
-    onSubTabChange?.(activeSubTab);
-  }, [activeSubTab]);
 
   // --- PERIOD-FILTERED INVOICES & JOB CARDS ---
   const { periodInvoices, periodJobCards } = useMemo(() => {
@@ -483,29 +485,32 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Clean Minimal Analytics Header */}
-      <div className="bg-[#FFFFFF] p-5 rounded-xl border border-[#E2E8F0] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0284C7]">
-            Workshop Intelligence · FY {profile?.fiscalYear || '2081/82'}
-          </p>
-          <h2 className="text-xl font-bold text-[#0F172A] mt-0.5 tracking-tight">
-            Business Intelligence &amp; Performance Analytics
-          </h2>
-          <p className="text-xs text-[#64748B] max-w-2xl mt-1">
-            Real-time analytics on revenue velocity, bay occupancy, technician labor productivity, IRD 13% VAT reconciliation, and inventory turnover.
-          </p>
-        </div>
+    <div className="space-y-4">
+      {/* Compact Active Sub-Tab Header & Controls */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+        <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+          {
+            (
+              {
+                overview: 'Executive Dashboard',
+                revenue: 'Revenue & 13% VAT BI',
+                operations: 'Bay Operations & SLA',
+                technicians: 'Technician Leaderboard',
+                inventory: 'Spares Velocity & ABC',
+                claims: 'OEM Warranty Claims',
+              } as Record<AnalyticsSubTab, string>
+            )[activeSubTab]
+          }
+        </h2>
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Period Selector */}
-          <div className="bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg p-1 flex flex-wrap items-center gap-1 text-xs">
+          <div className="bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg p-0.5 flex flex-wrap items-center gap-0.5 text-xs">
             {(['today', 'week', 'month', 'quarter', 'fiscal_year', 'all'] as PeriodFilter[]).map((p) => (
               <button
                 key={p}
                 onClick={() => setPeriod(p)}
-                className={`px-2.5 py-1.5 rounded-md font-semibold capitalize transition ${
+                className={`px-2 py-1 rounded-md font-semibold capitalize transition cursor-pointer ${
                   period === p
                     ? 'bg-[#2450e6] text-white'
                     : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#FFFFFF]'
@@ -518,7 +523,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
 
           <button
             onClick={handleExportCSV}
-            className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-[#FFFFFF] hover:bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] rounded-lg text-xs font-semibold transition"
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#FFFFFF] hover:bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] rounded-lg text-xs font-semibold transition cursor-pointer"
             title="Download CSV report"
           >
             <Download className="w-3.5 h-3.5 text-[#0EA5E9]" />
@@ -657,23 +662,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
         </div>
       </div>
 
-      {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
-      <div className="border-b border-slate-200 pb-2.5">
-        <h3 className="text-base font-bold text-[#0F172A] tracking-tight">
-          {
-            (
-              {
-                overview: 'Executive Dashboard',
-                revenue: 'Revenue & 13% VAT BI',
-                operations: 'Bay Operations & SLA',
-                technicians: 'Technician Leaderboard',
-                inventory: 'Spares Velocity & ABC',
-                claims: 'OEM Warranty Claims',
-              } as Record<AnalyticsSubTab, string>
-            )[activeSubTab]
-          }
-        </h3>
-      </div>
+
 
       {/* SUBTAB 1: EXECUTIVE DASHBOARD */}
       {activeSubTab === 'overview' && (
@@ -703,8 +692,8 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
                 </div>
               </div>
 
-              <div className="h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
+              <div className="h-72 w-full min-w-0 overflow-hidden">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={60}>
                   <AreaChart data={revenueTrendData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                     <defs>
                       <linearGradient id="colorParts" x1="0" y1="0" x2="0" y2="1">
@@ -741,8 +730,8 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
                 <h3 className="text-sm font-bold text-slate-900">Service Mix Breakdown</h3>
                 <p className="text-xs text-slate-500">Revenue share by repair type</p>
 
-                <div className="h-52 w-full mt-2">
-                  <ResponsiveContainer width="100%" height="100%">
+                <div className="h-52 w-full mt-2 min-w-0 overflow-hidden">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={60}>
                     <PieChart>
                       <Pie
                         data={serviceCategoryData}
@@ -919,8 +908,8 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
             <h3 className="text-sm font-bold text-slate-900 mb-1">Monthly Financial Trajectory (NPR)</h3>
             <p className="text-xs text-slate-500 mb-4">Total billings split between Labor and Genuine Spare Parts</p>
             
-            <div className="h-80 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="h-80 w-full min-w-0 overflow-hidden">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={60}>
                 <BarChart data={revenueTrendData} margin={{ top: 20, right: 20, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#64748b' }} />
