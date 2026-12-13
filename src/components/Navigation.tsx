@@ -478,7 +478,7 @@ export const Navigation: React.FC<NavigationProps> = ({
     if (tone === 'danger' || tone === 'amber') {
       return 'bg-[#EF4444] text-white';
     }
-    return 'bg-[#F4F2FF] text-[#6347F5] border border-[#E4DEFF]';
+    return 'bg-[#EEF2FF] text-[#2450e6] border border-[#C7D2FE]';
   };
 
   const renderSidebarContent = () => (
@@ -522,7 +522,7 @@ export const Navigation: React.FC<NavigationProps> = ({
           <button
             type="button"
             onClick={onToggleCollapse}
-            className="hidden lg:inline-flex items-center justify-center w-6 h-6 rounded-md bg-white border border-[#E5E7EB] text-[#6B7280] hover:text-[#6347F5] hover:border-[#C4B5FD] shadow-[0_1px_3px_rgba(16,24,40,0.08)] transition absolute top-5 -right-3 z-50 cursor-pointer"
+            className="hidden lg:inline-flex items-center justify-center w-6 h-6 rounded-md bg-white border border-[#E5E7EB] text-[#6B7280] hover:text-[#2450e6] hover:border-[#A5B4FC] shadow-[0_1px_3px_rgba(16,24,40,0.08)] transition absolute top-5 -right-3 z-50 cursor-pointer"
             title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
@@ -543,7 +543,7 @@ export const Navigation: React.FC<NavigationProps> = ({
               value={navSearch}
               onChange={(e) => setNavSearch(e.target.value)}
               placeholder="Search menu..."
-              className="w-full h-9 pl-8 pr-10 rounded-lg bg-white border border-[#E5E7EB] text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+              className="w-full h-9 pl-8 pr-10 rounded-lg bg-white border border-[#E5E7EB] text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
             />
             {navSearch ? (
               <button
@@ -597,7 +597,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                     {isActive && (
                       <span
                         aria-hidden="true"
-                        className="absolute -left-3 top-2 bottom-2 w-[3px] rounded-r-full bg-[#6347F5]"
+                        className="absolute -left-3 top-2 bottom-2 w-[3px] rounded-r-full bg-[#2450e6]"
                       />
                     )}
 
@@ -625,7 +625,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                           <Icon
                             className={`w-[17px] h-[17px] flex-shrink-0 transition-colors ${
                               isActive
-                                ? 'text-[#6347F5]'
+                                ? 'text-[#2450e6]'
                                 : 'text-[#6B7280] group-hover:text-[#111827]'
                             }`}
                           />
@@ -689,7 +689,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                               }}
                               className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] leading-snug text-left transition-colors cursor-pointer ${
                                 isSubActive
-                                  ? 'bg-[#F4F2FF] text-[#6347F5] font-semibold'
+                                  ? 'bg-[#EEF2FF] text-[#2450e6] font-semibold'
                                   : 'text-[#6B7280] hover:text-[#111827] hover:bg-white/80 font-medium'
                               }`}
                             >
@@ -721,7 +721,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                 FY <span className="font-mono tabular-nums">{profile?.fiscalYear || '2081/82'}</span> · {isCloudSynced ? 'Synced' : 'Pending'}
               </span>
             </div>
-            <span className="text-[11px] text-[#6347F5] font-semibold shrink-0">Backup</span>
+            <span className="text-[11px] text-[#2450e6] font-semibold shrink-0">Backup</span>
           </button>
         )}
 
@@ -732,7 +732,7 @@ export const Navigation: React.FC<NavigationProps> = ({
             } rounded-xl bg-white border border-[#E8EBF0] shadow-[0_1px_2px_rgba(16,24,40,0.03)]`}
           >
             <div className={`flex items-center min-w-0 ${isCollapsed ? 'lg:justify-center' : 'space-x-2.5'}`}>
-              <div className="relative w-8 h-8 rounded-full bg-gradient-to-br from-[#6347F5] to-[#8B74F9] text-white flex items-center justify-center font-bold text-[11px] uppercase flex-shrink-0">
+              <div className="relative w-8 h-8 rounded-full bg-gradient-to-br from-[#2450e6] to-[#8B74F9] text-white flex items-center justify-center font-bold text-[11px] uppercase flex-shrink-0">
                 {currentUser.name
                   .split(' ')
                   .map((p) => p[0])

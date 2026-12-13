@@ -1085,7 +1085,7 @@ export const DataMigrationCentre: React.FC<DataMigrationCentreProps> = ({
 
               <div className="w-full h-2 bg-[#F1F5F9] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-[#0EA5E9] transition-all duration-300"
+                  className="h-full bg-[#2450e6] transition-all duration-300"
                   style={{ width: `${executionProgress}%` }}
                 />
               </div>

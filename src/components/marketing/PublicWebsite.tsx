@@ -3,8 +3,11 @@ import {
   ArrowRight,
   BarChart3,
   Building2,
+  Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  FileSpreadsheet,
   Globe,
   Layers,
   Lock,
@@ -16,11 +19,9 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import heroEnterpriseImg from '../../assets/images/hero_enterprise_service_center_1797144911544.jpg';
-import partsWarehouseImg from '../../assets/images/parts_supply_warehouse_1797144911359.jpg';
 import advisorDeskImg from '../../assets/images/service_advisor_command_1797144911248.jpg';
-import workshopFloorImg from '../../assets/images/hero_autocraft_workshop_1795661323683.jpg';
-import diagnosticBayImg from '../../assets/images/feature_diagnostic_bay_1795661326164.jpg';
+import partsWarehouseImg from '../../assets/images/parts_supply_warehouse_1797144911359.jpg';
+import heroEnterpriseImg from '../../assets/images/hero_enterprise_service_center_1797144911544.jpg';
 import { APP_ROOT_DOMAIN, normalizeCompanySlug } from '../../services/apiClient';
 import { BrandLogo } from '../common/BrandLogo';
 
@@ -29,284 +30,257 @@ interface PublicWebsiteProps {
   onOpenDeveloperLogin: () => void;
 }
 
-type SolutionKey = 'workshop' | 'inventory' | 'finance' | 'customer' | 'reporting';
+type FlowPreviewKey = 'invoice' | 'inventory' | 'daybook';
 
-interface SolutionDomain {
-  key: SolutionKey;
+interface FlowPreviewData {
+  key: FlowPreviewKey;
   tabLabel: string;
-  indexLabel: string;
-  headline: string;
+  docTitle: string;
+  category: string;
+  reference: string;
   summary: string;
-  image: string;
-  imageAlt: string;
-  imageCaption: string;
-  metricValue: string;
-  metricLabel: string;
-  capabilities: Array<{ title: string; detail: string }>;
-  icon: React.ComponentType<{ className?: string }>;
+  lines: Array<{ label: string; value: string }>;
+  footerTag: string;
 }
 
-const SOLUTION_DOMAINS: SolutionDomain[] = [
+interface ParallaxState {
+  scrollProgress: number;
+  heroShift: number;
+  flowShift: number;
+  featuresShift: number;
+  workshopsShift: number;
+  editionsShift: number;
+  enabled: boolean;
+}
+
+const INITIAL_PARALLAX: ParallaxState = {
+  scrollProgress: 0,
+  heroShift: 0,
+  flowShift: 0,
+  featuresShift: 0,
+  workshopsShift: 0,
+  editionsShift: 0,
+  enabled: false,
+};
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+/**
+ * Computes a normalized signed progress (-1 to +1) representing where an element
+ * sits relative to the viewport center: -1 below center, 0 centered, +1 above center.
+ */
+const getSectionCenterOffset = (el: HTMLElement | null, vh: number): number => {
+  if (!el || vh <= 0) return 0;
+  const rect = el.getBoundingClientRect();
+  const elementCenter = rect.top + rect.height * 0.5;
+  const viewportCenter = vh * 0.5;
+  const travel = vh * 0.75 + rect.height * 0.35;
+  return clamp((viewportCenter - elementCenter) / Math.max(travel, 1), -1, 1);
+};
+
+const FLOW_PREVIEWS: FlowPreviewData[] = [
   {
-    key: 'workshop',
-    tabLabel: 'Service & Bays',
-    indexLabel: '01 · Service Bay & Job Card Operations',
-    headline: 'Coordinate every vehicle from reception intake to locked exit gate pass.',
+    key: 'invoice',
+    tabLabel: 'Job Card → IRD Invoice',
+    docTitle: 'Tax Invoice & Exit Gate Pass #INV-82-1094',
+    category: 'Finance & 13% VAT',
+    reference: 'JC-2082-0418 · Bay 04 · Ba 21 Cha 4820',
     summary:
-      'Connect multi-brand vehicle check-in, live hydraulic bay availability, technician labor assignments, parts requisitions, and post-billing closure locks in one chronological service timeline.',
-    image: advisorDeskImg,
-    imageAlt: 'Automotive service advisors greeting a vehicle owner at a modern reception counter overlooking service bays',
-    imageCaption: 'Front-desk reception synced directly to active service bays',
-    metricValue: '94.8%',
-    metricLabel: 'Average bay dispatch utilization across multi-bay service floors',
-    capabilities: [
-      {
-        title: 'Live Bay Occupancy Controls',
-        detail: 'Occupied or maintenance-flagged bays lock automatically during intake assignment so bays are never double-booked.',
-      },
-      {
-        title: 'Instant Plate, VIN & Passenger UID Lookup',
-        detail: 'Pull owner records, chassis and engine numbers, prior odometer logs, and open recommendations in seconds.',
-      },
-      {
-        title: 'Sealed Delivery & Audited Re-Open',
-        detail: 'Completed job cards seal automatically after invoicing and exit gate pass clearance, with Admin-only audited re-open.',
-      },
-      {
-        title: 'Integrated Customer Pickup Alerts',
-        detail: 'Notify owners automatically when vehicles move to ready-for-delivery status with transparent estimate breakdowns.',
-      },
+      'Advisor closed periodic maintenance and front brake assembly. 13% VAT calculated automatically, Fonepay payment reconciled, and job card sealed with exit gate pass.',
+    lines: [
+      { label: 'Taxable Subtotal', value: 'NPR 43,000.00' },
+      { label: 'Nepal IRD VAT (13%)', value: 'NPR 5,590.00' },
+      { label: 'Posted Ledger Total', value: 'NPR 48,590.00' },
     ],
-    icon: Wrench,
+    footerTag: 'Auto-posted to Sales, VAT & GL',
   },
   {
     key: 'inventory',
-    tabLabel: 'Parts & Supply Chain',
-    indexLabel: '02 · Spare Parts Master, Procurement & OTC Counter',
-    headline: 'Keep OEM stock, supplier bills, and bay issues synchronized to the unit.',
+    tabLabel: 'Requisition → Live Stock',
+    docTitle: 'OEM Parts Issue & Valuation Update',
+    category: 'Inventory & Supply',
+    reference: 'REQ-0912 · Bin A12-4 · 6 SKUs',
     summary:
-      'Manage SKU and HSN catalogs, shelf bin locations, vendor purchase orders, GRN stock receipts, direct job card issues, walk-in over-the-counter sales, and audited stock returns.',
-    image: partsWarehouseImg,
-    imageAlt: 'Technician scanning barcode labels inside an organized automotive OEM spare parts warehouse',
-    imageCaption: 'Barcode-indexed OEM bins linked to job card issue and counter sales',
-    metricValue: 'Zero Lag',
-    metricLabel: 'Real-time inventory deduction on job card requisition and OTC billing',
-    capabilities: [
-      {
-        title: 'OEM SKU, Barcode & Bin Indexing',
-        detail: 'Search parts by OEM code, vehicle brand compatibility, or shelf bin with instant cost and margin checks.',
-      },
-      {
-        title: 'Full Purchase Order to Payable Chain',
-        detail: 'Link supplier POs, goods receipt notes, purchase returns, and supplier payable ledgers with zero re-entry.',
-      },
-      {
-        title: 'Over-the-Counter Parts & Quotations',
-        detail: 'Generate parts estimates, convert to walk-in counter invoices, and process controlled stock return notes.',
-      },
-      {
-        title: 'Automated Low-Stock Reorder Alerts',
-        detail: 'Flag fast-moving lubricants, filters, and brake kits before bay turnaround slows down.',
-      },
+      'Technician parts requisition deducted synthetic oil, OEM brake pads, and cabin filter directly from bin balances while flagging 2 low-stock reorder alerts.',
+    lines: [
+      { label: 'SKUs Issued to Bay 04', value: '6 Units' },
+      { label: 'Stock Variance', value: '0.0%' },
+      { label: 'Reorder Queue Triggered', value: '2 Parts' },
     ],
+    footerTag: 'Synced with Parts Master & POs',
+  },
+  {
+    key: 'daybook',
+    tabLabel: 'Shift → Cashier Day Book',
+    docTitle: 'Daily Shift Close & Bank Reconciliation',
+    category: 'Accounting & Controls',
+    reference: '2082-08-27 B.S. · Shift Counter 01',
+    summary:
+      'Evening cashier balanced physical cash drawer, Fonepay QR transfers, and connectIPS settlements into an immutable append-only General Ledger voucher.',
+    lines: [
+      { label: 'Cash + Fonepay + connectIPS', value: 'NPR 2,84,650.00' },
+      { label: 'Unreconciled Variance', value: 'NPR 0.00' },
+      { label: 'Ledger Integrity', value: 'Append-Only' },
+    ],
+    footerTag: 'Locked & Auditable in Trial Balance',
+  },
+];
+
+const CLARITY_PILLARS = [
+  {
+    number: '01',
+    title: 'Service Bays & Job Cards',
+    summary:
+      'Lock occupied or maintenance bays automatically, look up vehicles by plate or VIN, assign technicians, and seal delivered jobs with gate passes.',
+    metric: '94.8% bay dispatch rate',
+    icon: Wrench,
+  },
+  {
+    number: '02',
+    title: 'OEM Spare Parts & Supply',
+    summary:
+      'Index parts by OEM SKU, HSN, and bin location. Connect supplier purchase orders, GRN stock receipts, bay requisitions, and walk-in OTC sales.',
+    metric: 'Zero-lag bin deduction',
     icon: Package,
   },
   {
-    key: 'finance',
-    tabLabel: 'Finance & IRD Tax',
-    indexLabel: '03 · Nepal 13% VAT, CBMS & Double-Entry Accounting',
-    headline: 'Close every shift with audit-ready Nepali accounting and statutory VAT books.',
+    number: '03',
+    title: 'Nepal IRD 13% VAT & GL',
     summary:
-      'Issue sequential IRD tax invoices and credit notes with 13% VAT calculation, synchronized Bikram Sambat dates, Cashier Day Books, custom Cash/Bank accounts, and automated double-entry GL posting.',
-    image: workshopFloorImg,
-    imageAlt: 'Clean multi-brand automotive workshop floor connected to digital billing and accounting ledgers',
-    imageCaption: 'Every job invoice posts automatically into Cash, Bank, VAT, and GL books',
-    metricValue: '13% VAT',
-    metricLabel: 'Sequential IRD CBMS billing, B.S. fiscal mapping & live Trial Balance',
-    capabilities: [
-      {
-        title: 'Flexible IRD CBMS or Non-IRD Mode',
-        detail: 'Run full IRD electronic tax invoicing with PAN validation or streamlined manual sales registers per tenant.',
-      },
-      {
-        title: 'Append-Only Posted Ledger Integrity',
-        detail: 'Posted journal entries, VAT registers, and cashier vouchers are immutable—corrections post clean reversing entries.',
-      },
-      {
-        title: 'Custom Cash, Bank & Digital Wallets',
-        detail: 'Track Cash drawers, commercial bank accounts, Fonepay, and connectIPS settlements with daily shift close verification.',
-      },
-      {
-        title: 'Automated Trial Balance & P&L',
-        detail: 'Derive live General Ledger balances deterministically from posted vouchers with full drill-down visibility.',
-      },
-    ],
+      'Generate sequential CBMS tax invoices or manual registers with dual B.S./A.D. dates, Cashier Day Books, and append-only Trial Balance & P&L.',
+    metric: '13% VAT & B.S. native',
     icon: Receipt,
   },
   {
-    key: 'customer',
-    tabLabel: 'Customer & Claims',
-    indexLabel: '04 · Vehicle Garages, Warranty & Insurance Lifecycles',
-    headline: 'Maintain one lifetime service and ledger dossier for every customer vehicle.',
+    number: '04',
+    title: '50+ Enterprise Reports',
     summary:
-      'Combine multi-vehicle customer garages, chronological Debit/Credit customer ledgers, OEM warranty claim approvals, insurance estimates, and scheduled maintenance reminders.',
-    image: diagnosticBayImg,
-    imageAlt: 'Automotive technician inspecting vehicle diagnostics and service records inside a clean service bay',
-    imageCaption: 'Complete vehicle service history, claims, and Dr/Cr statements in one view',
-    metricValue: '360° Record',
-    metricLabel: 'Unified vehicle history, OEM claims, insurance approvals & customer ledger',
-    capabilities: [
-      {
-        title: 'Individual Customer Financial Ledgers',
-        detail: 'Drill directly from aging and payment reports into full chronological Debit/Credit customer statements.',
-      },
-      {
-        title: 'Multi-Vehicle Garage Profiles',
-        detail: 'Track corporate fleet accounts and individual owners with odometer curves and next-service due dates.',
-      },
-      {
-        title: 'OEM Warranty Claim Tracking',
-        detail: 'Log defective parts, claim references, approval stages, and credit reimbursements without spreadsheet gaps.',
-      },
-      {
-        title: 'Insurance Repair Workflow',
-        detail: 'Track surveyor estimates, insurer approvals, policy deductibles, and split customer/insurer billing.',
-      },
-    ],
-    icon: ShieldCheck,
-  },
-  {
-    key: 'reporting',
-    tabLabel: 'Enterprise Reporting',
-    indexLabel: '05 · Read-Only Intelligence Across Every Department',
-    headline: 'Deliver instant management visibility with 50+ structured ERP reports.',
-    summary:
-      'Give owners, accountants, and service managers read-only reporting across Finance, Sales, Purchase, Inventory, and Service—complete with dual A.D./B.S. filters and CSV, Excel, and PDF exports.',
-    image: heroEnterpriseImg,
-    imageAlt: 'Wide architectural view of a modern multi-brand automotive enterprise facility',
-    imageCaption: '50+ role-gated reports with saved searches, favorites, and instant exports',
-    metricValue: '50+ Reports',
-    metricLabel: 'Role-gated financial, tax, stock valuation, aging & service reports',
-    capabilities: [
-      {
-        title: 'Finance & Statutory Registers',
-        detail: 'Run Trial Balance, Profit & Loss, Cash/Bank Book, Aged Receivables & Payables, and IRD VAT registers.',
-      },
-      {
-        title: 'Sales, Margin & Purchase Analysis',
-        detail: 'Inspect bill summaries, customer payment histories, vendor purchase registers, and parts profitability.',
-      },
-      {
-        title: 'Stock Valuation & Movement Ledger',
-        detail: 'Audit opening, received, issued, and closing stock balances by SKU, warehouse bin, and date range.',
-      },
-      {
-        title: 'Dual A.D. / B.S. Fiscal Filtering',
-        detail: 'Filter every report by Nepali fiscal year presets, custom date spans, and user-level access permissions.',
-      },
-    ],
+      'Filter read-only Finance, Sales, Purchase, Inventory, and Service reports by Nepali fiscal year and export clean CSV, Excel, or PDF statements.',
+    metric: 'Role-gated BI exports',
     icon: BarChart3,
   },
 ];
 
-const INDUSTRY_FORMATS = [
+const FAQ_ITEMS = [
   {
-    index: '01',
-    span: 'lg:col-span-7',
-    surface: 'bg-[#F7F8FA]',
-    category: 'Authorized & Multi-Brand Centers',
-    title: 'High-Volume Service Bay Operations',
-    description:
-      'Built for 6 to 30+ bay dealerships handling simultaneous periodic maintenance, mechanical overhauls, bodyshop estimates, and strict OEM delivery handovers.',
-    points: [
-      'Real-time lift and bay capacity locking',
-      'Technician labor efficiency and job status tracking',
-      'Admin-governed closure locks & exit gate passes',
-    ],
+    question: 'Does every workshop get its own isolated cloud subdomain?',
+    answer: `Yes. Every onboarded company is provisioned at <company>.${APP_ROOT_DOMAIN} with strictly isolated tenant data rules, independent PAN/VAT registration, custom staff accounts, and separate financial ledgers.`,
   },
   {
-    index: '02',
-    span: 'lg:col-span-5',
-    surface: 'bg-[#FFFFFF]',
-    category: 'Independent Workshops',
-    title: 'Fast Intake & Counter Billing',
-    description:
-      'Start with Job Cards, Customer Garages, and Spare Parts without forcing heavy accounting overhead until your business enables full Finance modules.',
-    points: [
-      '60-second vehicle check-in by plate or phone',
-      'Fonepay, connectIPS & cash drawer settlement',
-      'Optional modular activation as your shop scales',
-    ],
+    question: 'Can we start without IRD CBMS tax billing and enable it later?',
+    answer:
+      'Yes. You can start with the Operations & Service Suite (Job Cards, Customer Garages, Spare Parts, and clean non-IRD manual registers) and activate full IRD 13% VAT CBMS invoicing and Double-Entry GL per tenant at any time.',
   },
   {
-    index: '03',
-    span: 'lg:col-span-5',
-    surface: 'bg-[#FFFFFF]',
-    category: 'Parts Retailers & Distributors',
-    title: 'OEM Spare Parts & Trade Supply',
-    description:
-      'Control multi-brand SKU pricing, supplier purchase orders, GRN stock receipts, parts quotations, and bulk counter invoicing from one live catalog.',
-    points: [
-      'HSN/SKU margin and bin location tracking',
-      'Automated stock deduction & return notes',
-      'Supplier payable & purchase VAT ledgers',
-    ],
+    question: 'What happens if two staff members edit the same invoice or job card?',
+    answer:
+      'AutoCraft Pro includes live edit presence locks, versioned optimistic conflict protection, and before-and-after field audit logs so staff never silently overwrite each other’s changes.',
   },
   {
-    index: '04',
-    span: 'lg:col-span-7',
-    surface: 'bg-[#F7F8FA]',
-    category: 'Fleet & Insurance Hubs',
-    title: 'Corporate Fleets, Warranty & Insurance Claims',
-    description:
-      'Keep every commercial fleet vehicle, insurance surveyor estimate, OEM warranty claim, and corporate credit statement reconciled in real time.',
-    points: [
-      'Individual chronological Dr/Cr customer ledgers',
-      'Split insurer and customer liability tracking',
-      'Complete before-and-after audit trail on every edit',
-    ],
+    question: 'How long does managed tenant onboarding take?',
+    answer:
+      'Standard workspace provisioning—including subdomain routing, PAN/VAT setup, module licensing, and primary Admin activation—is completed within one business day.',
   },
 ];
 
-const OUTCOME_CASES = [
-  {
-    metric: '-38% Intake Time',
-    timeframe: 'Measured across 14-bay multi-brand centers within 60 days',
-    quote:
-      'Moving reception from paper job sheets to plate-indexed check-in and live bay locks cut vehicle intake from 11 minutes to under 6 minutes while eliminating parts billing leaks.',
-    author: 'Ramesh Adhikari',
-    role: 'Service Operations Director · Kathmandu Valley Multi-Brand Hub',
-  },
-  {
-    metric: 'Same-Day Close',
-    timeframe: 'Cashier Day Book & 13% VAT reconciliation every evening',
-    quote:
-      'Our cashiers reconcile Cash, Fonepay, and connectIPS shift counts against automated GL postings in 15 minutes instead of spending two days matching spreadsheets at month-end.',
-    author: 'Sunita Shrestha',
-    role: 'Chief Accountant · Pokhara Authorized Service & Parts',
-  },
-  {
-    metric: '99.4% Stock Match',
-    timeframe: 'Quarterly physical bin audit vs. live OEM parts master',
-    quote:
-      'Because every technician requisition and walk-in counter invoice deducts stock immediately, physical bin counts match our system valuation without manual stock card reconciliation.',
-    author: 'Bikash Gurung',
-    role: 'Spare Parts Manager · Lalitpur Fleet & Dealership Network',
-  },
-];
+/**
+ * Custom crisp blueprint line-art illustration styled in AutoCraft Pro's #2450e6
+ * primary royal cobalt palette — depicting a modern vehicle on a 2-post hydraulic lift.
+ */
+const ServiceBayBlueprintSvg: React.FC = () => (
+  <svg
+    viewBox="0 0 360 185"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className="w-full h-full"
+    aria-hidden="true"
+  >
+    <defs>
+      <pattern id="bayGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+        <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#DDE6FA" strokeWidth="0.7" />
+      </pattern>
+    </defs>
+    <rect width="360" height="185" fill="#F8FAFF" />
+    <rect width="360" height="185" fill="url(#bayGrid)" />
+
+    {/* Architectural overhead bay trusses & lighting */}
+    <line x1="20" y1="24" x2="340" y2="24" stroke="#A5B4FC" strokeWidth="1.2" />
+    <rect x="64" y="24" width="62" height="5" rx="2" stroke="#2450e6" strokeWidth="1.1" fill="#EEF2FF" />
+    <rect x="234" y="24" width="62" height="5" rx="2" stroke="#2450e6" strokeWidth="1.1" fill="#EEF2FF" />
+
+    {/* Hydraulic 2-post service lift */}
+    <rect x="76" y="42" width="12" height="114" rx="2" stroke="#2450e6" strokeWidth="1.4" fill="#FFFFFF" />
+    <rect x="272" y="42" width="12" height="114" rx="2" stroke="#2450e6" strokeWidth="1.4" fill="#FFFFFF" />
+    <line x1="88" y1="120" x2="272" y2="120" stroke="#2450e6" strokeWidth="1.8" />
+    <line x1="106" y1="120" x2="106" y2="128" stroke="#2450e6" strokeWidth="1.5" />
+    <line x1="254" y1="120" x2="254" y2="128" stroke="#2450e6" strokeWidth="1.5" />
+
+    {/* Clean architectural sedan silhouette on lift */}
+    <path
+      d="M104 114 L108 98 C110 92 117 88 128 87 L150 70 C158 64 169 62 186 62 L212 62 C226 62 237 68 246 84 L264 89 C272 91 276 97 276 105 L276 114 Z"
+      fill="#FFFFFF"
+      stroke="#1734a3"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+    {/* Car cabin window line */}
+    <path
+      d="M153 72 L134 86 L239 86 L229 72 C224 68 218 67 209 67 L168 67 C161 67 156 69 153 72 Z"
+      fill="#EEF2FF"
+      stroke="#3b67f0"
+      strokeWidth="1.2"
+    />
+    <line x1="186" y1="67" x2="186" y2="86" stroke="#3b67f0" strokeWidth="1.1" />
+    {/* Wheels */}
+    <circle cx="136" cy="114" r="13" fill="#FFFFFF" stroke="#1734a3" strokeWidth="1.5" />
+    <circle cx="136" cy="114" r="6" fill="#EEF2FF" stroke="#2450e6" strokeWidth="1.1" />
+    <circle cx="242" cy="114" r="13" fill="#FFFFFF" stroke="#1734a3" strokeWidth="1.5" />
+    <circle cx="242" cy="114" r="6" fill="#EEF2FF" stroke="#2450e6" strokeWidth="1.1" />
+
+    {/* Diagnostic workstation cart on left */}
+    <rect x="26" y="102" width="32" height="54" rx="3" fill="#FFFFFF" stroke="#6384f5" strokeWidth="1.2" />
+    <rect x="31" y="108" width="22" height="14" rx="1.5" fill="#EEF2FF" stroke="#2450e6" strokeWidth="1" />
+    <line x1="31" y1="130" x2="53" y2="130" stroke="#A5B4FC" strokeWidth="1.2" />
+    <line x1="31" y1="139" x2="53" y2="139" stroke="#A5B4FC" strokeWidth="1.2" />
+
+    {/* Parts shelving rack on right */}
+    <rect x="302" y="88" width="34" height="68" rx="3" fill="#FFFFFF" stroke="#6384f5" strokeWidth="1.2" />
+    <line x1="302" y1="106" x2="336" y2="106" stroke="#A5B4FC" strokeWidth="1.1" />
+    <line x1="302" y1="124" x2="336" y2="124" stroke="#A5B4FC" strokeWidth="1.1" />
+    <line x1="302" y1="142" x2="336" y2="142" stroke="#A5B4FC" strokeWidth="1.1" />
+    <rect x="308" y="93" width="10" height="9" rx="1" stroke="#2450e6" strokeWidth="1" fill="#EEF2FF" />
+    <rect x="321" y="111" width="10" height="9" rx="1" stroke="#2450e6" strokeWidth="1" fill="#EEF2FF" />
+
+    {/* Floor baseline */}
+    <line x1="16" y1="156" x2="344" y2="156" stroke="#2450e6" strokeWidth="1.3" />
+    <text x="26" y="172" fill="#64748B" fontSize="9.5" fontFamily="monospace">
+      BAY 04 · LIFT LOCKED · PERIODIC SERVICE + BRAKE OVERHAUL
+    </text>
+  </svg>
+);
 
 export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   onOpenWorkspaceLogin,
   onOpenDeveloperLogin,
 }) => {
-  const [activeSolution, setActiveSolution] = useState<SolutionKey>('workshop');
+  const [activeFlow, setActiveFlow] = useState<FlowPreviewKey>('invoice');
+  const [openFaqIdx, setOpenFaqIdx] = useState<number>(0);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [parallax, setParallax] = useState<ParallaxState>(INITIAL_PARALLAX);
+
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+  const flowSectionRef = useRef<HTMLElement | null>(null);
+  const featuresSectionRef = useRef<HTMLElement | null>(null);
+  const workshopsSectionRef = useRef<HTMLElement | null>(null);
+  const editionsSectionRef = useRef<HTMLElement | null>(null);
+
   const [inquiryForm, setInquiryForm] = useState({
     companyName: '',
     desiredSubdomain: '',
     adminEmail: '',
-    city: 'Kathmandu',
     bayCount: '6–15 Service Bays',
+    edition: 'Full Enterprise & IRD CBMS',
   });
   const [desiredSubdomainManuallyEdited, setDesiredSubdomainManuallyEdited] = useState(false);
   const [inquiryError, setInquiryError] = useState<string | null>(null);
@@ -315,73 +289,67 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
     subdomain: string;
     adminEmail: string;
   } | null>(null);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  // Compositor-only Apple-style parallax refs (strictly respects prefers-reduced-motion)
-  const heroSectionRef = useRef<HTMLElement | null>(null);
-  const heroMediaRef = useRef<HTMLImageElement | null>(null);
-  const archSectionRef = useRef<HTMLElement | null>(null);
-  const archMediaRef = useRef<HTMLImageElement | null>(null);
-
+  // Smooth GPU-composited scroll parallax (honors prefers-reduced-motion)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion) return;
 
-    let rafId = 0;
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let rafId: number | null = null;
 
-    const updateParallax = () => {
-      rafId = 0;
+    const computeParallax = () => {
+      rafId = null;
+      const reduceMotion = motionQuery.matches;
+      const isDesktop = window.innerWidth >= 768;
+      const scrollY = window.scrollY || 0;
       const vh = window.innerHeight || 900;
+      const docHeight = Math.max(
+        document.documentElement.scrollHeight - vh,
+        1
+      );
+      const scrollProgress = clamp(scrollY / docHeight, 0, 1);
 
-      if (heroSectionRef.current && heroMediaRef.current) {
-        const rect = heroSectionRef.current.getBoundingClientRect();
-        const progress = Math.max(-0.5, Math.min(1, -rect.top / Math.max(vh, 1)));
-        const shiftY = progress * 26;
-        const scale = 1.04 + Math.max(0, progress) * 0.04;
-        heroMediaRef.current.style.transform = `translate3d(0, ${shiftY.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+      if (reduceMotion) {
+        setParallax({ ...INITIAL_PARALLAX, scrollProgress, enabled: false });
+        return;
       }
 
-      if (archSectionRef.current && archMediaRef.current) {
-        const rect = archSectionRef.current.getBoundingClientRect();
-        const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / Math.max(vh, 1);
-        const clamped = Math.max(-1, Math.min(1, centerOffset));
-        const shiftY = clamped * -24;
-        archMediaRef.current.style.transform = `translate3d(0, ${shiftY.toFixed(1)}px, 0) scale(1.07)`;
-      }
+      const heroRatio = clamp(scrollY / Math.max(vh * 0.9, 1), 0, 1.25);
+      const scaleFactor = isDesktop ? 1 : 0.42;
+
+      setParallax({
+        scrollProgress,
+        heroShift: heroRatio * scaleFactor,
+        flowShift: getSectionCenterOffset(flowSectionRef.current, vh) * scaleFactor,
+        featuresShift: getSectionCenterOffset(featuresSectionRef.current, vh) * scaleFactor,
+        workshopsShift: getSectionCenterOffset(workshopsSectionRef.current, vh) * scaleFactor,
+        editionsShift: getSectionCenterOffset(editionsSectionRef.current, vh) * scaleFactor,
+        enabled: true,
+      });
     };
 
-    const onScroll = () => {
-      if (!rafId) {
-        rafId = window.requestAnimationFrame(updateParallax);
-      }
+    const schedule = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(computeParallax);
     };
 
-    updateParallax();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
+    computeParallax();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    motionQuery.addEventListener?.('change', schedule);
 
     return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-      if (rafId) window.cancelAnimationFrame(rafId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      motionQuery.removeEventListener?.('change', schedule);
     };
   }, []);
 
-  const currentSolution =
-    SOLUTION_DOMAINS.find((item) => item.key === activeSolution) || SOLUTION_DOMAINS[0];
-  const CurrentSolutionIcon = currentSolution.icon;
+  const currentFlow = FLOW_PREVIEWS.find((f) => f.key === activeFlow) || FLOW_PREVIEWS[0];
 
   const markImageFailed = (key: string) => {
     setFailedImages((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
-  };
-
-  const handleFooterSelectSolution = (key: SolutionKey) => {
-    setActiveSolution(key);
-    const el = document.getElementById('solutions');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
   };
 
   const handleInquirySubmit = (e: React.FormEvent) => {
@@ -393,15 +361,15 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
     const slug = normalizeCompanySlug(inquiryForm.desiredSubdomain || company);
 
     if (company.length < 2) {
-      setInquiryError('Please enter your workshop or dealership company name.');
+      setInquiryError('Please enter your workshop or service center name.');
       return;
     }
     if (slug.length < 2) {
-      setInquiryError('Please enter a valid subdomain prefix (at least 2 letters or numbers).');
+      setInquiryError('Please provide a valid subdomain prefix (at least 2 letters or numbers).');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setInquiryError('Please enter a valid work email address for your primary administrator.');
+      setInquiryError('Please enter a valid primary administrator work email.');
       return;
     }
 
@@ -415,64 +383,49 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   return (
     <div
       id="top"
-      className="min-h-screen bg-[#FFFFFF] text-[#0F172A] font-sans selection:bg-[#6347F5] selection:text-white overflow-x-clip"
+      className="min-h-screen bg-[#FFFFFF] text-[#111827] font-sans selection:bg-[#2450e6] selection:text-white overflow-x-clip"
     >
-      {/* Top Bar — Strict 3-Zone Enterprise Header (No Developer Portal Link) */}
-      <header className="sticky top-0 z-30 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E5E8EF]">
+      {/* Top Navigation Bar — Clean 3-Zone Reference Header (No Developer Portal Link) */}
+      <header className="sticky top-0 z-30 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E8EDF5]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand Wordmark Only */}
+          {/* Zone 1: Brand Wordmark */}
           <a
             href="#top"
-            className="inline-flex items-center shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6347F5] rounded-lg"
+            className="inline-flex items-center shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2450e6] rounded-lg"
             aria-label="AutoCraft Pro Home"
           >
             <BrandLogo size="md" />
           </a>
 
-          {/* Zone 2: 5 Single-Line Navigation Links */}
+          {/* Zone 2: 5 Clean Single-Line Nav Links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden lg:flex items-center gap-8 text-[14px] font-medium text-[#475569]"
+            className="hidden lg:flex items-center gap-2 text-[14px] font-medium text-[#475569]"
           >
-            <a
-              href="#solutions"
-              className="py-1 whitespace-nowrap shrink-0 hover:text-[#0F172A] border-b-2 border-transparent hover:border-[#6347F5] transition-colors"
-            >
-              Solutions
-            </a>
-            <a
-              href="#industries"
-              className="py-1 whitespace-nowrap shrink-0 hover:text-[#0F172A] border-b-2 border-transparent hover:border-[#6347F5] transition-colors"
-            >
-              Industries
-            </a>
-            <a
-              href="#architecture"
-              className="py-1 whitespace-nowrap shrink-0 hover:text-[#0F172A] border-b-2 border-transparent hover:border-[#6347F5] transition-colors"
-            >
-              Architecture
-            </a>
-            <a
-              href="#compliance"
-              className="py-1 whitespace-nowrap shrink-0 hover:text-[#0F172A] border-b-2 border-transparent hover:border-[#6347F5] transition-colors"
-            >
-              Compliance
-            </a>
-            <a
-              href="#onboarding"
-              className="py-1 whitespace-nowrap shrink-0 hover:text-[#0F172A] border-b-2 border-transparent hover:border-[#6347F5] transition-colors"
-            >
-              Onboarding
-            </a>
+            {[
+              { href: '#how-it-works', label: 'How It Works' },
+              { href: '#features', label: 'Key Features' },
+              { href: '#for-workshops', label: 'For Workshops' },
+              { href: '#editions', label: 'Editions' },
+              { href: '#faq', label: 'FAQ' },
+            ].map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className="px-3.5 py-2 rounded-lg whitespace-nowrap shrink-0 hover:bg-[#EEF2FF] hover:text-[#2450e6] transition-colors"
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
 
-          {/* Zone 3: Single Primary Action + Mobile Toggle */}
+          {/* Zone 3: Single Primary #2450e6 Action + Mobile Menu Toggle */}
           <div className="flex items-center gap-3 shrink-0">
             <button
               id="nav-btn-workspace-login"
               type="button"
               onClick={() => onOpenWorkspaceLogin()}
-              className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-lg bg-[#6347F5] hover:bg-[#5236E0] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#6347F5]"
+              className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-[13.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-[0_2px_8px_rgba(36,80,230,0.24)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#2450e6]"
             >
               <span>Workspace Login</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
@@ -482,31 +435,45 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               onClick={() => setMobileNavOpen((prev) => !prev)}
               aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileNavOpen}
-              className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border border-[#E5E8EF] bg-white text-[#0F172A] hover:bg-[#F7F8FA] transition-colors cursor-pointer"
+              className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border border-[#E2E8F0] bg-white text-[#111827] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
             >
               {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
           </div>
         </div>
 
+        {/* Continuous Subtle Scroll Progress Hairline */}
+        <div
+          aria-hidden="true"
+          className="h-[2px] w-full bg-transparent overflow-hidden pointer-events-none"
+        >
+          <div
+            className="h-full w-full bg-[#2450e6] origin-left will-change-transform"
+            style={{
+              transform: `scaleX(${parallax.scrollProgress.toFixed(4)})`,
+            }}
+          />
+        </div>
+
         {/* Mobile Drawer */}
         {mobileNavOpen && (
           <nav
             aria-label="Mobile navigation"
-            className="lg:hidden border-t border-[#E5E8EF] bg-white px-4 py-3 space-y-1"
+            className="lg:hidden border-t border-[#E8EDF5] bg-white px-4 py-3 space-y-1"
           >
             {[
-              { href: '#solutions', label: 'Solutions' },
-              { href: '#industries', label: 'Industries' },
-              { href: '#architecture', label: 'Architecture' },
-              { href: '#compliance', label: 'Compliance' },
-              { href: '#onboarding', label: 'Onboarding' },
+              { href: '#how-it-works', label: 'How It Works' },
+              { href: '#features', label: 'Key Features' },
+              { href: '#for-workshops', label: 'For Workshops' },
+              { href: '#editions', label: 'Editions' },
+              { href: '#faq', label: 'FAQ' },
+              { href: '#onboarding', label: 'Request Onboarding' },
             ].map((item) => (
               <a
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileNavOpen(false)}
-                className="flex items-center justify-between px-3 min-h-[44px] rounded-lg text-sm font-medium text-[#0F172A] hover:bg-[#F7F8FA] hover:text-[#6347F5] transition-colors"
+                className="flex items-center justify-between px-3 min-h-[44px] rounded-lg text-sm font-medium text-[#111827] hover:bg-[#EEF2FF] hover:text-[#2450e6] transition-colors"
               >
                 <span>{item.label}</span>
                 <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
@@ -516,583 +483,835 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         )}
       </header>
 
-      {/* Section 1: SAP-Inspired Enterprise Hero with Apple Parallax Architectural Showcase */}
+      {/* Section 1: Centered Reference Hero + Signature 3-Column Parallax Transformation Diagram */}
       <section
         ref={heroSectionRef}
-        className="bg-gradient-to-b from-[#FFFFFF] via-[#FFFFFF] to-[#F7F8FA] border-b border-[#E5E8EF]"
+        className="relative bg-gradient-to-b from-[#FFFFFF] via-[#F9FBFF] to-[#EEF2FF]/75 border-b border-[#E6ECF5] overflow-hidden"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-12 sm:pt-16 sm:pb-16 lg:pt-20 lg:pb-20">
-          {/* Primary 12-Column Balanced Split */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-            {/* Left Editorial Proposition */}
-            <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] font-semibold text-[#6347F5]">
-                <span>AutoCraft Pro Cloud ERP</span>
-                <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
-                <span className="text-[#475569] font-medium">Built for Automotive Service Centers in Nepal</span>
+        {/* Multi-Depth Concentric Architectural Parallax Rings */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-[56%] w-[820px] h-[820px] rounded-full border border-[#D4E0FA]/80 will-change-transform"
+          style={{
+            transform: `translate3d(-50%, calc(-50% + ${(parallax.heroShift * 34).toFixed(1)}px), 0) scale(${(1 + parallax.heroShift * 0.05).toFixed(3)})`,
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-[56%] w-[540px] h-[540px] rounded-full border border-dashed border-[#C7D2FE] will-change-transform"
+          style={{
+            transform: `translate3d(-50%, calc(-50% + ${(parallax.heroShift * 20).toFixed(1)}px), 0) rotate(${(parallax.heroShift * 14).toFixed(1)}deg)`,
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-[56%] w-[300px] h-[300px] rounded-full border border-[#D4E0FA]/90 will-change-transform"
+          style={{
+            transform: `translate3d(-50%, calc(-50% + ${(parallax.heroShift * 10).toFixed(1)}px), 0) scale(${(1 - parallax.heroShift * 0.03).toFixed(3)})`,
+          }}
+        />
+
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-16 sm:pt-20 sm:pb-24">
+          {/* Quiet Centered Proof Metadata Line (Clean Unboxed Typography) */}
+          <div
+            className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[13px] font-medium text-[#334155] will-change-transform"
+            style={{
+              transform: `translate3d(0, ${(parallax.heroShift * -10).toFixed(1)}px, 0)`,
+            }}
+          >
+            <span className="inline-flex items-center gap-1.5 text-[#2450e6]">
+              <Receipt className="w-3.5 h-3.5 shrink-0" />
+              <span>Nepal IRD 13% VAT Ready</span>
+            </span>
+            <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
+            <span className="inline-flex items-center gap-1.5 text-[#2450e6]">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>Isolated Tenant Subdomains</span>
+            </span>
+            <span aria-hidden="true" className="text-[#CBD5E1]">·</span>
+            <span className="inline-flex items-center gap-1.5 text-[#2450e6]">
+              <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+              <span>50+ Audit-Ready Reports</span>
+            </span>
+          </div>
+
+          {/* Centered Display Headline */}
+          <div
+            className="mt-6 max-w-3xl mx-auto text-center space-y-4 will-change-transform"
+            style={{
+              transform: `translate3d(0, ${(parallax.heroShift * -14).toFixed(1)}px, 0)`,
+            }}
+          >
+            <h1 className="text-[clamp(2.35rem,4.4vw,3.75rem)] font-bold text-[#111827] tracking-[-0.032em] leading-[1.08] [text-wrap:balance]">
+              Make workshop operations understandable and accountable
+            </h1>
+            <p className="text-[15.5px] sm:text-[17px] text-[#475569] leading-[1.6] max-w-xl mx-auto">
+              Whether you run a 4-bay neighborhood garage or a 30-bay multi-brand service center — AutoCraft Pro keeps bays, spare parts, and IRD accounts synchronized in real time.
+            </p>
+          </div>
+
+          {/* Centered Dual CTA Pair */}
+          <div
+            className="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 will-change-transform"
+            style={{
+              transform: `translate3d(0, ${(parallax.heroShift * -8).toFixed(1)}px, 0)`,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => onOpenWorkspaceLogin()}
+              className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-[0_3px_12px_rgba(36,80,230,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#2450e6]"
+            >
+              <span>Login to Workspace</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+            <a
+              href="#onboarding"
+              className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-lg bg-[#EFF2F7] hover:bg-[#E2E8F0] text-[#111827] text-sm font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#2450e6]"
+            >
+              <span>Reserve Your Subdomain</span>
+            </a>
+          </div>
+
+          {/* Signature 3-Column Layered Parallax Transformation Showcase */}
+          <div className="mt-14 lg:mt-16 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-4 items-center">
+            {/* Left Column: Layered Blueprint Bay Cards with Depth Separation */}
+            <div className="lg:col-span-5 relative pb-10">
+              {/* Background stacked second card — moves slower for depth separation */}
+              <div
+                className="hidden sm:flex items-center justify-between absolute left-5 right-0 bottom-0 bg-[#FFFFFF] border border-[#E5ECF6] rounded-2xl px-5 py-3.5 shadow-[0_10px_30px_rgba(15,23,42,0.05)] will-change-transform"
+                style={{
+                  transform: `translate3d(0, ${(parallax.heroShift * 14).toFixed(1)}px, 0)`,
+                }}
+              >
+                <span className="text-[13.5px] font-medium text-[#475569]">
+                  OEM Spare Parts Requisition
+                </span>
+                <span className="text-xs font-mono tabular-nums text-[#2450e6] font-semibold">
+                  6 SKUs
+                </span>
               </div>
 
-              <h1 className="text-[clamp(2.25rem,4vw,3.55rem)] font-bold text-[#0F172A] tracking-[-0.03em] leading-[1.08] [text-wrap:balance]">
-                One operating backbone for service bays, OEM parts, and IRD accounting.
-              </h1>
-
-              <p className="text-[15.5px] sm:text-[16.5px] text-[#475569] leading-[1.65] max-w-[58ch]">
-                Run vehicle check-in, live bay scheduling, spare parts inventory, customer garages, and 13% VAT double-entry ledgers inside a dedicated{' '}
-                <span className="font-mono text-[14px] text-[#0F172A] font-semibold">
-                  &lt;company&gt;.{APP_ROOT_DOMAIN}
-                </span>{' '}
-                cloud workspace with real-time multi-user governance.
-              </p>
-
-              {/* Strictly Aligned Action Rail — Identical Height & Balanced Spacing */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenWorkspaceLogin()}
-                  className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#6347F5]"
-                >
-                  <span>Login to Workspace</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
-                <a
-                  href="#solutions"
-                  className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl border border-[#D5DAE5] bg-white hover:bg-[#F7F8FA] hover:border-[#94A3B8] text-[#0F172A] text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#6347F5]"
-                >
-                  <span>Explore Solutions</span>
-                </a>
-              </div>
-
-              {/* Clean Unboxed Metadata Line */}
-              <div className="pt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-[#64748B] border-t border-[#E5E8EF]">
-                <span>Nepal IRD CBMS Ready</span>
-                <span aria-hidden="true">·</span>
-                <span>Bikram Sambat &amp; A.D. Calendar</span>
-                <span aria-hidden="true">·</span>
-                <span>5-Tier Role Governance</span>
-              </div>
-            </div>
-
-            {/* Right Full-Height Parallax Architectural Media */}
-            <div className="lg:col-span-6">
-              <div className="relative h-[300px] sm:h-[400px] lg:h-full lg:min-h-[440px] rounded-2xl overflow-hidden border border-[#E5E8EF] bg-[#0F172A]">
-                {failedImages.hero ? (
-                  <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#312E81] text-white p-8 text-center">
-                    <Wrench className="w-10 h-10 text-[#A5B4FC]" />
-                    <p className="text-base font-semibold">AutoCraft Pro Multi-Brand Service Hub</p>
-                  </div>
-                ) : (
-                  <img
-                    ref={heroMediaRef}
-                    src={heroEnterpriseImg}
-                    alt="Pristine flagship multi-brand automotive service center with hydraulic lifts and glass atrium"
-                    referrerPolicy="no-referrer"
-                    onError={() => markImageFailed('hero')}
-                    className="w-full h-full object-cover object-center block will-change-transform transition-transform duration-75 ease-out scale-[1.04]"
-                  />
-                )}
-                <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0F172A]/80 via-[#0F172A]/30 to-transparent pointer-events-none" />
-                <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex items-end justify-between gap-4 text-white">
-                  <div>
-                    <p className="text-xs font-medium text-[#CBD5E1]">
-                      Multi-Brand Service Operations Platform
-                    </p>
-                    <p className="text-sm sm:text-[15px] font-semibold mt-0.5">
-                      Bay dispatch, parts inventory, and statutory accounting in one cloud tenant
-                    </p>
-                  </div>
+              {/* Foreground primary blueprint card — rises gently on scroll */}
+              <div
+                className="relative bg-[#FFFFFF] border border-[#DCE5F7] rounded-2xl p-3.5 shadow-[0_18px_45px_rgba(36,80,230,0.08)] will-change-transform"
+                style={{
+                  transform: `translate3d(0, ${(parallax.heroShift * -16).toFixed(1)}px, 0)`,
+                }}
+              >
+                <div className="relative h-[185px] sm:h-[205px] rounded-xl overflow-hidden border border-[#E4ECFA]">
+                  <ServiceBayBlueprintSvg />
+                </div>
+                <div className="pt-3.5 px-1.5 flex items-center justify-between gap-3">
+                  <span className="text-[14px] font-semibold text-[#111827]">
+                    Active Service Job Card #JC-0418
+                  </span>
+                  <span className="text-xs font-mono tabular-nums text-[#64748B] shrink-0">
+                    2h 15m
+                  </span>
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* Full-Width 4-Column Enterprise KPI Strip Anchored Directly Below Hero Split */}
-          <div className="mt-12 lg:mt-16 pt-10 border-t border-[#E5E8EF] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-0 lg:divide-x lg:divide-[#E5E8EF]">
-            <div className="lg:pr-8">
-              <p className="text-[13px] font-medium text-[#64748B]">Statutory Tax Engine</p>
-              <p className="text-[28px] font-bold text-[#0F172A] font-mono tabular-nums tracking-tight mt-1">
-                13% VAT
-              </p>
-              <p className="text-[13px] text-[#475569] leading-relaxed mt-1.5">
-                Sequential IRD CBMS tax invoices, credit notes, and automatic double-entry GL posting.
-              </p>
+            {/* Center Column: Sweeping Cobalt Loop Arrows + AutoCraft ERP Hub */}
+            <div
+              className="lg:col-span-2 flex flex-col items-center justify-center py-2 will-change-transform"
+              style={{
+                transform: `translate3d(0, ${(parallax.heroShift * -6).toFixed(1)}px, 0)`,
+              }}
+            >
+              <svg
+                viewBox="0 0 180 180"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                className="w-40 h-40 sm:w-44 sm:h-44"
+                aria-label="AutoCraft Pro live synchronization flow"
+              >
+                {/* Top sweeping royal cobalt loop arrow */}
+                <path
+                  d="M20 42 C52 42, 62 14, 78 24 C92 33, 64 56, 86 58 C108 60, 126 52, 152 52"
+                  stroke="#2450e6"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M144 45 L154 52 L144 59"
+                  stroke="#2450e6"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+
+                {/* Central pure white hub circle */}
+                <circle
+                  cx="90"
+                  cy="92"
+                  r="31"
+                  fill="#FFFFFF"
+                  stroke="#C7D2FE"
+                  strokeWidth="1.5"
+                />
+                {/* Rotating geometric hub reticle synced with scroll */}
+                <g
+                  style={{
+                    transformOrigin: '90px 92px',
+                    transform: `rotate(${(parallax.heroShift * 36).toFixed(1)}deg)`,
+                  }}
+                >
+                  <circle cx="90" cy="92" r="7" fill="#111827" />
+                  <line x1="90" y1="73" x2="90" y2="82" stroke="#111827" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="90" y1="102" x2="90" y2="111" stroke="#111827" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="71" y1="92" x2="80" y2="92" stroke="#111827" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="100" y1="92" x2="109" y2="92" stroke="#111827" strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="76.5" y1="78.5" x2="83" y2="85" stroke="#2450e6" strokeWidth="2.2" strokeLinecap="round" />
+                  <line x1="97" y1="99" x2="103.5" y2="105.5" stroke="#3b67f0" strokeWidth="2.2" strokeLinecap="round" />
+                </g>
+
+                {/* Primary #2450e6 ERP emblem circle */}
+                <circle cx="114" cy="112" r="14" fill="#2450e6" />
+                <text
+                  x="114"
+                  y="116"
+                  textAnchor="middle"
+                  fill="#FFFFFF"
+                  fontSize="9.5"
+                  fontWeight="700"
+                  fontFamily="sans-serif"
+                >
+                  ERP
+                </text>
+
+                {/* Bottom sweeping light-cobalt loop arrow */}
+                <path
+                  d="M24 146 C54 146, 62 168, 78 162 C92 156, 68 134, 92 136 C116 138, 130 144, 154 142"
+                  stroke="#3b67f0"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M146 135 L156 142 L146 149"
+                  stroke="#3b67f0"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </div>
-            <div className="lg:px-8">
-              <p className="text-[13px] font-medium text-[#64748B]">Dual Fiscal Calendar</p>
-              <p className="text-[28px] font-bold text-[#6347F5] font-mono tabular-nums tracking-tight mt-1">
-                B.S. / A.D.
-              </p>
-              <p className="text-[13px] text-[#475569] leading-relaxed mt-1.5">
-                Synchronized Bikram Sambat dates, Nepali fiscal year boundaries, and report presets.
-              </p>
-            </div>
-            <div className="lg:px-8">
-              <p className="text-[13px] font-medium text-[#64748B]">Enterprise Intelligence</p>
-              <p className="text-[28px] font-bold text-[#0F172A] font-mono tabular-nums tracking-tight mt-1">
-                50+ Reports
-              </p>
-              <p className="text-[13px] text-[#475569] leading-relaxed mt-1.5">
-                Read-only Finance, Sales, Purchase, Stock, and Service reporting with instant exports.
-              </p>
-            </div>
-            <div className="lg:pl-8">
-              <p className="text-[13px] font-medium text-[#64748B]">Cloud Isolation</p>
-              <p className="text-[28px] font-bold text-[#0F172A] font-mono tabular-nums tracking-tight mt-1">
-                100% Scoped
-              </p>
-              <p className="text-[13px] text-[#475569] leading-relaxed mt-1.5">
-                Dedicated tenant subdomain, live concurrent edit locks, and immutable audit trails.
-              </p>
+
+            {/* Right Column: Layered Structured Output Summary Cards */}
+            <div className="lg:col-span-5 relative pb-10">
+              {/* Background stacked second card — counter-depth glide */}
+              <div
+                className="hidden sm:flex items-center justify-between absolute left-5 right-0 bottom-0 bg-[#FFFFFF] border border-[#E5ECF6] rounded-2xl px-5 py-3.5 shadow-[0_10px_30px_rgba(15,23,42,0.05)] will-change-transform"
+                style={{
+                  transform: `translate3d(0, ${(parallax.heroShift * 16).toFixed(1)}px, 0)`,
+                }}
+              >
+                <span className="inline-flex items-center gap-2 text-[13.5px] font-semibold text-[#2450e6]">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>Vehicle Garage &amp; Warranty Log</span>
+                </span>
+                <span className="text-xs font-mono text-[#64748B]">Synced</span>
+              </div>
+
+              {/* Foreground primary structured output card */}
+              <div
+                className="relative bg-[#FFFFFF] border border-[#DCE5F7] rounded-2xl p-5 sm:p-6 shadow-[0_18px_45px_rgba(36,80,230,0.08)] space-y-4 will-change-transform"
+                style={{
+                  transform: `translate3d(0, ${(parallax.heroShift * -20).toFixed(1)}px, 0)`,
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#EEF2F7]">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2450e6]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>Instant Ledger Summary</span>
+                  </span>
+                  <span className="text-xs font-mono text-[#64748B] tabular-nums">
+                    FY 2081/82
+                  </span>
+                </div>
+
+                <div className="space-y-2.5 text-[13px]">
+                  <div className="flex items-center justify-between py-2 px-3 rounded-lg bg-[#F8FAFC]">
+                    <span className="text-[#475569]">IRD Tax Invoice (13% VAT)</span>
+                    <span className="font-mono font-semibold text-[#111827] tabular-nums">
+                      NPR 48,590.00
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between py-2 px-3 rounded-lg bg-[#F8FAFC]">
+                    <span className="text-[#475569]">OEM Parts Deducted</span>
+                    <span className="font-mono font-semibold text-[#2450e6] tabular-nums">
+                      6 Units · Bin A12
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between py-2 px-3 rounded-lg bg-[#F8FAFC]">
+                    <span className="text-[#475569]">Cashier &amp; GL Posting</span>
+                    <span className="font-semibold text-[#16A34A]">
+                      Reconciled · Sealed
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 text-[13.5px] font-semibold text-[#2450e6]">
+                    <Receipt className="w-4 h-4 shrink-0" />
+                    <span>Posted Invoice &amp; Gate Pass</span>
+                  </span>
+                  <span className="text-xs font-semibold text-[#111827]">
+                    AutoCraft Pro
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Section 2: SAP.com Interactive Business Solutions Explorer */}
-      <section id="solutions" className="py-20 sm:py-24 bg-[#FFFFFF] border-b border-[#E5E8EF]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end mb-10">
-            <div className="lg:col-span-7 space-y-2.5">
-              <p className="text-[13px] font-semibold text-[#6347F5]">
-                Explore Solutions by Business Function
+      {/* Section 2: "How It Works" Interactive Flow Diagram with Converging Parallax */}
+      <section
+        id="how-it-works"
+        ref={flowSectionRef}
+        className="py-20 sm:py-24 bg-[#FFFFFF] border-b border-[#E8EDF5]"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+          {/* Multi-Tone Editorial Header */}
+          <div className="space-y-4">
+            <p className="text-xs font-semibold tracking-[0.06em] text-[#64748B]">
+              HOW IT WORKS
+            </p>
+            <h2 className="text-3xl sm:text-4xl lg:text-[2.65rem] font-bold tracking-[-0.03em] leading-[1.12] max-w-3xl [text-wrap:balance]">
+              <span className="text-[#111827]">One platform that turns </span>
+              <span className="text-[#64748B]">daily workshop activity</span>
+              <span className="text-[#111827]"> into </span>
+              <span className="text-[#2450e6]">audit-ready books</span>
+            </h2>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+              <p className="text-[15px] text-[#475569] leading-relaxed max-w-xl">
+                AutoCraft Pro connects vehicle reception, technician labor, spare parts bins, and cashier counters automatically — so financial statements are always up to date without manual re-entry.
               </p>
-              <h2 className="text-2xl sm:text-3xl lg:text-[2.25rem] font-bold text-[#0F172A] tracking-[-0.025em] leading-[1.15] [text-wrap:balance]">
-                Connect every workshop department on one shared operational ledger.
-              </h2>
-            </div>
-            <div className="lg:col-span-5">
-              <p className="text-[15px] text-[#475569] leading-relaxed">
-                Select a functional area below to inspect how front-desk reception, spare parts stockrooms, billing counters, and management teams work from the same live records.
-              </p>
+              <button
+                type="button"
+                onClick={() => onOpenWorkspaceLogin()}
+                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto shadow-[0_2px_8px_rgba(36,80,230,0.22)]"
+              >
+                <span>Open Live Workspace</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
             </div>
           </div>
 
-          {/* Horizontal Tab Bar — Clean Segmented Enterprise Tabs */}
-          <div
-            role="tablist"
-            aria-label="AutoCraft Pro Solutions"
-            className="flex items-center gap-1 border-b border-[#E5E8EF] overflow-x-auto"
-          >
-            {SOLUTION_DOMAINS.map((domain) => {
-              const TabIcon = domain.icon;
-              const isSelected = domain.key === activeSolution;
+          {/* Interactive Flow Tabs */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {FLOW_PREVIEWS.map((flow) => {
+              const active = flow.key === activeFlow;
               return (
                 <button
-                  key={domain.key}
-                  role="tab"
+                  key={flow.key}
                   type="button"
-                  aria-selected={isSelected}
-                  onClick={() => setActiveSolution(domain.key)}
-                  className={`relative inline-flex items-center gap-2 px-4 sm:px-5 h-12 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#6347F5] ${
-                    isSelected
-                      ? 'text-[#6347F5]'
-                      : 'text-[#64748B] hover:text-[#0F172A]'
+                  onClick={() => setActiveFlow(flow.key)}
+                  className={`h-10 px-4 rounded-lg text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#2450e6] text-white shadow-[0_2px_8px_rgba(36,80,230,0.22)]'
+                      : 'bg-[#F8FAFC] text-[#475569] border border-[#E5ECF6] hover:text-[#2450e6] hover:border-[#C7D2FE]'
                   }`}
                 >
-                  <TabIcon className="w-4 h-4 shrink-0" />
-                  <span>{domain.tabLabel}</span>
-                  {isSelected && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-0 bottom-0 h-[2.5px] bg-[#6347F5]"
-                    />
-                  )}
+                  {flow.tabLabel}
                 </button>
               );
             })}
           </div>
 
-          {/* Active Domain Detail Canvas — Balanced 12-Col Split */}
-          <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-            {/* Left 5 cols: Editorial Visual + Anchored Metric */}
-            <div className="lg:col-span-5 flex flex-col justify-between bg-[#F7F8FA] border border-[#E5E8EF] rounded-2xl overflow-hidden">
-              <div className="relative h-[240px] sm:h-[290px] bg-[#0F172A] overflow-hidden">
-                {failedImages[currentSolution.key] ? (
-                  <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#0F172A] to-[#312E81] text-white p-6">
-                    <CurrentSolutionIcon className="w-9 h-9 text-[#A5B4FC]" />
-                    <span className="text-sm font-semibold">{currentSolution.tabLabel}</span>
-                  </div>
-                ) : (
-                  <img
-                    src={currentSolution.image}
-                    alt={currentSolution.imageAlt}
-                    referrerPolicy="no-referrer"
-                    onError={() => markImageFailed(currentSolution.key)}
-                    className="w-full h-full object-cover object-center block"
-                  />
-                )}
-              </div>
-
-              <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between space-y-6">
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-[#64748B]">
-                    {currentSolution.imageCaption}
-                  </p>
-                  <div className="pt-2 border-t border-[#E5E8EF]">
-                    <p className="text-3xl font-bold font-mono tabular-nums text-[#0F172A] tracking-tight">
-                      {currentSolution.metricValue}
-                    </p>
-                    <p className="text-[13px] text-[#475569] mt-1 leading-relaxed">
-                      {currentSolution.metricLabel}
-                    </p>
-                  </div>
-                </div>
-
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenWorkspaceLogin()}
-                    className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <span>Open Live Workspace</span>
-                    <ArrowRight className="w-4 h-4 shrink-0" />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Right 7 cols: Structured Domain Narrative + 2x2 Capability Grid */}
-            <div className="lg:col-span-7 bg-[#FFFFFF] border border-[#E5E8EF] rounded-2xl p-6 sm:p-8 flex flex-col justify-between space-y-8">
-              <div className="space-y-3">
-                <p className="text-[13px] font-mono font-semibold text-[#6347F5]">
-                  {currentSolution.indexLabel}
-                </p>
-                <h3 className="text-xl sm:text-2xl font-bold text-[#0F172A] tracking-[-0.02em] leading-snug [text-wrap:balance]">
-                  {currentSolution.headline}
-                </h3>
-                <p className="text-[15px] text-[#475569] leading-relaxed">
-                  {currentSolution.summary}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-6 pt-6 border-t border-[#E5E8EF]">
-                {currentSolution.capabilities.map((cap, index) => (
-                  <div key={cap.title} className="space-y-1.5">
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-mono text-xs font-bold text-[#6347F5] tabular-nums">
-                        0{index + 1}.
-                      </span>
-                      <h4 className="text-[14.5px] font-semibold text-[#0F172A]">
-                        {cap.title}
-                      </h4>
+          {/* Wide Ice-Blue Architectural Flow Canvas */}
+          <div className="rounded-3xl bg-gradient-to-br from-[#EEF2FF] via-[#F6F8FF] to-[#EEF4FF] border border-[#D8E2FA] p-6 sm:p-8 lg:p-10 overflow-hidden">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+              {/* Left 4 cols: 4 Operational Source Nodes with Gentle Depth Glide */}
+              <div
+                className="lg:col-span-4 grid grid-cols-2 gap-3.5 will-change-transform"
+                style={{
+                  transform: `translate3d(0, ${(parallax.flowShift * 14).toFixed(1)}px, 0)`,
+                }}
+              >
+                {[
+                  { title: 'Bay Check-In', sub: 'Plate, VIN & Lift', icon: Wrench },
+                  { title: 'Parts Issue', sub: 'OEM SKU & Bin', icon: Package },
+                  { title: 'Shift Cashier', sub: 'Cash & Fonepay', icon: Receipt },
+                  { title: 'Staff Governance', sub: '5-Tier Roles', icon: Users },
+                ].map((node) => {
+                  const NodeIcon = node.icon;
+                  return (
+                    <div
+                      key={node.title}
+                      className="bg-[#FFFFFF] border border-[#E0E7FF] rounded-2xl p-4 shadow-[0_6px_18px_rgba(36,80,230,0.05)] space-y-2.5"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-[#EEF2FF] text-[#2450e6] flex items-center justify-center">
+                        <NodeIcon className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-[13px] font-semibold text-[#111827]">{node.title}</p>
+                        <p className="text-[11.5px] text-[#64748B] mt-0.5">{node.sub}</p>
+                      </div>
                     </div>
-                    <p className="text-[13.5px] text-[#475569] leading-relaxed">
-                      {cap.detail}
+                  );
+                })}
+              </div>
+
+              {/* Center 3 cols: Validation & Sync Bridge */}
+              <div className="lg:col-span-3 flex flex-col items-center justify-center text-center space-y-3 py-2">
+                <div className="w-full bg-[#FFFFFF] border border-[#C7D2FE] rounded-2xl px-4 py-3.5 shadow-[0_8px_24px_rgba(36,80,230,0.10)] flex items-center justify-center gap-2.5">
+                  <Layers className="w-4 h-4 text-[#2450e6] shrink-0" />
+                  <span className="text-[13px] font-semibold text-[#111827] whitespace-nowrap">
+                    Validates &amp; Posts Live
+                  </span>
+                </div>
+                <p className="text-xs text-[#475569] leading-relaxed max-w-[210px]">
+                  Version checks, presence locks, 13% VAT math, and Bikram Sambat mapping run automatically.
+                </p>
+              </div>
+
+              {/* Right 5 cols: Structured Interactive Output Document Card with Counter-Parallax */}
+              <div
+                className="lg:col-span-5 bg-[#FFFFFF] border border-[#D8E2FA] rounded-2xl p-5 sm:p-6 shadow-[0_14px_34px_rgba(36,80,230,0.07)] space-y-4 will-change-transform"
+                style={{
+                  transform: `translate3d(0, ${(parallax.flowShift * -14).toFixed(1)}px, 0)`,
+                }}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-[#2450e6]">{currentFlow.category}</p>
+                    <h3 className="text-[15.5px] font-bold text-[#111827] mt-0.5">
+                      {currentFlow.docTitle}
+                    </h3>
+                    <p className="text-xs font-mono text-[#64748B] mt-0.5">
+                      {currentFlow.reference}
                     </p>
                   </div>
-                ))}
+                </div>
+
+                <p className="text-[13px] text-[#475569] leading-relaxed">
+                  {currentFlow.summary}
+                </p>
+
+                <div className="space-y-2 pt-3 border-t border-[#EEF2F7]">
+                  {currentFlow.lines.map((line) => (
+                    <div
+                      key={line.label}
+                      className="flex items-center justify-between text-[13px]"
+                    >
+                      <span className="text-[#64748B]">{line.label}</span>
+                      <span className="font-mono font-semibold text-[#111827] tabular-nums">
+                        {line.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="pt-3 border-t border-[#EEF2F7] flex items-center justify-between text-xs">
+                  <span className="font-medium text-[#2450e6]">{currentFlow.footerTag}</span>
+                  <span className="font-mono text-[#16A34A] font-semibold">Verified</span>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Section 3: SAP.com Asymmetric Industry Formats Bento Grid */}
-      <section id="industries" className="py-20 sm:py-24 bg-[#F7F8FA] border-b border-[#E5E8EF]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
-            <div className="lg:col-span-7 space-y-2.5">
-              <p className="text-[13px] font-semibold text-[#6347F5]">
-                Configured for Every Automotive Format
-              </p>
-              <h2 className="text-2xl sm:text-3xl lg:text-[2.25rem] font-bold text-[#0F172A] tracking-[-0.025em] leading-[1.15] [text-wrap:balance]">
-                Activate only the modules your service operation needs today.
-              </h2>
-            </div>
-            <div className="lg:col-span-5">
-              <p className="text-[15px] text-[#475569] leading-relaxed">
-                Start lean with Job Cards, Customer Garages, and Spare Parts—then enable full Finance, Purchase, and IRD CBMS Tax Billing per tenant whenever you are ready.
-              </p>
-            </div>
+      {/* Section 3: "Key Features" 4-Card Clarity Row with Staggered Depth Parallax */}
+      <section
+        id="features"
+        ref={featuresSectionRef}
+        className="py-20 sm:py-24 bg-[#F8FAFC] border-b border-[#E8EDF5]"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+          <div className="max-w-2xl mx-auto text-center space-y-3">
+            <h2 className="text-2xl sm:text-3xl lg:text-[2.15rem] font-bold text-[#111827] tracking-[-0.025em] [text-wrap:balance]">
+              Workshop-wide clarity. Zero spreadsheets. Complete control.
+            </h2>
+            <p className="text-[15px] text-[#475569] leading-relaxed">
+              Every department works from one verified cloud workspace — eliminating manual reconciliation between bays, stockrooms, and accounts.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {INDUSTRY_FORMATS.map((item) => (
-              <div
-                key={item.index}
-                className={`${item.span} ${item.surface} border border-[#E5E8EF] rounded-2xl p-6 sm:p-8 flex flex-col justify-between space-y-6`}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-[13px] text-[#64748B]">
-                    <span className="font-mono font-bold text-[#6347F5]">{item.index}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-medium text-[#475569]">{item.category}</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {CLARITY_PILLARS.map((pillar, idx) => {
+              const Icon = pillar.icon;
+              const parallaxOffset = (idx % 2 === 0 ? -1 : 1) * parallax.featuresShift * 10;
+              return (
+                <div
+                  key={pillar.number}
+                  className="bg-[#FFFFFF] border border-[#E5ECF5] rounded-2xl p-6 flex flex-col justify-between space-y-6 shadow-[0_6px_20px_rgba(15,23,42,0.03)] will-change-transform"
+                  style={{
+                    transform: `translate3d(0, ${parallaxOffset.toFixed(1)}px, 0)`,
+                  }}
+                >
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] text-[#2450e6] flex items-center justify-center">
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <span className="font-mono text-xs font-semibold text-[#94A3B8]">
+                        {pillar.number}
+                      </span>
+                    </div>
+                    <h3 className="text-[16px] font-bold text-[#111827] tracking-[-0.015em]">
+                      {pillar.title}
+                    </h3>
+                    <p className="text-[13.5px] text-[#475569] leading-relaxed">
+                      {pillar.summary}
+                    </p>
                   </div>
-                  <h3 className="text-xl font-bold text-[#0F172A] tracking-[-0.015em]">
-                    {item.title}
+
+                  <div className="pt-4 border-t border-[#F1F5F9] flex items-center justify-between text-xs font-semibold">
+                    <span className="text-[#2450e6]">{pillar.metric}</span>
+                    <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Section 4: "For Workshops" Split Editorial Feature with Apple-Style Windowed Photo Parallax */}
+      <section
+        id="for-workshops"
+        ref={workshopsSectionRef}
+        className="py-20 sm:py-24 bg-[#FFFFFF] border-b border-[#E8EDF5]"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+            {/* Left 6 cols: Editorial Proposition */}
+            <div className="lg:col-span-6 space-y-6">
+              <p className="text-xs font-semibold tracking-[0.06em] text-[#64748B]">
+                FOR MULTI-BRAND WORKSHOPS &amp; DEALERSHIPS
+              </p>
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] leading-[1.12] [text-wrap:balance]">
+                <span className="text-[#111827]">Bring </span>
+                <span className="text-[#2450e6]">true accountability</span>
+                <span className="text-[#111827]"> to every service bay</span>
+              </h2>
+              <p className="text-[15.5px] text-[#475569] leading-[1.65] max-w-xl">
+                Give service advisors, parts managers, technicians, and cashiers role-scoped access to the exact workflows they own — protected by live concurrent edit locks and immutable financial ledgers.
+              </p>
+
+              <ul className="space-y-3 text-[14px] text-[#334155] pt-1">
+                {[
+                  'Dedicated cloud URL at <company>.' + APP_ROOT_DOMAIN + ' with isolated tenant rules',
+                  'Live edit presence locks & version conflict checks prevent silent overwrites',
+                  'Complete customer garages, OEM warranty claims, and insurance approvals',
+                ].map((line) => (
+                  <li key={line} className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-[#2450e6] shrink-0 mt-0.5" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="pt-2 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onOpenWorkspaceLogin()}
+                  className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-[0_2px_10px_rgba(36,80,230,0.24)]"
+                >
+                  <span>Login to Workspace</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+                <a
+                  href="#editions"
+                  className="inline-flex items-center justify-center h-11 px-5 rounded-lg bg-[#EFF2F7] hover:bg-[#E2E8F0] text-[#111827] text-sm font-semibold transition-colors whitespace-nowrap"
+                >
+                  Compare Editions
+                </a>
+              </div>
+            </div>
+
+            {/* Right 6 cols: Windowed Parallax Photo + Counter-Parallax Floating White Card */}
+            <div className="lg:col-span-6 relative pb-10 sm:pl-6">
+              <div className="relative h-[300px] sm:h-[400px] rounded-2xl overflow-hidden border border-[#E2E9F5] bg-[#F1F5F9]">
+                {failedImages.advisor ? (
+                  <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#EEF2FF] to-[#F8FAFC] text-[#111827] p-8">
+                    <Building2 className="w-10 h-10 text-[#2450e6]" />
+                    <p className="text-sm font-semibold">Modern Service Reception &amp; Bay Floor</p>
+                  </div>
+                ) : (
+                  <img
+                    src={advisorDeskImg}
+                    alt="Service advisors coordinating vehicle intake at a glass-walled automotive reception counter"
+                    referrerPolicy="no-referrer"
+                    onError={() => markImageFailed('advisor')}
+                    className="w-full h-full object-cover object-center block will-change-transform"
+                    style={{
+                      transform: `scale(1.14) translate3d(0, ${(parallax.workshopsShift * 26).toFixed(1)}px, 0)`,
+                    }}
+                  />
+                )}
+              </div>
+
+              {/* Floating White Operational Card moving in smooth counter-parallax */}
+              <div
+                className="sm:absolute sm:left-0 sm:bottom-0 mt-4 sm:mt-0 sm:max-w-[330px] bg-[#FFFFFF] border border-[#DCE5F7] rounded-2xl p-5 shadow-[0_20px_48px_rgba(15,23,42,0.11)] space-y-2.5 will-change-transform"
+                style={{
+                  transform: `translate3d(0, ${(parallax.workshopsShift * -22).toFixed(1)}px, 0)`,
+                }}
+              >
+                <div className="flex items-center gap-2 text-[#2450e6]">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span className="text-[13px] font-bold text-[#111827]">
+                    Vehicle Intake &amp; Billing Seal
+                  </span>
+                </div>
+                <p className="text-xs text-[#64748B]">
+                  Category: <span className="font-semibold text-[#2450e6]">Service Governance</span>
+                </p>
+                <p className="text-[12.5px] text-[#475569] leading-relaxed">
+                  Job Card #JC-0418 approved with 6 OEM parts issued from Bin A12, 13% IRD VAT invoice posted, and exit gate pass cleared.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 5: "Two Tailored Editions" with Inner-Frame Photo Parallax */}
+      <section
+        id="editions"
+        ref={editionsSectionRef}
+        className="py-20 sm:py-24 bg-[#F8FAFC] border-b border-[#E8EDF5]"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+          <div className="max-w-2xl mx-auto text-center space-y-3">
+            <h2 className="text-2xl sm:text-3xl lg:text-[2.15rem] font-bold text-[#111827] tracking-[-0.025em] [text-wrap:balance]">
+              Two focused cloud editions built for every workshop stage
+            </h2>
+            <p className="text-[15px] text-[#475569] leading-relaxed">
+              Activate only the modules your service floor needs today — with seamless upgrades inside the same isolated tenant workspace.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+            {/* Edition 1: Operations & Service Suite */}
+            <div className="bg-[#FFFFFF] border border-[#E2E9F5] rounded-2xl p-7 sm:p-9 flex flex-col justify-between space-y-8 shadow-[0_8px_28px_rgba(15,23,42,0.04)]">
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center">
+                    <Wrench className="w-6 h-6" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#475569]">
+                    For Growing Workshops
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-xl font-bold text-[#111827]">
+                    Operations &amp; Parts Edition
                   </h3>
                   <p className="text-[14.5px] text-[#475569] leading-relaxed">
-                    {item.description}
+                    Designed for independent garages and quick-service centers replacing paper job sheets with fast digital intake, stock control, and clean non-IRD billing.
                   </p>
                 </div>
 
-                <ul className="pt-5 border-t border-[#E5E8EF] space-y-2.5 text-[13.5px] text-[#334155]">
-                  {item.points.map((pt) => (
-                    <li key={pt} className="flex items-start gap-2.5">
-                      <CheckCircle2 className="w-4 h-4 text-[#6347F5] shrink-0 mt-0.5" />
-                      <span>{pt}</span>
+                {/* Windowed Parallax Thumbnail */}
+                <div className="h-[175px] rounded-xl overflow-hidden border border-[#E5ECF6] bg-[#F1F5F9]">
+                  {failedImages.parts ? (
+                    <div className="w-full h-full flex items-center justify-center bg-[#EEF2FF] text-[#2450e6]">
+                      <Package className="w-8 h-8" />
+                    </div>
+                  ) : (
+                    <img
+                      src={partsWarehouseImg}
+                      alt="Organized automotive OEM spare parts bins with barcode scanner"
+                      referrerPolicy="no-referrer"
+                      onError={() => markImageFailed('parts')}
+                      className="w-full h-full object-cover object-center block will-change-transform"
+                      style={{
+                        transform: `scale(1.12) translate3d(0, ${(parallax.editionsShift * 18).toFixed(1)}px, 0)`,
+                      }}
+                    />
+                  )}
+                </div>
+
+                <ul className="space-y-2.5 text-[13.5px] text-[#334155]">
+                  {[
+                    'Multi-brand Job Cards, live bay locks & exit gate passes',
+                    'Customer Vehicle Garages with odometer & service reminders',
+                    'Spare Parts Master with instant issue & walk-in OTC counter',
+                    'Clean Manual Sales Registers & Fonepay/Cash tracking',
+                  ].map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5">
+                      <CheckCircle2 className="w-4 h-4 text-[#2450e6] shrink-0 mt-0.5" />
+                      <span>{feat}</span>
                     </li>
                   ))}
                 </ul>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
 
-      {/* Section 4: Dark Slate Enterprise Architecture & Governance Chapter (Apple Parallax Band) */}
-      <section
-        id="architecture"
-        ref={archSectionRef}
-        className="py-20 sm:py-28 bg-[#0B1120] text-[#F8FAFC] border-b border-white/10"
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
-            {/* Left Parallax Photography Frame */}
-            <div className="lg:col-span-5">
-              <div className="relative h-[320px] sm:h-[420px] lg:h-full lg:min-h-[480px] rounded-2xl overflow-hidden border border-white/15 bg-[#111827]">
-                {failedImages.arch ? (
-                  <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#0F172A] to-[#1E1B4B] p-8 text-center">
-                    <Layers className="w-10 h-10 text-[#A5B4FC]" />
-                    <p className="text-sm font-semibold text-white">Isolated Cloud Tenant Architecture</p>
-                  </div>
-                ) : (
-                  <img
-                    ref={archMediaRef}
-                    src={diagnosticBayImg}
-                    alt="Vehicle diagnostic terminal and organized workshop bay infrastructure"
-                    referrerPolicy="no-referrer"
-                    onError={() => markImageFailed('arch')}
-                    className="w-full h-full object-cover object-center block will-change-transform transition-transform duration-75 ease-out scale-[1.06]"
-                  />
-                )}
-                <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0B1120]/90 via-[#0B1120]/40 to-transparent pointer-events-none" />
-                <div className="absolute inset-x-0 bottom-0 p-6">
-                  <p className="text-xs font-mono text-[#A5B4FC]">
-                    &lt;company&gt;.{APP_ROOT_DOMAIN}
-                  </p>
-                  <p className="text-sm font-semibold text-white mt-1">
-                    Dedicated cloud subdomain with tenant-scoped database isolation
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Right Enterprise Architecture Narrative + 2x2 Structural Grid */}
-            <div className="lg:col-span-7 flex flex-col justify-between space-y-8">
-              <div className="space-y-4">
-                <p className="text-[13px] font-semibold text-[#A5B4FC] tracking-[0.01em]">
-                  Multi-Tenant Cloud Foundation
-                </p>
-                <h2 className="text-2xl sm:text-3xl lg:text-[2.25rem] font-bold text-white tracking-[-0.02em] leading-[1.15] [text-wrap:balance]">
-                  Engineered for data isolation, concurrent editing safety, and financial integrity.
-                </h2>
-                <p className="text-[15.5px] text-[#CBD5E1] leading-[1.65] max-w-[60ch]">
-                  Every workshop runs on its own isolated tenant boundary. Customer histories, PAN/VAT identities, spare parts stock, and posted ledgers are protected by strict database security rules and real-time concurrency controls.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5 space-y-2">
-                  <div className="flex items-center gap-2.5 text-white">
-                    <Globe className="w-4 h-4 text-[#A5B4FC] shrink-0" />
-                    <h3 className="text-[14.5px] font-semibold">Isolated Tenant Subdomains</h3>
-                  </div>
-                  <p className="text-[13px] text-[#94A3B8] leading-relaxed">
-                    Each dealership receives its own private workspace address and strictly separated cloud data store.
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5 space-y-2">
-                  <div className="flex items-center gap-2.5 text-white">
-                    <Lock className="w-4 h-4 text-[#A5B4FC] shrink-0" />
-                    <h3 className="text-[14.5px] font-semibold">Concurrent Edit Protection</h3>
-                  </div>
-                  <p className="text-[13px] text-[#94A3B8] leading-relaxed">
-                    Live presence locks, optimistic version checks, and before/after audit diffs prevent silent overwrites when staff edit together.
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5 space-y-2">
-                  <div className="flex items-center gap-2.5 text-white">
-                    <Users className="w-4 h-4 text-[#A5B4FC] shrink-0" />
-                    <h3 className="text-[14.5px] font-semibold">5-Tier Role Governance</h3>
-                  </div>
-                  <p className="text-[13px] text-[#94A3B8] leading-relaxed">
-                    Separate privileges across Admin, Service Advisor, Technician, Parts Manager, and Billing Cashier accounts.
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5 space-y-2">
-                  <div className="flex items-center gap-2.5 text-white">
-                    <Layers className="w-4 h-4 text-[#A5B4FC] shrink-0" />
-                    <h3 className="text-[14.5px] font-semibold">Append-Only Ledger Rules</h3>
-                  </div>
-                  <p className="text-[13px] text-[#94A3B8] leading-relaxed">
-                    Posted journal entries, VAT registers, and cashier shift closes cannot be silently mutated—preserving complete audit fidelity.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 5: Nepal Statutory Compliance + Quantified Operational Outcomes */}
-      <section id="compliance" className="py-20 sm:py-24 bg-[#FFFFFF] border-b border-[#E5E8EF]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
-          {/* Compliance Narrative Strip */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-[#F7F8FA] border border-[#E5E8EF] rounded-2xl p-6 sm:p-10">
-            <div className="lg:col-span-7 space-y-3">
-              <p className="text-[13px] font-semibold text-[#6347F5]">
-                Nepal Statutory &amp; Payment Readiness
-              </p>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-[-0.025em] leading-tight [text-wrap:balance]">
-                IRD 13% VAT compliance, Bikram Sambat dates, and local digital settlements built in.
-              </h2>
-              <p className="text-[15px] text-[#475569] leading-relaxed max-w-[62ch]">
-                Every invoice prints with verified PAN/VAT details, 13% VAT breakdowns, synchronized B.S. and A.D. dates, Fonepay / connectIPS / Cash shift reconciliation, and linked vehicle exit gate passes.
-              </p>
-            </div>
-            <div className="lg:col-span-5 flex flex-col sm:flex-row lg:justify-end items-stretch sm:items-center gap-3">
-              <button
-                type="button"
-                onClick={() => onOpenWorkspaceLogin()}
-                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <span>Open Workspace</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
-              <a
-                href="#onboarding"
-                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl border border-[#D5DAE5] bg-white hover:bg-[#F1F5F9] text-[#0F172A] text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0"
-              >
-                <span>Request Provisioning</span>
-              </a>
-            </div>
-          </div>
-
-          {/* Quantified Operational Outcomes Adjacent to Capabilities */}
-          <div className="space-y-8">
-            <div className="max-w-2xl space-y-2">
-              <p className="text-[13px] font-semibold text-[#6347F5]">
-                Measured Workshop Outcomes
-              </p>
-              <h3 className="text-xl sm:text-2xl font-bold text-[#0F172A] tracking-[-0.02em] [text-wrap:balance]">
-                How service centers run tighter bays and faster financial closes.
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {OUTCOME_CASES.map((item) => (
-                <article
-                  key={item.author}
-                  className="bg-[#FFFFFF] border border-[#E5E8EF] rounded-2xl p-6 sm:p-7 flex flex-col justify-between space-y-6"
+              <div className="pt-5 border-t border-[#EEF2F7]">
+                <a
+                  href="#onboarding"
+                  onClick={() =>
+                    setInquiryForm((prev) => ({ ...prev, edition: 'Operations & Parts Edition' }))
+                  }
+                  className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-[#EFF2F7] hover:bg-[#E2E8F0] text-[#111827] text-sm font-semibold transition-colors whitespace-nowrap"
                 >
-                  <div className="space-y-4">
-                    <div className="pb-4 border-b border-[#E5E8EF]">
-                      <p className="text-2xl font-bold font-mono tabular-nums text-[#6347F5] tracking-tight">
-                        {item.metric}
-                      </p>
-                      <p className="text-xs text-[#64748B] mt-1">{item.timeframe}</p>
-                    </div>
-                    <p className="text-[14px] text-[#334155] leading-relaxed">
-                      “{item.quote}”
-                    </p>
-                  </div>
+                  <span>Request Operations Edition</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </a>
+              </div>
+            </div>
 
-                  <div className="pt-4 border-t border-[#F1F5F9]">
-                    <p className="text-sm font-semibold text-[#0F172A]">{item.author}</p>
-                    <p className="text-xs text-[#64748B] mt-0.5">{item.role}</p>
+            {/* Edition 2: Full Enterprise & IRD CBMS Suite */}
+            <div className="bg-[#FFFFFF] border border-[#C7D2FE] rounded-2xl p-7 sm:p-9 flex flex-col justify-between space-y-8 shadow-[0_14px_38px_rgba(36,80,230,0.09)]">
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center">
+                    <FileSpreadsheet className="w-6 h-6" />
                   </div>
-                </article>
-              ))}
+                  <span className="text-xs font-semibold text-[#2450e6]">
+                    Complete Dealership ERP
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-xl font-bold text-[#111827]">
+                    Full Enterprise &amp; IRD CBMS Edition
+                  </h3>
+                  <p className="text-[14.5px] text-[#475569] leading-relaxed">
+                    Built for multi-bay authorized service centers and dealerships requiring sequential 13% VAT IRD invoicing, Bikram Sambat Double-Entry GL, and full audit governance.
+                  </p>
+                </div>
+
+                {/* Windowed Parallax Thumbnail */}
+                <div className="h-[175px] rounded-xl overflow-hidden border border-[#DCE5F7] bg-[#F1F5F9]">
+                  {failedImages.enterprise ? (
+                    <div className="w-full h-full flex items-center justify-center bg-[#EEF2FF] text-[#2450e6]">
+                      <Building2 className="w-8 h-8" />
+                    </div>
+                  ) : (
+                    <img
+                      src={heroEnterpriseImg}
+                      alt="Flagship multi-brand automotive service center with hydraulic lifts"
+                      referrerPolicy="no-referrer"
+                      onError={() => markImageFailed('enterprise')}
+                      className="w-full h-full object-cover object-center block will-change-transform"
+                      style={{
+                        transform: `scale(1.12) translate3d(0, ${(parallax.editionsShift * 18).toFixed(1)}px, 0)`,
+                      }}
+                    />
+                  )}
+                </div>
+
+                <ul className="space-y-2.5 text-[13.5px] text-[#334155]">
+                  {[
+                    'Everything in Operations & Parts Edition plus full Finance & Purchase',
+                    'Sequential Nepal IRD 13% VAT CBMS invoicing & Credit Notes',
+                    'Append-only Double-Entry GL, Trial Balance, P&L & Cashier Day Book',
+                    'OEM Warranty Claims, Insurance Approvals & 50+ Enterprise Reports',
+                  ].map((feat) => (
+                    <li key={feat} className="flex items-start gap-2.5">
+                      <CheckCircle2 className="w-4 h-4 text-[#2450e6] shrink-0 mt-0.5" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="pt-5 border-t border-[#EEF2F7]">
+                <a
+                  href="#onboarding"
+                  onClick={() =>
+                    setInquiryForm((prev) => ({
+                      ...prev,
+                      edition: 'Full Enterprise & IRD CBMS',
+                    }))
+                  }
+                  className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-sm font-semibold transition-colors whitespace-nowrap shadow-[0_2px_10px_rgba(36,80,230,0.24)]"
+                >
+                  <span>Request Full Enterprise Edition</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </a>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Section 6: Managed Enterprise Onboarding & Provisioning Inquiry */}
-      <section id="onboarding" className="py-20 sm:py-24 bg-[#F7F8FA] border-b border-[#E5E8EF]">
+      {/* Section 6: FAQ + Managed Subdomain Provisioning */}
+      <section id="onboarding" className="py-20 sm:py-24 bg-[#FFFFFF] border-b border-[#E8EDF5]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-            {/* Left 5 cols: 3-Step Provisioning Process */}
-            <div className="lg:col-span-5 space-y-6">
-              <div className="space-y-3">
-                <p className="text-[13px] font-semibold text-[#6347F5]">
-                  Managed Tenant Provisioning
+            {/* Left 5 cols: Interactive FAQ Accordion */}
+            <div id="faq" className="lg:col-span-5 space-y-6">
+              <div className="space-y-2.5">
+                <p className="text-xs font-semibold tracking-[0.06em] text-[#64748B]">
+                  FREQUENTLY ASKED QUESTIONS
                 </p>
-                <h2 className="text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-[-0.025em] leading-tight [text-wrap:balance]">
-                  Onboard your workshop with clean subdomain and tax configuration.
+                <h2 className="text-2xl sm:text-3xl font-bold text-[#111827] tracking-[-0.025em] [text-wrap:balance]">
+                  Clear answers before you onboard
                 </h2>
-                <p className="text-[15px] text-[#475569] leading-relaxed">
-                  Our platform team provisions every new client workspace directly to verify subdomain routing, PAN/VAT settings, and active module licensing.
+                <p className="text-[14.5px] text-[#475569] leading-relaxed">
+                  Every tenant is provisioned by our engineering team with verified subdomain routing and tax defaults.
                 </p>
               </div>
 
-              <div className="divide-y divide-[#E5E8EF] border-t border-[#E5E8EF]">
-                {[
-                  {
-                    step: '01',
-                    title: 'Subdomain & Legal Entity Setup',
-                    detail: `Reserve <company>.${APP_ROOT_DOMAIN} with verified PAN/VAT and Nepali fiscal year settings.`,
-                  },
-                  {
-                    step: '02',
-                    title: 'Module & Role Configuration',
-                    detail: 'Enable Job Cards, Inventory, and optional Finance/IRD modules with staff role accounts.',
-                  },
-                  {
-                    step: '03',
-                    title: 'Catalog Import & Go-Live',
-                    detail: 'Import opening spare parts, customer garages, and launch live operations within 1 business day.',
-                  },
-                ].map((stage) => (
-                  <div key={stage.step} className="py-4 flex items-start gap-3.5">
-                    <span className="font-mono text-xs font-bold text-[#6347F5] pt-0.5 shrink-0">
-                      {stage.step}
-                    </span>
-                    <div className="space-y-1">
-                      <h3 className="text-sm font-semibold text-[#0F172A]">{stage.title}</h3>
-                      <p className="text-[13px] text-[#475569] leading-relaxed">{stage.detail}</p>
+              <div className="divide-y divide-[#E8EDF5] border-y border-[#E8EDF5]">
+                {FAQ_ITEMS.map((item, idx) => {
+                  const isOpen = openFaqIdx === idx;
+                  return (
+                    <div key={item.question} className="py-4">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpenFaqIdx(isOpen ? -1 : idx)}
+                        className="w-full flex items-center justify-between gap-4 text-left text-[14.5px] font-semibold text-[#111827] hover:text-[#2450e6] transition-colors cursor-pointer"
+                      >
+                        <span>{item.question}</span>
+                        <ChevronDown
+                          className={`w-4 h-4 text-[#64748B] shrink-0 transition-transform duration-200 ${
+                            isOpen ? 'rotate-180 text-[#2450e6]' : ''
+                          }`}
+                        />
+                      </button>
+                      {isOpen && (
+                        <p className="mt-2.5 text-[13.5px] text-[#475569] leading-relaxed pr-6">
+                          {item.answer}
+                        </p>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
-            {/* Right 7 cols: Cleanly Aligned Enterprise Inquiry Form */}
-            <div className="lg:col-span-7 bg-[#FFFFFF] border border-[#E5E8EF] rounded-2xl p-6 sm:p-8">
+            {/* Right 7 cols: Clean Subdomain Onboarding Form Card */}
+            <div className="lg:col-span-7 bg-[#F8FAFC] border border-[#E2E9F5] rounded-2xl p-6 sm:p-8">
               {inquirySubmitted ? (
                 <div className="space-y-5 py-2">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] flex items-center justify-center shrink-0">
+                    <div className="w-11 h-11 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                       <CheckCircle2 className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-bold text-[#0F172A]">
-                        Provisioning Request Recorded
+                      <h3 className="text-lg font-bold text-[#111827]">
+                        Onboarding Request Recorded
                       </h3>
                       <p className="text-xs text-[#64748B]">
-                        Typical workspace activation takes 1 business day
+                        Provisioning typically completes within 1 business day
                       </p>
                     </div>
                   </div>
                   <p className="text-sm text-[#475569] leading-relaxed">
-                    We have recorded your onboarding request for{' '}
-                    <strong className="text-[#0F172A]">{inquirySubmitted.companyName}</strong> at{' '}
-                    <span className="font-mono font-semibold text-[#6347F5]">
+                    We have logged your workspace reservation for{' '}
+                    <strong className="text-[#111827]">{inquirySubmitted.companyName}</strong> at{' '}
+                    <span className="font-mono font-semibold text-[#2450e6]">
                       {inquirySubmitted.subdomain}.{APP_ROOT_DOMAIN}
                     </span>
-                    . Provisioning credentials and setup instructions will be sent to{' '}
-                    <strong className="text-[#0F172A]">{inquirySubmitted.adminEmail}</strong>.
+                    . Activation credentials will be sent to{' '}
+                    <strong className="text-[#111827]">{inquirySubmitted.adminEmail}</strong>.
                   </p>
                   <div className="pt-2 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
                       onClick={() => onOpenWorkspaceLogin(inquirySubmitted.subdomain)}
-                      className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-[0_2px_8px_rgba(36,80,230,0.22)]"
                     >
-                      <span>Go to Workspace Login</span>
+                      <span>Open Workspace Login</span>
                       <ArrowRight className="w-4 h-4 shrink-0" />
                     </button>
                     <button
@@ -1104,11 +1323,11 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                           companyName: '',
                           desiredSubdomain: '',
                           adminEmail: '',
-                          city: 'Kathmandu',
                           bayCount: '6–15 Service Bays',
+                          edition: 'Full Enterprise & IRD CBMS',
                         });
                       }}
-                      className="inline-flex items-center justify-center h-11 px-5 rounded-xl border border-[#D5DAE5] bg-white hover:bg-[#F7F8FA] text-[#0F172A] text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center h-11 px-5 rounded-lg bg-[#FFFFFF] border border-[#D8E1EE] hover:bg-[#F1F5F9] text-[#111827] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Submit Another Request
                     </button>
@@ -1116,25 +1335,25 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                 </div>
               ) : (
                 <form onSubmit={handleInquirySubmit} className="space-y-5">
-                  <div className="pb-4 border-b border-[#E5E8EF]">
-                    <h3 className="text-lg font-bold text-[#0F172A]">
-                      Request a Dedicated Cloud Workspace
+                  <div className="pb-4 border-b border-[#E5ECF5]">
+                    <h3 className="text-xl font-bold text-[#111827]">
+                      Reserve your workshop cloud subdomain
                     </h3>
-                    <p className="text-[13px] text-[#64748B] mt-1">
-                      Complete your workshop details below to reserve your tenant subdomain.
+                    <p className="text-[13.5px] text-[#475569] mt-1">
+                      Tell us about your service center to provision an isolated AutoCraft Pro tenant.
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="sm:col-span-2">
                       <label
-                        htmlFor="onboarding-company-name"
-                        className="block text-xs font-semibold text-[#0F172A] mb-1.5"
+                        htmlFor="aware-company-name"
+                        className="block text-xs font-semibold text-[#111827] mb-1.5"
                       >
                         Company / Workshop Name *
                       </label>
                       <input
-                        id="onboarding-company-name"
+                        id="aware-company-name"
                         type="text"
                         required
                         value={inquiryForm.companyName}
@@ -1149,20 +1368,20 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                           }));
                         }}
                         placeholder="e.g. Himalayan Motors Service Pvt. Ltd."
-                        className="w-full h-11 px-3.5 rounded-xl border border-[#D5DAE5] bg-white text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full h-11 px-3.5 rounded-lg border border-[#D6DFEC] bg-white text-sm text-[#111827] placeholder-[#94A3B8] focus:outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       />
                     </div>
 
                     <div className="sm:col-span-2">
                       <label
-                        htmlFor="onboarding-subdomain"
-                        className="block text-xs font-semibold text-[#0F172A] mb-1.5"
+                        htmlFor="aware-subdomain"
+                        className="block text-xs font-semibold text-[#111827] mb-1.5"
                       >
-                        Preferred Workspace Subdomain *
+                        Preferred Workspace URL *
                       </label>
-                      <div className="flex items-center h-11 rounded-xl border border-[#D5DAE5] bg-white overflow-hidden focus-within:border-[#6347F5] focus-within:ring-2 focus-within:ring-[#6347F5]/15 transition">
+                      <div className="flex items-center h-11 rounded-lg border border-[#D6DFEC] bg-white overflow-hidden focus-within:border-[#2450e6] focus-within:ring-2 focus-within:ring-[#2450e6]/15 transition">
                         <input
-                          id="onboarding-subdomain"
+                          id="aware-subdomain"
                           type="text"
                           required
                           value={inquiryForm.desiredSubdomain}
@@ -1176,9 +1395,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                             }));
                           }}
                           placeholder="himalayanmotors"
-                          className="flex-1 min-w-0 h-full px-3.5 font-mono text-sm text-[#0F172A] placeholder-[#94A3B8] outline-none bg-transparent"
+                          className="flex-1 min-w-0 h-full px-3.5 font-mono text-sm text-[#111827] placeholder-[#94A3B8] outline-none bg-transparent"
                         />
-                        <span className="h-full px-3.5 flex items-center bg-[#F7F8FA] border-l border-[#E5E8EF] font-mono text-xs text-[#475569] shrink-0">
+                        <span className="h-full px-3.5 flex items-center bg-[#F1F5F9] border-l border-[#E2E8F0] font-mono text-xs text-[#475569] shrink-0">
                           .{APP_ROOT_DOMAIN}
                         </span>
                       </div>
@@ -1186,13 +1405,13 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
 
                     <div>
                       <label
-                        htmlFor="onboarding-email"
-                        className="block text-xs font-semibold text-[#0F172A] mb-1.5"
+                        htmlFor="aware-email"
+                        className="block text-xs font-semibold text-[#111827] mb-1.5"
                       >
                         Primary Admin Work Email *
                       </label>
                       <input
-                        id="onboarding-email"
+                        id="aware-email"
                         type="email"
                         required
                         value={inquiryForm.adminEmail}
@@ -1200,28 +1419,27 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                           setInquiryForm((prev) => ({ ...prev, adminEmail: e.target.value }))
                         }
                         placeholder="admin@yourworkshop.com.np"
-                        className="w-full h-11 px-3.5 rounded-xl border border-[#D5DAE5] bg-white text-sm text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full h-11 px-3.5 rounded-lg border border-[#D6DFEC] bg-white text-sm text-[#111827] placeholder-[#94A3B8] focus:outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       />
                     </div>
 
                     <div>
                       <label
-                        htmlFor="onboarding-capacity"
-                        className="block text-xs font-semibold text-[#0F172A] mb-1.5"
+                        htmlFor="aware-edition"
+                        className="block text-xs font-semibold text-[#111827] mb-1.5"
                       >
-                        Workshop Capacity
+                        Preferred Edition
                       </label>
                       <select
-                        id="onboarding-capacity"
-                        value={inquiryForm.bayCount}
+                        id="aware-edition"
+                        value={inquiryForm.edition}
                         onChange={(e) =>
-                          setInquiryForm((prev) => ({ ...prev, bayCount: e.target.value }))
+                          setInquiryForm((prev) => ({ ...prev, edition: e.target.value }))
                         }
-                        className="w-full h-11 px-3.5 rounded-xl border border-[#D5DAE5] bg-white text-sm text-[#0F172A] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full h-11 px-3.5 rounded-lg border border-[#D6DFEC] bg-white text-sm text-[#111827] focus:outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       >
-                        <option value="1–5 Service Bays">1–5 Service Bays</option>
-                        <option value="6–15 Service Bays">6–15 Service Bays</option>
-                        <option value="16+ Bays / Multi-Branch">16+ Bays / Multi-Branch</option>
+                        <option value="Full Enterprise & IRD CBMS">Full Enterprise &amp; IRD CBMS</option>
+                        <option value="Operations & Parts Edition">Operations &amp; Parts Edition</option>
                       </select>
                     </div>
                   </div>
@@ -1232,16 +1450,16 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                     </p>
                   )}
 
-                  <div className="pt-4 border-t border-[#E5E8EF] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="pt-4 border-t border-[#E5ECF5] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-2 text-xs text-[#64748B]">
-                      <Building2 className="w-4 h-4 text-[#6347F5] shrink-0" />
-                      <span>Already provisioned? Sign in via Workspace Login.</span>
+                      <Globe className="w-4 h-4 text-[#2450e6] shrink-0" />
+                      <span>Already provisioned? Sign in with Workspace Login.</span>
                     </div>
                     <button
                       type="submit"
-                      className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-[0_2px_10px_rgba(36,80,230,0.24)]"
                     >
-                      <span>Request Tenant Provisioning</span>
+                      <span>Request Provisioning</span>
                       <ArrowRight className="w-4 h-4 shrink-0" />
                     </button>
                   </div>
@@ -1252,75 +1470,70 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         </div>
       </section>
 
-      {/* Section 7: Structured SAP-Style Enterprise Footer (Developer Login lives quietly here only) */}
+      {/* Section 7: Clean Multi-Column Footer (Developer Login lives quietly here only) */}
       <footer className="bg-[#FFFFFF] pt-14 pb-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-[#E5E8EF]">
-            {/* Brand Column */}
-            <div className="lg:col-span-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-[#E8EDF5]">
+            <div className="lg:col-span-5 space-y-3">
               <BrandLogo size="sm" />
               <p className="text-[13.5px] text-[#475569] leading-relaxed max-w-sm">
-                Multi-tenant automotive workshop ERP engineered for service bays, OEM spare parts inventory, customer garages, and Nepal IRD 13% VAT accounting.
+                Multi-tenant automotive workshop ERP connecting service bays, OEM spare parts inventory, customer garages, and Nepal IRD 13% VAT accounting.
               </p>
               <p className="text-xs text-[#64748B]">
-                Kathmandu, Nepal · Dual B.S. / A.D. Fiscal Support
+                Kathmandu, Nepal · Dual Bikram Sambat &amp; A.D. Calendar
               </p>
             </div>
 
-            {/* Solutions Column */}
-            <div className="lg:col-span-3 space-y-3">
-              <h4 className="text-xs font-semibold text-[#0F172A]">Solutions</h4>
-              <ul className="space-y-2 text-[13px] text-[#475569]">
-                {SOLUTION_DOMAINS.map((domain) => (
-                  <li key={domain.key}>
-                    <button
-                      type="button"
-                      onClick={() => handleFooterSelectSolution(domain.key)}
-                      className="hover:text-[#6347F5] transition-colors cursor-pointer text-left"
-                    >
-                      {domain.tabLabel}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Platform Column */}
-            <div className="lg:col-span-3 space-y-3">
-              <h4 className="text-xs font-semibold text-[#0F172A]">Platform</h4>
-              <ul className="space-y-2 text-[13px] text-[#475569]">
-                <li>
-                  <a href="#industries" className="hover:text-[#6347F5] transition-colors">
-                    Automotive Formats
-                  </a>
-                </li>
-                <li>
-                  <a href="#architecture" className="hover:text-[#6347F5] transition-colors">
-                    Multi-Tenant Architecture
-                  </a>
-                </li>
-                <li>
-                  <a href="#compliance" className="hover:text-[#6347F5] transition-colors">
-                    IRD 13% VAT Compliance
-                  </a>
-                </li>
-                <li>
-                  <a href="#onboarding" className="hover:text-[#6347F5] transition-colors">
-                    Managed Onboarding
-                  </a>
-                </li>
-              </ul>
-            </div>
-
-            {/* Access Column */}
             <div className="lg:col-span-2 space-y-3">
-              <h4 className="text-xs font-semibold text-[#0F172A]">Access</h4>
+              <h4 className="text-xs font-semibold text-[#111827]">Product</h4>
+              <ul className="space-y-2 text-[13px] text-[#475569]">
+                <li>
+                  <a href="#how-it-works" className="hover:text-[#2450e6] transition-colors">
+                    How It Works
+                  </a>
+                </li>
+                <li>
+                  <a href="#features" className="hover:text-[#2450e6] transition-colors">
+                    Key Features
+                  </a>
+                </li>
+                <li>
+                  <a href="#editions" className="hover:text-[#2450e6] transition-colors">
+                    Editions
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div className="lg:col-span-3 space-y-3">
+              <h4 className="text-xs font-semibold text-[#111827]">Workshops</h4>
+              <ul className="space-y-2 text-[13px] text-[#475569]">
+                <li>
+                  <a href="#for-workshops" className="hover:text-[#2450e6] transition-colors">
+                    Multi-Brand Service Centers
+                  </a>
+                </li>
+                <li>
+                  <a href="#faq" className="hover:text-[#2450e6] transition-colors">
+                    Frequently Asked Questions
+                  </a>
+                </li>
+                <li>
+                  <a href="#onboarding" className="hover:text-[#2450e6] transition-colors">
+                    Reserve a Subdomain
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div className="lg:col-span-2 space-y-3">
+              <h4 className="text-xs font-semibold text-[#111827]">Access</h4>
               <ul className="space-y-2 text-[13px] text-[#475569]">
                 <li>
                   <button
                     type="button"
                     onClick={() => onOpenWorkspaceLogin()}
-                    className="hover:text-[#6347F5] font-medium transition-colors cursor-pointer"
+                    className="hover:text-[#2450e6] font-medium transition-colors cursor-pointer"
                   >
                     Workspace Login
                   </button>
@@ -1329,7 +1542,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   <button
                     type="button"
                     onClick={onOpenDeveloperLogin}
-                    className="hover:text-[#6347F5] transition-colors cursor-pointer"
+                    className="hover:text-[#2450e6] transition-colors cursor-pointer"
                   >
                     Developer Login
                   </button>
@@ -1339,7 +1552,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
           </div>
 
           <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#64748B]">
-            <p>© {new Date().getFullYear()} AutoCraft Pro. Multi-Brand Automotive Workshop ERP.</p>
+            <p>© {new Date().getFullYear()} AutoCraft Pro. Automotive Workshop ERP.</p>
             <p className="font-mono text-[11.5px]">*.{APP_ROOT_DOMAIN}</p>
           </div>
         </div>

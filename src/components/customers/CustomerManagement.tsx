@@ -1885,7 +1885,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-2xl w-full border border-[#E8EBF0] overflow-hidden max-h-[92vh] flex flex-col">
             <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2] shrink-0">
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <Users className="w-5 h-5" />
                 </div>
                 <div>
@@ -1913,7 +1913,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                         value={newCustName}
                         onChange={e => setNewCustName(e.target.value)}
                         placeholder="e.g. Ramesh Shrestha"
-                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -1923,7 +1923,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                         value={newCustPhone}
                         onChange={e => setNewCustPhone(e.target.value)}
                         placeholder="+977-9841..."
-                        className="w-full bg-white font-mono border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white font-mono border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -1935,7 +1935,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                       <select
                         value={newCustType}
                         onChange={e => setNewCustType(e.target.value as any)}
-                        className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       >
                         <option value="Individual">Individual Vehicle Owner</option>
                         <option value="Corporate">Fleet / Corporate Company</option>
@@ -1948,7 +1948,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                         value={newCustPan}
                         onChange={e => setNewCustPan(e.target.value)}
                         placeholder="9-digit PAN (e.g. 601928491)"
-                        className="w-full bg-white font-mono border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white font-mono border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       />
                     </div>
                   </div>
@@ -1959,7 +1959,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                       value={newCustAddress}
                       onChange={e => setNewCustAddress(e.target.value)}
                       placeholder="e.g. Baluwatar, Kathmandu"
-                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     />
                   </div>
                 </div>
@@ -1967,7 +1967,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                 {/* Vehicle Initial Info */}
                 <div className="bg-white rounded-xl border border-[#E8EBF0] p-5 space-y-3.5">
                   <span className="font-bold text-[#111827] text-xs flex items-center gap-1.5">
-                    <Car className="w-4 h-4 text-[#6347F5]" />
+                    <Car className="w-4 h-4 text-[#2450e6]" />
                     <span>Primary Vehicle Details</span>
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1977,7 +1977,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                         value={newVehReg}
                         onChange={e => setNewVehReg(e.target.value)}
                         placeholder="BA 02 CHA 9912"
-                        className="w-full bg-white font-mono uppercase font-bold border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white font-mono uppercase font-bold border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -1987,7 +1987,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                         value={newVehBrand}
                         onChange={e => setNewVehBrand(e.target.value)}
                         placeholder="Hyundai"
-                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -1997,7 +1997,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                         value={newVehModel}
                         onChange={e => setNewVehModel(e.target.value)}
                         placeholder="Creta 2022"
-                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -2019,7 +2019,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                         </div>
                       )}
                       <div className="flex-1 min-w-0">
-                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E7EB] hover:bg-[#F4F2FF] hover:border-[#E4DEFF] text-[#6347F5] font-semibold text-[11px] cursor-pointer transition">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E7EB] hover:bg-[#EEF2FF] hover:border-[#C7D2FE] text-[#2450e6] font-semibold text-[11px] cursor-pointer transition">
                           <Upload className="w-3.5 h-3.5" />
                           <span>{newVehPhotoUrl ? 'Replace Car Picture' : 'Choose Car Picture'}</span>
                           <input
@@ -2077,7 +2077,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
+                  className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   Save Customer &amp; Generate UID
                 </button>

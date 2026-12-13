@@ -113,10 +113,10 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[15px] font-bold text-[#111827] tracking-tight">
-                  Estimate Bill <span className="font-mono text-[#6347F5]">#{estimate.estimateNumber}</span>
+                  Estimate Bill <span className="font-mono text-[#2450e6]">#{estimate.estimateNumber}</span>
                 </h2>
                 {estimate.gatePass && (
-                  <span className="px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-[#F4F2FF] text-[#6347F5] border border-[#E4DEFF] font-mono">
+                  <span className="px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-[#EEF2FF] text-[#2450e6] border border-[#C7D2FE] font-mono">
                     Gate Pass: {estimate.gatePass.passNumber}
                   </span>
                 )}
@@ -130,7 +130,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
               <button
                 type="button"
                 onClick={() => onLogManualInvoice(estimate)}
-                className="inline-flex items-center space-x-1.5 h-9 px-3.5 bg-[#F4F2FF] hover:bg-[#EDE9FE] text-[#6347F5] border border-[#E4DEFF] text-xs font-semibold rounded-xl transition cursor-pointer"
+                className="inline-flex items-center space-x-1.5 h-9 px-3.5 bg-[#EEF2FF] hover:bg-[#EDE9FE] text-[#2450e6] border border-[#C7D2FE] text-xs font-semibold rounded-xl transition cursor-pointer"
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>Log Manual Invoice</span>
@@ -163,7 +163,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
                 onClick={handlePrintGatePassOnly}
                 className="inline-flex items-center space-x-1.5 h-9 px-3.5 bg-white hover:bg-[#F8F9FB] text-[#111827] border border-[#E5E7EB] text-xs font-semibold rounded-xl transition cursor-pointer"
               >
-                <Shield className="w-3.5 h-3.5 text-[#6347F5]" />
+                <Shield className="w-3.5 h-3.5 text-[#2450e6]" />
                 <span>Gate Pass Only</span>
               </button>
             )}
@@ -171,7 +171,7 @@ export const PrintEstimateBillModal: React.FC<PrintEstimateBillModalProps> = ({
             <button
               type="button"
               onClick={handlePrintFull}
-              className="inline-flex items-center space-x-1.5 h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
+              className="inline-flex items-center space-x-1.5 h-9 px-4 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF</span>

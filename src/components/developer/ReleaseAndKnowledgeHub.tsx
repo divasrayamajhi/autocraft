@@ -728,7 +728,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
           >
             <div className="bg-white px-6 py-4 border-b border-[#ECEEF2] flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <BookOpen className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -758,7 +758,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
                       <select
                         value={draftCategory}
                         onChange={(e) => setDraftCategory(e.target.value as KnowledgeBaseArticle['category'])}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       >
                         {KB_CATEGORIES.filter((c) => c !== 'All').map((c) => (
                           <option key={c} value={c}>
@@ -774,7 +774,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
                         value={draftTags}
                         onChange={(e) => setDraftTags(e.target.value)}
                         placeholder="ird, billing, migration"
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       />
                     </div>
                   </div>
@@ -788,7 +788,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
                       value={draftTitle}
                       onChange={(e) => setDraftTitle(e.target.value)}
                       placeholder="e.g. Configuring Multi-Branch Spare Part Requisitions"
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                     />
                   </div>
                   <div>
@@ -798,7 +798,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
                       value={draftSummary}
                       onChange={(e) => setDraftSummary(e.target.value)}
                       placeholder="1-sentence overview shown in search results"
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                     />
                   </div>
                   <div>
@@ -811,7 +811,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
                       value={draftBody}
                       onChange={(e) => setDraftBody(e.target.value)}
                       placeholder="Write clear steps, schema rules, or troubleshooting guidance..."
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                     />
                   </div>
                   <div>
@@ -823,7 +823,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
                       value={draftCode}
                       onChange={(e) => setDraftCode(e.target.value)}
                       placeholder="Optional curl, SQL, or TypeScript snippet"
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white font-mono text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white font-mono text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                     />
                   </div>
                 </div>
@@ -838,7 +838,7 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                  className="h-9 px-5 rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
                 >
                   Publish Article
                 </button>

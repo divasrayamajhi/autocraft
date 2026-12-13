@@ -88,7 +88,7 @@ const MiniSparkline: React.FC<{ tone: 'positive' | 'negative' | 'violet'; seed?:
   seed = 0,
 }) => {
   const stroke =
-    tone === 'positive' ? '#16A34A' : tone === 'negative' ? '#EF4444' : '#6347F5';
+    tone === 'positive' ? '#16A34A' : tone === 'negative' ? '#EF4444' : '#2450e6';
   const fill =
     tone === 'positive' ? '#DCFCE7' : tone === 'negative' ? '#FEE2E2' : '#EDE9FE';
 
@@ -330,7 +330,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
       revenueSum > 0 ? Math.min(100, Math.round((collectedSum / revenueSum) * 100)) : 100;
 
     const metrics: Array<{ label: string; pct: number; color: string }> = [
-      { label: 'Bay utilization rate', pct: bayUtilPct, color: '#6347F5' },
+      { label: 'Bay utilization rate', pct: bayUtilPct, color: '#2450e6' },
       { label: 'Bay operational uptime', pct: bayUptimePct, color: '#16A34A' },
       { label: 'Job completion & readiness', pct: Math.round(compPct), color: '#16A34A' },
       { label: 'Technician bay coverage', pct: techAssignPct, color: '#16A34A' },
@@ -338,7 +338,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
         ? [{ label: 'Spare parts stock health', pct: stockHealthyPct, color: stockHealthyPct < 75 ? '#F97316' : '#16A34A' }]
         : []),
       ...(hasFinanceMode
-        ? [{ label: 'Invoice collection rate', pct: collectionPct, color: collectionPct < 70 ? '#F97316' : '#6347F5' }]
+        ? [{ label: 'Invoice collection rate', pct: collectionPct, color: collectionPct < 70 ? '#F97316' : '#2450e6' }]
         : []),
       ...(hasInventory
         ? [{ label: 'Low-stock reorder exposure', pct: stockRiskPct, color: stockRiskPct > 20 ? '#EF4444' : '#F97316' }]
@@ -428,7 +428,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
       title: 'New Vehicle Intake',
       subtitle: 'Open a new job card & assign an available bay',
       icon: Car,
-      accent: 'bg-[#F4F2FF] text-[#6347F5]',
+      accent: 'bg-[#EEF2FF] text-[#2450e6]',
       enabled: true,
       onClick: () => {
         setIsShortcutsOpen(false);
@@ -457,7 +457,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
       title: 'Customer Payments & Advances',
       subtitle: 'Receive customer settlements & allocate invoices',
       icon: CreditCard,
-      accent: 'bg-[#F4F2FF] text-[#6347F5]',
+      accent: 'bg-[#EEF2FF] text-[#2450e6]',
       enabled: hasSalesBilling,
       onClick: () => navigateTarget('sales_billing', 'payments'),
     },
@@ -473,7 +473,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
       title: 'Purchase Bills & Expenses',
       subtitle: 'Record supplier bills, POs & workshop expenses',
       icon: ShoppingBag,
-      accent: 'bg-[#F4F2FF] text-[#6347F5]',
+      accent: 'bg-[#EEF2FF] text-[#2450e6]',
       enabled: hasSalesBilling,
       onClick: () => navigateTarget('purchase', 'purchase_bills'),
     },
@@ -516,7 +516,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
       case 'Delivered':
         return 'bg-[#ECFDF3] text-[#15803D]';
       case 'Ready for Billing':
-        return 'bg-[#F4F2FF] text-[#6347F5]';
+        return 'bg-[#EEF2FF] text-[#2450e6]';
       case 'In Progress':
       case 'Working':
         return 'bg-[#EFF6FF] text-[#1D4ED8]';
@@ -534,14 +534,14 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
     <div className="space-y-5">
       {/* 1. Soft Lavender Contextual Alert Banner (Reference Image 2) */}
       {!alertDismissed && totalAlerts > 0 && (
-        <div className="bg-[#F5F3FF] border border-[#E4DEFF] rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-[#F5F3FF] border border-[#C7D2FE] rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center space-x-2.5 min-w-0 text-xs">
-            <AlertTriangle className="w-4 h-4 text-[#6347F5] shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-[#2450e6] shrink-0" />
             <p className="text-[#374151] truncate sm:whitespace-normal">
               <strong className="font-semibold text-[#111827]">
                 {totalAlerts} Active alert{totalAlerts > 1 ? 's' : ''} require your attention
               </strong>
-              <span className="mx-1.5 text-[#C4B5FD]">·</span>
+              <span className="mx-1.5 text-[#A5B4FC]">·</span>
               <span>Please review {alertFragments.join(', ')}.</span>
             </p>
           </div>
@@ -549,7 +549,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
             <button
               type="button"
               onClick={handleOpenPrimaryAlert}
-              className="text-xs font-semibold text-[#6347F5] hover:text-[#5236E0] inline-flex items-center space-x-1 cursor-pointer"
+              className="text-xs font-semibold text-[#2450e6] hover:text-[#1d42c4] inline-flex items-center space-x-1 cursor-pointer"
             >
               <span>View Alerts</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -674,7 +674,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
               <div className="text-2xl font-bold text-[#111827] font-mono tabular-nums tracking-tight mt-1.5">
                 {safeAppointments.length}
               </div>
-              <div className="mt-1.5 inline-flex items-center space-x-1 text-[11.5px] font-medium text-[#6347F5]">
+              <div className="mt-1.5 inline-flex items-center space-x-1 text-[11.5px] font-medium text-[#2450e6]">
                 <Calendar className="w-3 h-3" />
                 <span>Upcoming appointments</span>
               </div>
@@ -715,7 +715,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
               <button
                 type="button"
                 onClick={() => navigateTarget('reports', hasFinanceMode ? 'finance' : 'service')}
-                className="text-xs font-semibold text-[#6347F5] hover:text-[#5236E0] transition cursor-pointer"
+                className="text-xs font-semibold text-[#2450e6] hover:text-[#1d42c4] transition cursor-pointer"
               >
                 View full report
               </button>
@@ -728,7 +728,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
                     {hasFinanceMode ? formatCompactCurrency(totalRevenue) : safeJobCards.length}
                   </div>
                   <div className="flex items-center space-x-1.5 mt-1 text-[11.5px] text-[#6B7280]">
-                    <span className="w-2 h-2 rounded-xs bg-[#6347F5] shrink-0" />
+                    <span className="w-2 h-2 rounded-xs bg-[#2450e6] shrink-0" />
                     <span>{hasFinanceMode ? 'Total Revenue' : 'Total Intakes'}</span>
                   </div>
                 </div>
@@ -809,7 +809,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
                             </div>
                             <div className="flex items-center justify-between gap-3 text-[#4B5563] mt-0.5">
                               <span className="inline-flex items-center gap-1.5">
-                                <span className="w-2 h-2 rounded-xs bg-[#6347F5]" />
+                                <span className="w-2 h-2 rounded-xs bg-[#2450e6]" />
                                 {hasFinanceMode ? 'Revenue' : 'Intakes'}
                               </span>
                               <span className="font-mono tabular-nums font-semibold text-[#111827]">
@@ -825,13 +825,13 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
                           <div
                             style={{ height: `${primaryPct}%` }}
                             className={`w-4 sm:w-6 rounded-t-md transition-all duration-200 ${
-                              isHovered ? 'bg-[#5236E0]' : 'bg-[#6347F5]'
+                              isHovered ? 'bg-[#1d42c4]' : 'bg-[#2450e6]'
                             }`}
                           />
                           <div
                             style={{ height: `${secondaryPct}%` }}
                             className={`w-4 sm:w-6 rounded-t-md transition-all duration-200 ${
-                              isHovered ? 'bg-[#C4B5FD]' : 'bg-[#DCD5FE]'
+                              isHovered ? 'bg-[#A5B4FC]' : 'bg-[#C7D2FE]'
                             }`}
                           />
                         </div>
@@ -856,7 +856,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab(hasAnalytics ? 'analytics' : 'jobcards')}
-                className="text-xs font-semibold text-[#6347F5] hover:text-[#5236E0] transition cursor-pointer"
+                className="text-xs font-semibold text-[#2450e6] hover:text-[#1d42c4] transition cursor-pointer"
               >
                 Details
               </button>
@@ -889,7 +889,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
             <button
               type="button"
               onClick={() => setIsShortcutsOpen(true)}
-              className="px-3 py-1.5 rounded-lg bg-[#F4F2FF] hover:bg-[#EBE7FF] text-[#6347F5] text-xs font-semibold inline-flex items-center space-x-1.5 transition cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] text-[#2450e6] text-xs font-semibold inline-flex items-center space-x-1.5 transition cursor-pointer"
             >
               <Zap className="w-3.5 h-3.5" />
               <span>Quick Shortcuts</span>
@@ -898,9 +898,9 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab('warranty')}
-                className="text-xs font-medium text-[#4B5563] hover:text-[#6347F5] inline-flex items-center space-x-1.5 cursor-pointer"
+                className="text-xs font-medium text-[#4B5563] hover:text-[#2450e6] inline-flex items-center space-x-1.5 cursor-pointer"
               >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#6347F5]" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[#2450e6]" />
                 <span>{pendingWarranty.length} Warranty Claims</span>
               </button>
             )}
@@ -922,7 +922,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
           <button
             type="button"
             onClick={() => navigateTarget('admin_settings', 'bays')}
-            className="text-xs font-semibold text-[#6347F5] hover:text-[#5236E0] transition cursor-pointer"
+            className="text-xs font-semibold text-[#2450e6] hover:text-[#1d42c4] transition cursor-pointer"
           >
             Manage Bays
           </button>
@@ -941,7 +941,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
                 isMaintenance
                   ? 'border-rose-200 bg-[#FEF2F2]/70 cursor-not-allowed'
                   : isOccupied
-                  ? 'border-[#DCD5FE] bg-[#F5F3FF]/60 cursor-pointer hover:border-[#6347F5]'
+                  ? 'border-[#C7D2FE] bg-[#F5F3FF]/60 cursor-pointer hover:border-[#2450e6]'
                   : 'border-[#ECEEF2] bg-[#FAFBFD]'
               }`}
             >
@@ -954,7 +954,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
                     isMaintenance
                       ? 'bg-[#FEE2E2] text-[#DC2626]'
                       : isOccupied
-                      ? 'bg-[#EBE7FF] text-[#6347F5]'
+                      ? 'bg-[#E0E7FF] text-[#2450e6]'
                       : 'bg-[#ECFDF3] text-[#15803D]'
                   }`}
                 >
@@ -970,16 +970,16 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
                   <span className="truncate">Unavailable</span>
                 </div>
               ) : isOccupied && occupyingJc ? (
-                <div className="pt-2 border-t border-[#E4DEFF] space-y-0.5">
+                <div className="pt-2 border-t border-[#C7D2FE] space-y-0.5">
                   <div className="font-mono text-[11.5px] font-semibold text-[#111827] truncate">
                     {occupyingJc.vehicle.registrationNumber}
                   </div>
-                  <div className="text-[11px] text-[#6347F5] font-medium truncate">
+                  <div className="text-[11px] text-[#2450e6] font-medium truncate">
                     {occupyingJc.assignedTechnicianName || 'Assigned Tech'}
                   </div>
                 </div>
               ) : isOccupied ? (
-                <div className="pt-2 border-t border-[#E4DEFF] text-[11px] text-[#6347F5] font-medium truncate">
+                <div className="pt-2 border-t border-[#C7D2FE] text-[11px] text-[#2450e6] font-medium truncate">
                   {bay.currentVehicleReg || 'Occupied'}
                 </div>
               ) : (
@@ -1008,7 +1008,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('jobcards')}
-              className="text-xs font-semibold text-[#6347F5] hover:text-[#5236E0] cursor-pointer"
+              className="text-xs font-semibold text-[#2450e6] hover:text-[#1d42c4] cursor-pointer"
             >
               See all
             </button>
@@ -1021,7 +1021,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
             <button
               type="button"
               onClick={onNewIntake}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Create First Job Card</span>
@@ -1056,7 +1056,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
                       onClick={() => onSelectJobCard(jc)}
                       className="cursor-pointer hover:bg-[#FAFBFD] transition-colors"
                     >
-                      <td className="px-5 py-3.5 font-mono font-semibold text-[#6347F5] whitespace-nowrap">
+                      <td className="px-5 py-3.5 font-mono font-semibold text-[#2450e6] whitespace-nowrap">
                         #{jc.jobCardNumber}
                       </td>
                       <td className="px-4 py-3.5">
@@ -1106,7 +1106,7 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
           >
             <div className="px-6 py-4 border-b border-[#ECEEF2] flex items-center justify-between bg-white">
               <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <Zap className="w-5 h-5" />
                 </div>
                 <div>
@@ -1132,17 +1132,17 @@ export const WorkshopOverview: React.FC<WorkshopOverviewProps> = ({
                     key={item.title}
                     type="button"
                     onClick={item.onClick}
-                    className="flex items-start space-x-3 p-3.5 rounded-xl border border-[#E8EBF0] bg-white hover:border-[#6347F5]/60 hover:bg-[#F4F2FF]/30 text-left transition group cursor-pointer"
+                    className="flex items-start space-x-3 p-3.5 rounded-xl border border-[#E8EBF0] bg-white hover:border-[#2450e6]/60 hover:bg-[#EEF2FF]/30 text-left transition group cursor-pointer"
                   >
                     <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${item.accent}`}>
                       <IconComp className="w-4 h-4" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-[#111827] group-hover:text-[#6347F5] truncate">
+                        <span className="text-xs font-bold text-[#111827] group-hover:text-[#2450e6] truncate">
                           {item.title}
                         </span>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#6347F5] shrink-0 transition" />
+                        <ArrowRight className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#2450e6] shrink-0 transition" />
                       </div>
                       <p className="text-[11px] text-[#6B7280] leading-snug mt-0.5 line-clamp-2">
                         {item.subtitle}

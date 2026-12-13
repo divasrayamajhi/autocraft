@@ -469,7 +469,7 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
           >
             <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-[#ECEEF2] bg-white shrink-0">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   {accountType === 'cash' ? <Banknote className="w-5 h-5" /> : <Building2 className="w-5 h-5" />}
                 </div>
                 <div className="min-w-0">
@@ -534,7 +534,7 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
                           onClick={() => setAccountType(t)}
                           className={`flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-semibold rounded-xl border transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                             accountType === t
-                              ? 'bg-[#F4F2FF] border-[#6347F5] text-[#6347F5]'
+                              ? 'bg-[#EEF2FF] border-[#2450e6] text-[#2450e6]'
                               : 'bg-white border-[#E5E7EB] text-[#4B5563] hover:bg-[#F8F9FB]'
                           }`}
                         >
@@ -557,7 +557,7 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         placeholder={accountType === 'cash' ? 'e.g. Main Cash Counter' : 'e.g. Nabil Operations'}
-                        className="w-full px-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full px-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       />
                     </div>
                     <div>
@@ -570,7 +570,7 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
                         value={code}
                         onChange={(e) => setCode(e.target.value.toUpperCase())}
                         placeholder={accountType === 'cash' ? 'e.g. CASH-MAIN' : 'e.g. BNK-NABIL'}
-                        className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       />
                     </div>
                   </div>
@@ -593,7 +593,7 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
                         value={bankName}
                         onChange={(e) => setBankName(e.target.value)}
                         placeholder="Enter any bank or financial institution name"
-                        className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-xl bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-xl bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       />
                       <datalist id="tenant-bank-name-suggestions">
                         {NEPAL_BANK_MASTER_LIST.map((b) => (
@@ -613,7 +613,7 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
                           value={accountName}
                           onChange={(e) => setAccountName(e.target.value)}
                           placeholder="e.g. Lavish Mobility Pvt. Ltd."
-                          className="w-full px-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                          className="w-full px-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                         />
                       </div>
                       <div>
@@ -626,7 +626,7 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
                           value={accountNumber}
                           onChange={(e) => setAccountNumber(e.target.value)}
                           placeholder="e.g. 01201017500894"
-                          className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                          className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                         />
                       </div>
                     </div>
@@ -639,7 +639,7 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
                         <select
                           value={bankAccountType}
                           onChange={(e) => setBankAccountType(e.target.value as BankAccountSubType)}
-                          className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-xl bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                          className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-xl bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                         >
                           <option value="Current">Current</option>
                           <option value="Savings">Savings</option>
@@ -657,7 +657,7 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
                           maxLength={3}
                           value={currencyCode}
                           onChange={(e) => setCurrencyCode(e.target.value.toUpperCase())}
-                          className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                          className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                         />
                       </div>
                     </div>
@@ -673,7 +673,7 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
                     <select
                       value={existingGlAccountCode}
                       onChange={(e) => setExistingGlAccountCode(e.target.value)}
-                      className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-xl bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-xl bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                     >
                       <option value="">Auto-create new dedicated 1:1 GL Account (Recommended)</option>
                       {unlinkedAssetGlAccounts.map((g) => (
@@ -697,7 +697,7 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
                 <button
                   type="submit"
                   disabled={accountEditLock.isLockedByOther || isStaleAccount}
-                  className="h-9 px-5 text-xs font-semibold rounded-xl bg-[#6347F5] hover:bg-[#5236E0] disabled:bg-slate-300 disabled:cursor-not-allowed text-white shadow-xs transition cursor-pointer"
+                  className="h-9 px-5 text-xs font-semibold rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] disabled:bg-slate-300 disabled:cursor-not-allowed text-white shadow-xs transition cursor-pointer"
                 >
                   {editingAccount ? 'Save Changes' : 'Create Account'}
                 </button>

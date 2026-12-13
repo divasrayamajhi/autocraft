@@ -666,7 +666,7 @@ export const GenericReportRunner: React.FC<GenericReportRunnerProps> = ({
           type="button"
           onClick={() => onDrillDown(col.drillDown!, row)}
           title={isCustomerLedgerLink ? 'Open Individual Customer Ledger' : 'Open linked record'}
-          className="text-[#6347F5] hover:text-[#5236E0] hover:underline font-semibold text-left inline-flex items-center gap-1 cursor-pointer"
+          className="text-[#2450e6] hover:text-[#1d42c4] hover:underline font-semibold text-left inline-flex items-center gap-1 cursor-pointer"
         >
           {displayNode}
           <ExternalLink className="w-3 h-3 opacity-65 shrink-0" />
@@ -755,14 +755,14 @@ export const GenericReportRunner: React.FC<GenericReportRunnerProps> = ({
                   disabled={Boolean(result.validationError)}
                   className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-semibold text-[#374151] disabled:opacity-40 transition-colors cursor-pointer"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#6347F5]" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#2450e6]" />
                   Excel
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport('print')}
                   disabled={Boolean(result.validationError)}
-                  className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-xs font-semibold text-white disabled:opacity-40 transition-colors cursor-pointer"
+                  className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] text-xs font-semibold text-white disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   Print / PDF

@@ -182,7 +182,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
         {/* Header */}
         <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center space-x-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <FileText className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -230,7 +230,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
               </div>
               <div>
                 <span className="text-[11px] font-semibold text-[#6B7280] block">13% VAT</span>
-                <span className="font-mono font-bold text-[#6347F5] tabular-nums">
+                <span className="font-mono font-bold text-[#2450e6] tabular-nums">
                   {formatAccountingNPR(vatAmount)}
                 </span>
               </div>
@@ -275,13 +275,13 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                   }}
                   className={`p-3 rounded-xl border text-left transition flex items-start space-x-2.5 cursor-pointer ${
                     !billToCompany
-                      ? 'bg-[#F4F2FF] border-[#6347F5] ring-1 ring-[#6347F5]/20'
+                      ? 'bg-[#EEF2FF] border-[#2450e6] ring-1 ring-[#2450e6]/20'
                       : 'bg-white border-[#E5E7EB] hover:bg-[#F8F9FB]'
                   }`}
                 >
                   <User
                     className={`w-4 h-4 mt-0.5 flex-shrink-0 ${
-                      !billToCompany ? 'text-[#6347F5]' : 'text-[#6B7280]'
+                      !billToCompany ? 'text-[#2450e6]' : 'text-[#6B7280]'
                     }`}
                   />
                   <div>
@@ -300,13 +300,13 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                   }}
                   className={`p-3 rounded-xl border text-left transition flex items-start space-x-2.5 cursor-pointer ${
                     billToCompany
-                      ? 'bg-[#F4F2FF] border-[#6347F5] ring-1 ring-[#6347F5]/20'
+                      ? 'bg-[#EEF2FF] border-[#2450e6] ring-1 ring-[#2450e6]/20'
                       : 'bg-white border-[#E5E7EB] hover:bg-[#F8F9FB]'
                   }`}
                 >
                   <Building2
                     className={`w-4 h-4 mt-0.5 flex-shrink-0 ${
-                      billToCompany ? 'text-[#6347F5]' : 'text-[#6B7280]'
+                      billToCompany ? 'text-[#2450e6]' : 'text-[#6B7280]'
                     }`}
                   />
                   <div>
@@ -329,7 +329,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
             {billToCompany ? (
               <div className="bg-white border border-[#E8EBF0] rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between border-b border-[#ECEEF2] pb-2.5">
-                  <div className="flex items-center space-x-1.5 text-[#6347F5] font-bold">
+                  <div className="flex items-center space-x-1.5 text-[#2450e6] font-bold">
                     <Building2 className="w-4 h-4" />
                     <span>Company VAT / PAN Billing Details</span>
                   </div>
@@ -350,7 +350,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                         value={companyName}
                         onChange={(e) => setCompanyName(e.target.value)}
                         placeholder="e.g. Himalayan Traders & Logistics Pvt. Ltd."
-                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -367,7 +367,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                         value={companyPanVat}
                         onChange={(e) => setCompanyPanVat(e.target.value)}
                         placeholder="e.g. 601234567"
-                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -384,7 +384,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                         value={companyPhone}
                         onChange={(e) => setCompanyPhone(e.target.value)}
                         placeholder="e.g. +977-1-4220192"
-                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -401,7 +401,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                         value={companyAddress}
                         onChange={(e) => setCompanyAddress(e.target.value)}
                         placeholder="e.g. Durbar Marg, Ward No. 1, Kathmandu, Nepal"
-                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -430,7 +430,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                       value={individualPan}
                       onChange={(e) => setIndividualPan(e.target.value)}
                       placeholder="Optional 9-digit PAN"
-                      className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     />
                   </div>
                   <div>
@@ -442,7 +442,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                       value={individualAddress}
                       onChange={(e) => setIndividualAddress(e.target.value)}
                       placeholder="City / Street address"
-                      className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     />
                   </div>
                 </div>
@@ -453,7 +453,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
             <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-[#374151] mb-1.5 flex items-center space-x-1">
-                  <Percent className="w-3.5 h-3.5 text-[#6347F5]" />
+                  <Percent className="w-3.5 h-3.5 text-[#2450e6]" />
                   <span>Invoice Discount (% or NPR)</span>
                 </label>
                 <div className="flex items-stretch space-x-1.5">
@@ -466,7 +466,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                       }}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                         discountType === 'percent'
-                          ? 'bg-[#6347F5] text-white'
+                          ? 'bg-[#2450e6] text-white'
                           : 'text-[#6B7280] hover:text-[#111827]'
                       }`}
                     >
@@ -477,7 +477,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                       onClick={() => setDiscountType('amount')}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                         discountType === 'amount'
-                          ? 'bg-[#6347F5] text-white'
+                          ? 'bg-[#2450e6] text-white'
                           : 'text-[#6B7280] hover:text-[#111827]'
                       }`}
                     >
@@ -499,7 +499,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                       }
                     }}
                     placeholder={discountType === 'percent' ? '0%' : '0 NPR'}
-                    className="w-full px-3 py-1.5 bg-white border border-[#E5E7EB] rounded-xl font-mono font-bold text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full px-3 py-1.5 bg-white border border-[#E5E7EB] rounded-xl font-mono font-bold text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   />
                 </div>
               </div>
@@ -511,7 +511,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as NepalPaymentMethod)}
-                  className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-medium text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-medium text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 >
                   <option value="Fonepay">Fonepay QR</option>
                   <option value="Cash">Cash</option>
@@ -535,7 +535,7 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
             </button>
             <button
               type="submit"
-              className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
+              className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>Generate Official IRD Tax Invoice</span>

@@ -59,7 +59,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
       >
         <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <Keyboard className="w-5 h-5" />
             </div>
             <div>
@@ -96,7 +96,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
                       {item.keys.map((k, kIdx) => (
                         <React.Fragment key={kIdx}>
                           {kIdx > 0 && <span className="text-[#9CA3AF] text-[10px]">+</span>}
-                          <kbd className="px-2 py-0.5 bg-[#F4F2FF] border border-[#E4DEFF] rounded-lg text-[11px] font-mono font-bold text-[#6347F5]">
+                          <kbd className="px-2 py-0.5 bg-[#EEF2FF] border border-[#C7D2FE] rounded-lg text-[11px] font-mono font-bold text-[#2450e6]">
                             {k}
                           </kbd>
                         </React.Fragment>
@@ -114,7 +114,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold rounded-xl shadow-xs transition shrink-0 cursor-pointer"
+            className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-xl shadow-xs transition shrink-0 cursor-pointer"
           >
             Done (Esc)
           </button>

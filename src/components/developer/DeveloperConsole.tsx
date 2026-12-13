@@ -1544,7 +1544,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
     const irdRate = tenants.length > 0 ? Math.round((irdTenants / tenants.length) * 100) : 0;
 
     return [
-      { label: 'Active tenant uptime', pct: activeRate, color: '#6347F5' },
+      { label: 'Active tenant uptime', pct: activeRate, color: '#2450e6' },
       { label: 'Storage headroom', pct: storageHeadroom, color: '#16A34A' },
       { label: 'Bandwidth headroom', pct: bandwidthHeadroom, color: '#16A34A' },
       { label: 'Staff verification rate', pct: staffVerifiedRate, color: '#16A34A' },
@@ -1553,7 +1553,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
         pct: supportSlaRate,
         color: supportSlaRate >= 75 ? '#16A34A' : supportSlaRate >= 50 ? '#F97316' : '#EF4444',
       },
-      { label: 'IRD billing adoption', pct: irdRate, color: '#6347F5' },
+      { label: 'IRD billing adoption', pct: irdRate, color: '#2450e6' },
     ];
   }, [tenants, fleetTotals, staffApprovalEntries, opsState.supportTickets.length, openSupportCount]);
 
@@ -1600,7 +1600,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
           <button
             type="button"
             onClick={() => setIsSidebarCollapsed((prev) => !prev)}
-            className="hidden lg:inline-flex items-center justify-center w-6 h-6 rounded-md bg-white border border-[#E5E7EB] text-[#6B7280] hover:text-[#6347F5] hover:border-[#C4B5FD] shadow-[0_1px_3px_rgba(16,24,40,0.08)] transition absolute top-5 -right-3 z-50 cursor-pointer"
+            className="hidden lg:inline-flex items-center justify-center w-6 h-6 rounded-md bg-white border border-[#E5E7EB] text-[#6B7280] hover:text-[#2450e6] hover:border-[#A5B4FC] shadow-[0_1px_3px_rgba(16,24,40,0.08)] transition absolute top-5 -right-3 z-50 cursor-pointer"
             title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
@@ -1631,7 +1631,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 value={sidebarSearch}
                 onChange={(e) => setSidebarSearch(e.target.value)}
                 placeholder="Search menu..."
-                className="w-full h-9 pl-8 pr-7 rounded-lg bg-[#F3F4F6] border border-transparent focus:bg-white focus:border-[#E4DEFF] focus:ring-2 focus:ring-[#6347F5]/15 text-xs text-[#111827] placeholder-[#9CA3AF] outline-none transition"
+                className="w-full h-9 pl-8 pr-7 rounded-lg bg-[#F3F4F6] border border-transparent focus:bg-white focus:border-[#C7D2FE] focus:ring-2 focus:ring-[#2450e6]/15 text-xs text-[#111827] placeholder-[#9CA3AF] outline-none transition"
               />
               {sidebarSearch && (
                 <button
@@ -1686,13 +1686,13 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     {active && (
                       <span
                         aria-hidden="true"
-                        className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[#6347F5]"
+                        className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[#2450e6]"
                       />
                     )}
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Icon
                         className={`w-[17px] h-[17px] shrink-0 transition-colors ${
-                          active ? 'text-[#6347F5]' : 'text-[#6B7280] group-hover:text-[#111827]'
+                          active ? 'text-[#2450e6]' : 'text-[#6B7280] group-hover:text-[#111827]'
                         }`}
                       />
                       {!isSidebarCollapsed && <span className="truncate">{item.label}</span>}
@@ -1706,7 +1706,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         <span
                           className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded-md font-medium ${
                             active
-                              ? 'bg-[#F4F2FF] text-[#6347F5]'
+                              ? 'bg-[#EEF2FF] text-[#2450e6]'
                               : 'text-[#9CA3AF] group-hover:text-[#4B5563]'
                           }`}
                         >
@@ -1726,7 +1726,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
           {isSidebarCollapsed ? (
             <div className="flex flex-col items-center gap-2">
               <div
-                className="w-9 h-9 rounded-full bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] text-xs font-bold flex items-center justify-center"
+                className="w-9 h-9 rounded-full bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] text-xs font-bold flex items-center justify-center"
                 title={`${developerName} (${developerEmail})`}
               >
                 {developerInitials}
@@ -1743,7 +1743,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
           ) : (
             <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#FFFFFF] border border-[#E8EBF0] shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] text-xs font-bold flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-full bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] text-xs font-bold flex items-center justify-center shrink-0">
                   {developerInitials}
                 </div>
                 <div className="min-w-0">
@@ -1803,7 +1803,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
           <div className="flex items-center gap-2 shrink-0">
             {isDemoMode && (
-              <span className="hidden xl:inline-flex items-center text-[11px] font-mono text-[#6347F5] font-semibold px-2.5 py-1 rounded-md bg-[#F4F2FF] border border-[#E4DEFF]">
+              <span className="hidden xl:inline-flex items-center text-[11px] font-mono text-[#2450e6] font-semibold px-2.5 py-1 rounded-md bg-[#EEF2FF] border border-[#C7D2FE]">
                 Sandbox
               </span>
             )}
@@ -1838,7 +1838,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               title="Refresh Live Telemetry"
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 text-[#4B5563] ${isRefreshingAll ? 'animate-spin text-[#6347F5]' : ''}`}
+                className={`w-3.5 h-3.5 text-[#4B5563] ${isRefreshingAll ? 'animate-spin text-[#2450e6]' : ''}`}
               />
               <span className="hidden md:inline">{isRefreshingAll ? 'Syncing...' : 'Sync'}</span>
             </button>
@@ -1846,7 +1846,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
             <button
               type="button"
               onClick={onGoToPublicWebsite}
-              className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E8EBF0] bg-white hover:bg-[#FAFAFB] text-[#4B5563] hover:text-[#6347F5] transition cursor-pointer"
+              className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E8EBF0] bg-white hover:bg-[#FAFAFB] text-[#4B5563] hover:text-[#2450e6] transition cursor-pointer"
               title="Open Public Website"
               aria-label="Open Public Website"
             >
@@ -1858,7 +1858,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
             <button
               type="button"
               onClick={handleOpenCreateTenantModal}
-              className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap shadow-[0_1px_2px_rgba(99,71,245,0.22)]"
+              className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap shadow-[0_1px_2px_rgba(36, 80, 230,0.22)]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">New Tenant</span>
@@ -1907,16 +1907,16 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
             <div className="space-y-5">
               {/* Soft-Lavender Dismissible Attention Banner */}
               {!dismissedAlertBanner && (
-                <div className="bg-[#F4F2FF] border border-[#E4DEFF] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="bg-[#EEF2FF] border border-[#C7D2FE] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <AlertTriangle className="w-4 h-4 text-[#6347F5] shrink-0" />
+                    <AlertTriangle className="w-4 h-4 text-[#2450e6] shrink-0" />
                     <p className="text-[#3730A3] leading-relaxed">
                       <span className="font-semibold text-[#111827]">
                         {totalActionableAlerts > 0
                           ? `${totalActionableAlerts} platform item${totalActionableAlerts === 1 ? '' : 's'} require attention`
                           : 'All platform workspaces are healthy'}
                       </span>
-                      <span className="mx-2 text-[#C4B5FD]" aria-hidden="true">·</span>
+                      <span className="mx-2 text-[#A5B4FC]" aria-hidden="true">·</span>
                       <span className="text-[#4B5563]">
                         {pendingStaffApprovalCount} pending staff approval(s), {openSupportCount} open support ticket(s), and{' '}
                         {tenants.length} provisioned tenant workspace(s).
@@ -1929,7 +1929,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       onClick={() =>
                         setActiveSection(pendingStaffApprovalCount > 0 ? 'staff_approvals' : 'support')
                       }
-                      className="inline-flex items-center gap-1 font-semibold text-[#6347F5] hover:text-[#5236E0] cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1 font-semibold text-[#2450e6] hover:text-[#1d42c4] cursor-pointer whitespace-nowrap"
                     >
                       <span>{pendingStaffApprovalCount > 0 ? 'Review Approvals' : 'View Support'}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -1986,19 +1986,19 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         {formatBytes(fleetTotals.totalStorageBytes)}
                       </span>
                     </div>
-                    <p className="text-[11px] font-medium text-[#6347F5] mt-2 font-mono tabular-nums">
+                    <p className="text-[11px] font-medium text-[#2450e6] mt-2 font-mono tabular-nums">
                       {fleetTotals.storagePct.toFixed(1)}% of {(fleetTotals.totalStorageQuotaMb / 1024).toFixed(1)} GB
                     </p>
                   </div>
                   <svg className="w-16 h-10 shrink-0" viewBox="0 0 64 36" fill="none" aria-hidden="true">
                     <defs>
                       <linearGradient id="devSpark2" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#6347F5" stopOpacity="0.22" />
-                        <stop offset="100%" stopColor="#6347F5" stopOpacity="0" />
+                        <stop offset="0%" stopColor="#2450e6" stopOpacity="0.22" />
+                        <stop offset="100%" stopColor="#2450e6" stopOpacity="0" />
                       </linearGradient>
                     </defs>
                     <path d="M2 26 L18 23 L32 22 L46 15 L62 9 L62 36 L2 36 Z" fill="url(#devSpark2)" />
-                    <path d="M2 26 L18 23 L32 22 L46 15 L62 9" stroke="#6347F5" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M2 26 L18 23 L32 22 L46 15 L62 9" stroke="#2450e6" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </div>
 
@@ -2052,12 +2052,12 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                   <svg className="w-16 h-10 shrink-0" viewBox="0 0 64 36" fill="none" aria-hidden="true">
                     <defs>
                       <linearGradient id="devSpark4" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#6347F5" stopOpacity="0.22" />
-                        <stop offset="100%" stopColor="#6347F5" stopOpacity="0" />
+                        <stop offset="0%" stopColor="#2450e6" stopOpacity="0.22" />
+                        <stop offset="100%" stopColor="#2450e6" stopOpacity="0" />
                       </linearGradient>
                     </defs>
                     <path d="M2 24 L16 26 L30 18 L46 16 L62 7 L62 36 L2 36 Z" fill="url(#devSpark4)" />
-                    <path d="M2 24 L16 26 L30 18 L46 16 L62 7" stroke="#6347F5" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M2 24 L16 26 L30 18 L46 16 L62 7" stroke="#2450e6" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </div>
               </div>
@@ -2118,7 +2118,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                               }
                             )
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E8EBF0] bg-white hover:bg-[#FAFAFB] text-[11px] font-semibold text-[#6347F5] transition cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E8EBF0] bg-white hover:bg-[#FAFAFB] text-[11px] font-semibold text-[#2450e6] transition cursor-pointer whitespace-nowrap"
                           title="Export Fleet JSON Report"
                         >
                           <Download className="w-3 h-3" />
@@ -2137,7 +2137,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                               : formatNumber(fleetTotals.totalReads)}
                           </p>
                           <p className="text-[11px] text-[#6B7280] flex items-center gap-1.5 mt-0.5">
-                            <span className="w-2 h-2 rounded-xs bg-[#6347F5] inline-block" />
+                            <span className="w-2 h-2 rounded-xs bg-[#2450e6] inline-block" />
                             <span>
                               {overviewChartMode === 'storage' ? 'Total Storage' : 'Total Read Ops'}
                             </span>
@@ -2199,7 +2199,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                             <Bar
                               dataKey="storageKb"
                               name="Storage (KB)"
-                              fill="#6347F5"
+                              fill="#2450e6"
                               radius={[5, 5, 0, 0]}
                               maxBarSize={26}
                             />
@@ -2216,7 +2216,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                             <Bar
                               dataKey="reads"
                               name="Read Ops"
-                              fill="#6347F5"
+                              fill="#2450e6"
                               radius={[5, 5, 0, 0]}
                               maxBarSize={26}
                             />
@@ -2244,7 +2244,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveSection('health')}
-                        className="text-xs font-semibold text-[#6347F5] hover:text-[#5236E0] cursor-pointer"
+                        className="text-xs font-semibold text-[#2450e6] hover:text-[#1d42c4] cursor-pointer"
                       >
                         Details
                       </button>
@@ -2278,21 +2278,21 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveSection('migration')}
-                      className="px-2.5 py-2 rounded-lg bg-[#FAFAFB] hover:bg-[#F4F2FF] border border-[#E8EBF0] hover:border-[#E4DEFF] text-[11px] font-semibold text-[#4B5563] hover:text-[#6347F5] transition cursor-pointer truncate"
+                      className="px-2.5 py-2 rounded-lg bg-[#FAFAFB] hover:bg-[#EEF2FF] border border-[#E8EBF0] hover:border-[#C7D2FE] text-[11px] font-semibold text-[#4B5563] hover:text-[#2450e6] transition cursor-pointer truncate"
                     >
                       Migrations
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveSection('feature_flags')}
-                      className="px-2.5 py-2 rounded-lg bg-[#FAFAFB] hover:bg-[#F4F2FF] border border-[#E8EBF0] hover:border-[#E4DEFF] text-[11px] font-semibold text-[#4B5563] hover:text-[#6347F5] transition cursor-pointer truncate"
+                      className="px-2.5 py-2 rounded-lg bg-[#FAFAFB] hover:bg-[#EEF2FF] border border-[#E8EBF0] hover:border-[#C7D2FE] text-[11px] font-semibold text-[#4B5563] hover:text-[#2450e6] transition cursor-pointer truncate"
                     >
                       Feature Flags
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveSection('api_hub')}
-                      className="px-2.5 py-2 rounded-lg bg-[#FAFAFB] hover:bg-[#F4F2FF] border border-[#E8EBF0] hover:border-[#E4DEFF] text-[11px] font-semibold text-[#4B5563] hover:text-[#6347F5] transition cursor-pointer truncate"
+                      className="px-2.5 py-2 rounded-lg bg-[#FAFAFB] hover:bg-[#EEF2FF] border border-[#E8EBF0] hover:border-[#C7D2FE] text-[11px] font-semibold text-[#4B5563] hover:text-[#2450e6] transition cursor-pointer truncate"
                     >
                       API Hub
                     </button>
@@ -2309,7 +2309,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveSection('tenants')}
-                    className="text-xs font-semibold text-[#6347F5] hover:text-[#5236E0] cursor-pointer whitespace-nowrap"
+                    className="text-xs font-semibold text-[#2450e6] hover:text-[#1d42c4] cursor-pointer whitespace-nowrap"
                   >
                     See all
                   </button>
@@ -2348,7 +2348,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                             key={tenant.id}
                             className="hover:bg-[#FAFAFB] transition-colors"
                           >
-                            <td className="py-3.5 px-5 font-mono text-xs font-semibold text-[#6347F5] whitespace-nowrap">
+                            <td className="py-3.5 px-5 font-mono text-xs font-semibold text-[#2450e6] whitespace-nowrap">
                               {tenant.subdomain}
                             </td>
                             <td className="py-3.5 px-4">
@@ -2359,7 +2359,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                               <span
                                 className={`inline-flex px-2 py-0.5 rounded-md text-[11px] font-semibold ${
                                   isIrd
-                                    ? 'bg-[#F4F2FF] text-[#6347F5]'
+                                    ? 'bg-[#EEF2FF] text-[#2450e6]'
                                     : 'bg-[#F3F4F6] text-[#4B5563]'
                                 }`}
                               >
@@ -2390,7 +2390,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                   setActiveSection('tenants');
                                   openManageModal(tenant, 'identity');
                                 }}
-                                className="text-xs font-semibold text-[#6347F5] hover:text-[#5236E0] cursor-pointer"
+                                className="text-xs font-semibold text-[#2450e6] hover:text-[#1d42c4] cursor-pointer"
                               >
                                 Manage
                               </button>
@@ -2436,7 +2436,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search company, subdomain, admin..."
-                        className="pl-8 pr-3 py-1.5 h-9 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] focus:bg-white text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 w-56 transition"
+                        className="pl-8 pr-3 py-1.5 h-9 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] focus:bg-white text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 w-56 transition"
                       />
                     </div>
 
@@ -2461,7 +2461,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       id="btn-dev-onboard-tenant"
                       type="button"
                       onClick={handleOpenCreateTenantModal}
-                      className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap shadow-[0_1px_2px_rgba(99,71,245,0.22)]"
+                      className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap shadow-[0_1px_2px_rgba(36, 80, 230,0.22)]"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Onboard New Tenant</span>
@@ -2629,7 +2629,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                 <div className="w-28 ml-auto h-1.5 bg-[#E2E8F0] rounded-full overflow-hidden mt-1.5">
                                   <div
                                     className={`h-full rounded-full ${
-                                      storagePct > 85 ? 'bg-[#DC2626]' : 'bg-[#0EA5E9]'
+                                      storagePct > 85 ? 'bg-[#DC2626]' : 'bg-[#2450e6]'
                                     }`}
                                     style={{ width: `${Math.max(2, storagePct)}%` }}
                                   />
@@ -2857,7 +2857,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               'Support Engineer',
             ];
             const avatarPalette = [
-              'bg-[#F4F2FF] text-[#6347F5] border-[#E4DEFF]',
+              'bg-[#EEF2FF] text-[#2450e6] border-[#C7D2FE]',
               'bg-[#EFF6FF] text-[#1D4ED8] border-[#DBEAFE]',
               'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]',
               'bg-[#FFF7ED] text-[#C2410C] border-[#FED7AA]',
@@ -2893,7 +2893,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 <div className="bg-[#FFFFFF] rounded-2xl border border-[#E8EBF0] shadow-[0_1px_2px_rgba(16,24,40,0.03)] p-5 sm:p-6 space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0 mt-0.5">
+                      <div className="w-9 h-9 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0 mt-0.5">
                         <Users className="w-4 h-4" />
                       </div>
                       <div>
@@ -2910,7 +2910,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       id="btn-dev-add-account"
                       type="button"
                       onClick={handleOpenAddDevModal}
-                      className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap shadow-[0_1px_2px_rgba(99,71,245,0.22)] shrink-0"
+                      className="h-9 inline-flex items-center gap-1.5 px-4 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold transition cursor-pointer whitespace-nowrap shadow-[0_1px_2px_rgba(36, 80, 230,0.22)] shrink-0"
                     >
                       <span>Add Member</span>
                       <Plus className="w-3.5 h-3.5" />
@@ -2989,7 +2989,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                           <button
                             type="button"
                             onClick={() => setDevRoleTab(roleName)}
-                            className="w-full h-9 rounded-lg bg-[#F8F9FB] hover:bg-[#F4F2FF] border border-[#ECEEF2] hover:border-[#E4DEFF] text-xs font-semibold text-[#4B5563] hover:text-[#6347F5] inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                            className="w-full h-9 rounded-lg bg-[#F8F9FB] hover:bg-[#EEF2FF] border border-[#ECEEF2] hover:border-[#C7D2FE] text-xs font-semibold text-[#4B5563] hover:text-[#2450e6] inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
                           >
                             <Settings className="w-3.5 h-3.5" />
                             <span>Manage</span>
@@ -3018,7 +3018,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                           value={devSearch}
                           onChange={(e) => setDevSearch(e.target.value)}
                           placeholder="Search..."
-                          className="h-9 pl-8 pr-3 rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 w-52 transition"
+                          className="h-9 pl-8 pr-3 rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 w-52 transition"
                         />
                       </div>
 
@@ -3027,7 +3027,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         onChange={(e) =>
                           setDevSortBy(e.target.value as 'name' | 'role' | 'status')
                         }
-                        className="h-9 px-3 rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] text-xs font-medium text-[#4B5563] focus:outline-none focus:border-[#6347F5] cursor-pointer"
+                        className="h-9 px-3 rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] text-xs font-medium text-[#4B5563] focus:outline-none focus:border-[#2450e6] cursor-pointer"
                       >
                         <option value="name">Sort by: Name</option>
                         <option value="role">Sort by: Role</option>
@@ -3055,7 +3055,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                           onClick={() => setDevRoleTab(tab.id)}
                           className={`pb-3 text-xs font-semibold border-b-2 transition whitespace-nowrap cursor-pointer ${
                             isSelected
-                              ? 'border-[#6347F5] text-[#111827]'
+                              ? 'border-[#2450e6] text-[#111827]'
                               : 'border-transparent text-[#6B7280] hover:text-[#111827]'
                           }`}
                         >
@@ -3067,7 +3067,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
                   {isLoadingDevs ? (
                     <div className="py-12 flex items-center justify-center text-xs text-[#6B7280] gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#6347F5]" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#2450e6]" />
                       <span>Loading developer accounts...</span>
                     </div>
                   ) : (
@@ -3106,7 +3106,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                       <div className="font-semibold text-[#111827] flex items-center gap-2">
                                         <span>{dev.name}</span>
                                         {dev.isBootstrapped && (
-                                          <span className="text-[10px] font-mono text-[#6347F5] bg-[#F4F2FF] px-1.5 py-0.5 rounded font-semibold">
+                                          <span className="text-[10px] font-mono text-[#2450e6] bg-[#EEF2FF] px-1.5 py-0.5 rounded font-semibold">
                                             Primary Owner
                                           </span>
                                         )}
@@ -3148,7 +3148,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleToggleDeveloperVerifiedSandbox(dev)}
-                                      className="block mt-1 text-[10px] font-semibold text-[#6347F5] hover:underline cursor-pointer"
+                                      className="block mt-1 text-[10px] font-semibold text-[#2450e6] hover:underline cursor-pointer"
                                     >
                                       {isVerified ? 'Mark Unverified (Sandbox)' : 'Verify Now (Sandbox)'}
                                     </button>
@@ -3164,7 +3164,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                       onChange={(e) =>
                                         handleUpdateDeveloperRole(dev, e.target.value as DeveloperRole)
                                       }
-                                      className="px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] bg-white text-xs text-[#111827] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                                      className="px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] bg-white text-xs text-[#111827] focus:outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                                     >
                                       <option value="Super Developer">Super Developer</option>
                                       <option value="Platform Engineer">Platform Engineer</option>
@@ -3192,7 +3192,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                                       onClick={() => handleSendDeveloperPasswordReset(dev)}
                                       disabled={isSendingReset}
                                       title={`Send Password Reset Email to ${dev.email}`}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E8EBF0] hover:bg-[#F4F2FF] hover:border-[#E4DEFF] text-[#6347F5] text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E8EBF0] hover:bg-[#EEF2FF] hover:border-[#C7D2FE] text-[#2450e6] text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
                                     >
                                       {isSendingReset ? (
                                         <Loader2 className="w-3 h-3 animate-spin" />
@@ -3250,7 +3250,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
                 {/* Security Boundary Explainer */}
                 <div className="bg-[#FFFFFF] rounded-2xl border border-[#E8EBF0] p-5 flex items-start gap-3.5 text-xs">
-                  <div className="w-9 h-9 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <div className="space-y-1">
@@ -3304,7 +3304,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     disabled={isLoadingAudit}
                     className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-[#E8EBF0] bg-white hover:bg-[#FAFAFB] text-xs font-semibold text-[#111827] cursor-pointer disabled:opacity-50"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 text-[#6347F5] ${isLoadingAudit ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`w-3.5 h-3.5 text-[#2450e6] ${isLoadingAudit ? 'animate-spin' : ''}`} />
                     <span>Refresh</span>
                   </button>
                 </div>
@@ -3312,7 +3312,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
 
               {isLoadingAudit ? (
                 <div className="py-12 flex items-center justify-center text-xs text-[#6B7280] gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#6347F5]" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[#2450e6]" />
                   <span>Loading audit history...</span>
                 </div>
               ) : filteredAuditLogs.length === 0 ? (
@@ -3338,7 +3338,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                             {formatShortTimestamp(log.createdAt)}
                           </td>
                           <td className="py-3 px-4 whitespace-nowrap">
-                            <span className="font-mono text-[11px] font-semibold text-[#6347F5] bg-[#F4F2FF] border border-[#E4DEFF] px-2 py-0.5 rounded-md">
+                            <span className="font-mono text-[11px] font-semibold text-[#2450e6] bg-[#EEF2FF] border border-[#C7D2FE] px-2 py-0.5 rounded-md">
                               {log.action}
                             </span>
                           </td>
@@ -3516,7 +3516,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
             <div className="space-y-5">
               <div className="bg-[#FFFFFF] rounded-2xl border border-[#E8EBF0] shadow-[0_1px_2px_rgba(16,24,40,0.03)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0 mt-0.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0 mt-0.5">
                     <UserCheck className="w-4 h-4" />
                   </div>
                   <div>
@@ -3564,7 +3564,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     disabled={isLoadingStaffApprovals}
                     className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold border border-[#E8EBF0] bg-white hover:bg-[#FAFAFB] text-[#111827] cursor-pointer disabled:opacity-50"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 text-[#6347F5] ${isLoadingStaffApprovals ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`w-3.5 h-3.5 text-[#2450e6] ${isLoadingStaffApprovals ? 'animate-spin' : ''}`} />
                     <span>Refresh</span>
                   </button>
                 </div>
@@ -3582,7 +3582,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                   if (isLoadingStaffApprovals && visibleEntries.length === 0) {
                     return (
                       <div className="p-10 text-center text-xs text-[#6B7280] flex items-center justify-center gap-2">
-                        <Loader2 className="w-4 h-4 animate-spin text-[#6347F5]" />
+                        <Loader2 className="w-4 h-4 animate-spin text-[#2450e6]" />
                         <span>Loading tenant staff accounts...</span>
                       </div>
                     );
@@ -3747,7 +3747,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
           >
             <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <SlidersHorizontal className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -3794,7 +3794,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     onClick={() => setManageTab(tab.id)}
                     className={`inline-flex items-center space-x-1.5 px-3.5 py-2.5 text-xs font-semibold border-b-2 transition whitespace-nowrap cursor-pointer ${
                       isActive
-                        ? 'border-[#6347F5] text-[#6347F5]'
+                        ? 'border-[#2450e6] text-[#2450e6]'
                         : 'border-transparent text-[#6B7280] hover:text-[#111827]'
                     }`}
                   >
@@ -4118,12 +4118,12 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-[#0F172A]">Onboarding Completion Status</span>
-                        <span className="font-mono font-bold text-[#0284C7]">
+                        <span className="font-mono font-bold text-[#2450e6]">
                           {completedCount}/{profile.checklist.length} ({pct}%)
                         </span>
                       </div>
                       <div className="w-full h-2 bg-[#E2E8F0] rounded-full overflow-hidden">
-                        <div className="h-full bg-[#0EA5E9] rounded-full" style={{ width: `${pct}%` }} />
+                        <div className="h-full bg-[#2450e6] rounded-full" style={{ width: `${pct}%` }} />
                       </div>
                     </div>
 
@@ -4627,7 +4627,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold shadow-xs inline-flex items-center gap-2 disabled:opacity-60 transition cursor-pointer"
+                  className="h-9 px-5 rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold shadow-xs inline-flex items-center gap-2 disabled:opacity-60 transition cursor-pointer"
                 >
                   {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />}
                   <span>Save Tenant Configuration</span>
@@ -4652,7 +4652,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
           >
             <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <UserPlus className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -4679,8 +4679,8 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
               className="flex flex-col flex-1 min-h-0 text-xs"
             >
               <div className="p-6 space-y-4 overflow-y-auto flex-1 bg-[#F8F9FB]">
-                <div className="p-3.5 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#3730A3] flex items-start gap-2.5">
-                  <MailCheck className="w-4 h-4 text-[#6347F5] shrink-0 mt-0.5" />
+                <div className="p-3.5 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#3730A3] flex items-start gap-2.5">
+                  <MailCheck className="w-4 h-4 text-[#2450e6] shrink-0 mt-0.5" />
                   <p className="text-xs leading-relaxed">
                     An <strong>Email Verification</strong> link will be sent automatically. The developer must verify their email before signing into the Developer Portal.
                   </p>
@@ -4698,7 +4698,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         value={newDevForm.name}
                         onChange={(e) => setNewDevForm((prev) => ({ ...prev, name: e.target.value }))}
                         placeholder="e.g. Aarav Shrestha"
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       />
                     </div>
 
@@ -4712,7 +4712,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         value={newDevForm.email}
                         onChange={(e) => setNewDevForm((prev) => ({ ...prev, email: e.target.value }))}
                         placeholder="aarav@autocraftpro.net"
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       />
                     </div>
 
@@ -4729,7 +4729,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                             setDevConfirmPassword(pwd);
                             setShowDevPassword(true);
                           }}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6347F5] hover:text-[#5236E0] cursor-pointer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2450e6] hover:text-[#1d42c4] cursor-pointer"
                         >
                           <Sparkles className="w-3 h-3" />
                           <span>Generate</span>
@@ -4746,7 +4746,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                           }
                           placeholder="Minimum 8 characters"
                           autoComplete="new-password"
-                          className="w-full px-3 pr-9 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-mono transition"
+                          className="w-full px-3 pr-9 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 font-mono transition"
                         />
                         <button
                           type="button"
@@ -4771,7 +4771,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         onChange={(e) => setDevConfirmPassword(e.target.value)}
                         placeholder="Re-enter password"
                         autoComplete="new-password"
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-mono transition"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 font-mono transition"
                       />
                     </div>
 
@@ -4782,7 +4782,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                         onChange={(e) =>
                           setNewDevForm((prev) => ({ ...prev, role: e.target.value as DeveloperRole }))
                         }
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       >
                         <option value="Super Developer">Super Developer</option>
                         <option value="Platform Engineer">Platform Engineer</option>
@@ -4795,7 +4795,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowAdvancedDevUid((v) => !v)}
-                      className="text-[11px] font-semibold text-[#6B7280] hover:text-[#6347F5] cursor-pointer"
+                      className="text-[11px] font-semibold text-[#6B7280] hover:text-[#2450e6] cursor-pointer"
                     >
                       {showAdvancedDevUid
                         ? 'Hide Advanced Firebase UID Override'
@@ -4808,7 +4808,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                           value={newDevForm.uid || ''}
                           onChange={(e) => setNewDevForm((prev) => ({ ...prev, uid: e.target.value }))}
                           placeholder="Auto-bound from newly created Auth user if left blank"
-                          className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-mono transition"
+                          className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 font-mono transition"
                         />
                       </div>
                     )}
@@ -4827,7 +4827,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold shadow-xs inline-flex items-center gap-2 disabled:opacity-60 transition cursor-pointer"
+                  className="h-9 px-5 rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold shadow-xs inline-flex items-center gap-2 disabled:opacity-60 transition cursor-pointer"
                 >
                   {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />}
                   <span>Create Account &amp; Send Verification</span>
@@ -4878,7 +4878,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                 <p className="text-xs text-[#4B5563] leading-relaxed">
                   Are you sure you want to remove{' '}
                   <strong className="text-[#111827]">{deletingTenant.companyName}</strong> (
-                  <span className="font-mono text-[#6347F5]">
+                  <span className="font-mono text-[#2450e6]">
                     {deletingTenant.subdomain}.{APP_ROOT_DOMAIN}
                   </span>
                   ) from the active platform registry?

@@ -859,7 +859,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
           <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-lg w-full overflow-hidden border border-[#E8EBF0]">
             <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
               <div className="flex items-center space-x-3">
-                <div className="w-9 h-9 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <QrCode className="w-4 h-4" />
                 </div>
                 <div>
@@ -884,7 +884,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                 </div>
                 <div className="text-right">
                   <span className="text-[#6B7280] block">Balance Due</span>
-                  <span className="text-base font-bold text-[#6347F5] font-mono tabular-nums">
+                  <span className="text-base font-bold text-[#2450e6] font-mono tabular-nums">
                     {formatAccountingNPR(qrModalInvoice.balanceDue)}
                   </span>
                 </div>
@@ -902,7 +902,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                       onClick={() => setQrGateway(gw)}
                       className={`py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                         qrGateway === gw
-                          ? 'bg-[#6347F5] border-[#6347F5] text-white shadow-xs'
+                          ? 'bg-[#2450e6] border-[#2450e6] text-white shadow-xs'
                           : 'bg-white border-[#E5E7EB] text-[#374151] hover:bg-[#F8F9FB]'
                       }`}
                     >
@@ -947,7 +947,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                 <button
                   type="button"
                   onClick={handleConfirmQrPayment}
-                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold shadow-xs cursor-pointer"
+                  className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-semibold shadow-xs cursor-pointer"
                 >
                   Confirm Payment Received
                 </button>
@@ -1026,7 +1026,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                     max={paymentDue}
                     value={payAmount}
                     onChange={(e) => setPayAmount(Math.min(paymentDue, Math.max(0, parseFloat(e.target.value) || 0)))}
-                    className="w-full font-mono font-bold text-sm border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full font-mono font-bold text-sm border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     required
                   />
                   <p className="text-[11px] text-[#6B7280] mt-1">
@@ -1057,7 +1057,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                     value={payRef}
                     onChange={(e) => setPayRef(e.target.value)}
                     placeholder="e.g. FP-998120, CHQ-4012, CASH-RCPT"
-                    className="w-full font-mono border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full font-mono border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   />
                 </div>
               </div>
@@ -1073,7 +1073,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                 <button
                   type="submit"
                   disabled={invoicePaymentLock.isLockedByOther || isStalePaymentInvoice}
-                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl font-semibold shadow-xs cursor-pointer"
+                  className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl font-semibold shadow-xs cursor-pointer"
                 >
                   Post Receipt to Ledger
                 </button>
@@ -1128,7 +1128,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                     max={Math.abs(creditNoteSource.taxableAmount ?? creditNoteSource.subTotal ?? 0)}
                     value={cnTaxableAmount}
                     onChange={(e) => setCnTaxableAmount(parseFloat(e.target.value) || 0)}
-                    className="w-full font-mono font-bold border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full font-mono font-bold border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     required
                   />
                   <div className="mt-2 flex justify-between text-[11px] text-[#6B7280] font-mono bg-white p-2.5 rounded-xl border border-[#E8EBF0]">
@@ -1158,7 +1158,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                     rows={2}
                     value={cnReason}
                     onChange={(e) => setCnReason(e.target.value)}
-                    className="w-full border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     required
                   />
                 </div>
@@ -1240,7 +1240,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                     className="w-full py-3.5 px-3.5 text-left bg-white hover:bg-[#FAF9FF] flex items-center justify-between transition cursor-pointer rounded-xl mb-1.5 border border-[#E8EBF0]"
                   >
                     <div>
-                      <div className="font-mono font-bold text-xs text-[#6347F5]">
+                      <div className="font-mono font-bold text-xs text-[#2450e6]">
                         {jc.jobCardNumber} · {jc.vehicle?.registrationNumber}
                       </div>
                       <div className="text-xs font-semibold text-[#111827] mt-0.5">
@@ -1248,7 +1248,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                       </div>
                       <div className="text-[11px] text-[#6B7280]">Status: {jc.status}</div>
                     </div>
-                    <span className="h-8 px-3 bg-[#6347F5] text-white rounded-lg text-xs font-semibold inline-flex items-center">
+                    <span className="h-8 px-3 bg-[#2450e6] text-white rounded-lg text-xs font-semibold inline-flex items-center">
                       Bill Now
                     </span>
                   </button>

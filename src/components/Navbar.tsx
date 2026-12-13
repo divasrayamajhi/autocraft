@@ -162,7 +162,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {isNotifOpen && (
               <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-[#FFFFFF] rounded-2xl shadow-xl border border-[#E8EBF0] z-50 overflow-hidden">
-                <div className="px-4 py-3.5 bg-[#6347F5] text-white flex items-center justify-between">
+                <div className="px-4 py-3.5 bg-[#2450e6] text-white flex items-center justify-between">
                   <div>
                     <h4 className="text-xs font-semibold">Vehicle Ready &amp; Owner Alerts</h4>
                     <p className="text-[11px] text-white/80">
@@ -195,7 +195,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <div key={n.id} className="p-3.5 hover:bg-[#FAFBFD] space-y-2 text-xs">
                           <div className="flex items-start justify-between gap-2">
                             <div>
-                              <span className="font-mono font-semibold text-[#6347F5]">
+                              <span className="font-mono font-semibold text-[#2450e6]">
                                 {n.vehicleReg} · {n.jobCardNumber}
                               </span>
                               <div className="font-semibold text-[#111827]">{n.customerName}</div>
@@ -213,7 +213,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             <div className="flex items-center space-x-1.5">
                               <a
                                 href={smsHref}
-                                className="px-2.5 py-1 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-md text-[10px] font-semibold inline-flex items-center space-x-1 transition"
+                                className="px-2.5 py-1 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-md text-[10px] font-semibold inline-flex items-center space-x-1 transition"
                               >
                                 <MessageSquare className="w-3 h-3" />
                                 <span>SMS</span>
@@ -269,7 +269,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={onNewIntake}
-                className="hidden sm:inline-flex items-center space-x-1.5 h-9 px-3.5 rounded-lg text-xs font-semibold bg-[#6347F5] hover:bg-[#5236E0] text-white transition whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden sm:inline-flex items-center space-x-1.5 h-9 px-3.5 rounded-lg text-xs font-semibold bg-[#2450e6] hover:bg-[#1d42c4] text-white transition whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>New Intake</span>

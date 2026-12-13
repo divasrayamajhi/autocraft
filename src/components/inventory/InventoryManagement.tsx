@@ -1870,7 +1870,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
           <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-md w-full border border-[#E8EBF0] text-center overflow-hidden">
             <div className="print:hidden flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2] text-left">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <Barcode className="w-4 h-4" />
                 </div>
                 <div>
@@ -1890,11 +1890,11 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
 
             <div className="p-6 bg-[#F8F9FB]">
               <div ref={barcodePrintRef} className="p-5 border-2 border-dashed border-[#D1D5DB] rounded-xl bg-white space-y-3">
-                <div className="text-xs font-bold text-[#6347F5] tracking-tight uppercase">
+                <div className="text-xs font-bold text-[#2450e6] tracking-tight uppercase">
                   {profile?.name || 'CONTINENTAL AUTO KRAFT'}
                 </div>
                 <div className="text-xs font-bold text-[#111827]">{barcodeModalPart.name}</div>
-                <div className="text-xs font-mono text-[#6347F5] font-bold">{barcodeModalPart.sku}</div>
+                <div className="text-xs font-mono text-[#2450e6] font-bold">{barcodeModalPart.sku}</div>
 
                 {/* Barcode graphic visualization */}
                 <div className="bg-white p-3 rounded-lg border border-[#E8EBF0] inline-block mx-auto">
@@ -1930,7 +1930,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
               <button
                 type="button"
                 onClick={() => printElement(barcodePrintRef.current, `Barcode-${barcodeModalPart.sku}`)}
-                className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                className="h-9 px-4 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print Label Tag</span>
@@ -1946,7 +1946,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
           <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-3xl w-full border border-[#E8EBF0] max-h-[92vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2] shrink-0">
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <Barcode className="w-5 h-5" />
                 </div>
                 <div>
@@ -2002,20 +2002,20 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
 
                 <div className="flex gap-2">
                   <div className="relative flex-1">
-                    <Barcode className="w-4 h-4 text-[#6347F5] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Barcode className="w-4 h-4 text-[#2450e6] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       ref={iotScanInputRef}
                       type="text"
                       value={iotScanInput}
                       onChange={(e) => setIotScanInput(e.target.value)}
                       placeholder="Point IoT scanner here or type Barcode / SKU / Part #..."
-                      className="w-full pl-9 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-xs font-semibold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 outline-none"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-xs font-semibold text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 outline-none"
                       autoFocus
                     />
                   </div>
                   <button
                     type="submit"
-                    className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold whitespace-nowrap cursor-pointer transition shadow-xs"
+                    className="h-9 px-4 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold whitespace-nowrap cursor-pointer transition shadow-xs"
                   >
                     Lookup SKU
                   </button>
@@ -2202,7 +2202,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+                      className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       <span>Save Updated Stock</span>
@@ -2233,7 +2233,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
           <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-4xl w-full border border-[#E8EBF0] max-h-[92vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between gap-3 px-6 py-4 bg-white border-b border-[#ECEEF2] shrink-0">
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <Package className="w-5 h-5" />
                 </div>
                 <div>
@@ -2533,7 +2533,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
+                  className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   Save Master SKU
                 </button>

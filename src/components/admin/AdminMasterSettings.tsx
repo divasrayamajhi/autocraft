@@ -308,7 +308,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
       {/* SUBTAB 1: STAFF & USER ROLES (RBAC) — Modeled on Reference Image 1 */}
       {activeSubTab === 'staff' && (() => {
         const avatarPalette = [
-          'from-[#6347F5] to-[#8B74F9]',
+          'from-[#2450e6] to-[#8B74F9]',
           'from-[#0EA5E9] to-[#38BDF8]',
           'from-[#10B981] to-[#34D399]',
           'from-[#F59E0B] to-[#FBBF24]',
@@ -420,7 +420,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                     setStaffFormError(null);
                     setIsNewUserModal(true);
                   }}
-                  className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>Add Member</span>
                   <Plus className="w-3.5 h-3.5" />
@@ -518,14 +518,14 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                       value={staffSearch}
                       onChange={(e) => setStaffSearch(e.target.value)}
                       placeholder="Search..."
-                      className="h-9 w-52 sm:w-64 pl-8 pr-3 rounded-lg bg-white border border-[#E5E7EB] text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#6347F5]"
+                      className="h-9 w-52 sm:w-64 pl-8 pr-3 rounded-lg bg-white border border-[#E5E7EB] text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2450e6]"
                     />
                   </div>
                   <select
                     value={staffSortBy}
                     onChange={(e) => setStaffSortBy(e.target.value as 'name' | 'role' | 'status')}
                     aria-label="Sort staff accounts"
-                    className="h-9 px-3 rounded-lg bg-white border border-[#E5E7EB] text-xs font-medium text-[#374151] focus:outline-none focus:border-[#6347F5]"
+                    className="h-9 px-3 rounded-lg bg-white border border-[#E5E7EB] text-xs font-medium text-[#374151] focus:outline-none focus:border-[#2450e6]"
                   >
                     <option value="name">Sort by Name</option>
                     <option value="role">Sort by Role</option>
@@ -549,7 +549,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                       onClick={() => setStaffRoleTab(roleKey)}
                       className={`pb-3 pt-1 text-xs font-medium whitespace-nowrap border-b-2 transition cursor-pointer ${
                         isActiveTab
-                          ? 'border-[#6347F5] text-[#111827] font-semibold'
+                          ? 'border-[#2450e6] text-[#111827] font-semibold'
                           : 'border-transparent text-[#6B7280] hover:text-[#111827]'
                       }`}
                     >
@@ -608,7 +608,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                                       {u.name}
                                     </span>
                                     {isPrimaryAdmin && (
-                                      <span className="text-[10px] font-semibold text-[#6347F5]">
+                                      <span className="text-[10px] font-semibold text-[#2450e6]">
                                         · Primary
                                       </span>
                                     )}
@@ -646,7 +646,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                                     setStaffFormError(null);
                                     setIsNewUserModal(true);
                                   }}
-                                  className="p-1.5 text-[#6B7280] hover:text-[#6347F5] hover:bg-[#F4F2FF] rounded-lg transition cursor-pointer"
+                                  className="p-1.5 text-[#6B7280] hover:text-[#2450e6] hover:bg-[#EEF2FF] rounded-lg transition cursor-pointer"
                                   title="Edit Staff Account"
                                 >
                                   <Edit3 className="w-4 h-4" />
@@ -1027,7 +1027,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
           <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-xl w-full border border-[#E8EBF0] my-auto overflow-hidden max-h-[92vh] flex flex-col">
             <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2] shrink-0">
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <UserCog className="w-5 h-5" />
                 </div>
                 <div>
@@ -1107,7 +1107,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                       name="name"
                       defaultValue={editingUser?.name || ''}
                       placeholder="e.g. Aayush Thapa"
-                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -1119,7 +1119,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                         name="username"
                         defaultValue={editingUser?.username || ''}
                         placeholder="e.g. aayush.advisor"
-                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-mono"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 font-mono"
                         required
                       />
                     </div>
@@ -1132,7 +1132,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                         type="password"
                         defaultValue=""
                         placeholder={editingUser ? 'Leave blank to keep' : 'Min 4 characters'}
-                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-mono"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 font-mono"
                         required={!editingUser}
                       />
                     </div>
@@ -1151,7 +1151,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                       }
                       disabled={editingUser?.id === 'USR-01'}
                       onChange={(e) => setSelectedModalRole(e.target.value as UserRole)}
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 bg-white font-semibold text-[#111827] disabled:bg-[#F3F4F6]"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 bg-white font-semibold text-[#111827] disabled:bg-[#F3F4F6]"
                     >
                       <option value="Service Advisor">Service Advisor (Intake, Job Cards, Garages)</option>
                       <option value="Technician">Technician (Bay Tasks &amp; Part Requisitions)</option>
@@ -1200,7 +1200,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                       <input
                         name="phone"
                         defaultValue={editingUser?.phone || '+977-'}
-                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -1211,7 +1211,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                         type="email"
                         defaultValue={editingUser?.email || ''}
                         placeholder="name@workshop.com.np"
-                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -1232,7 +1232,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
+                  className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   {editingUser ? 'Save Changes' : 'Create User Account'}
                 </button>
@@ -1248,7 +1248,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
           <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-xl w-full border border-[#E8EBF0] overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2]">
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <DollarSign className="w-5 h-5" />
                 </div>
                 <div>
@@ -1300,7 +1300,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                       name="code"
                       defaultValue={editingService?.code || `SRV-${Math.floor(100 + Math.random()*900)}`}
                       placeholder="e.g. SRV-GEN-01, SRV-BRK-02"
-                      className="w-full bg-white font-mono font-bold uppercase border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full bg-white font-mono font-bold uppercase border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                     <p className="text-[11px] text-[#6B7280] mt-1">Typing this code in Job Card labor section will automatically pull this service task and its price.</p>
@@ -1312,7 +1312,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                       name="name"
                       defaultValue={editingService?.name || ''}
                       placeholder="e.g. Periodic Full Maintenance & Oil Inspection"
-                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-semibold text-[#111827]"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 font-semibold text-[#111827]"
                       required
                     />
                   </div>
@@ -1323,7 +1323,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                       <select
                         name="category"
                         defaultValue={editingService?.category || 'General Service'}
-                        className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       >
                         <option value="General Service">General Service</option>
                         <option value="Brake & Suspension">Brake &amp; Suspension</option>
@@ -1341,7 +1341,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                         min="0"
                         step="50"
                         defaultValue={editingService?.fixedPrice ?? editingService?.baseLaborRate ?? 1500}
-                        className="w-full bg-white font-mono font-bold text-[#6347F5] border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white font-mono font-bold text-[#2450e6] border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -1353,7 +1353,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                       name="desc"
                       defaultValue={editingService?.description || ''}
                       rows={2}
-                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     />
                   </div>
                 </div>
@@ -1369,7 +1369,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
+                  className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   Save Service
                 </button>
@@ -1385,7 +1385,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
           <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-xl w-full border border-[#E8EBF0] overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2]">
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <Layers className="w-5 h-5" />
                 </div>
                 <div>
@@ -1427,7 +1427,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                     <input
                       name="name"
                       defaultValue={editingBay.name}
-                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-semibold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-semibold text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -1437,7 +1437,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                     <select
                       name="type"
                       defaultValue={editingBay.type}
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     >
                       <option value="2-Post Electro-Hydraulic Lift">2-Post Electro-Hydraulic Lift</option>
                       <option value="Scissor Express Lift">Scissor Express Lift</option>
@@ -1453,7 +1453,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                     <select
                       name="status"
                       defaultValue={editingBay.status}
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     >
                       <option value="Available">Available (Ready for Inflow)</option>
                       <option value="Occupied">Occupied</option>
@@ -1466,7 +1466,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                     <select
                       name="tech"
                       defaultValue={editingBay.assignedTechnicianId || ''}
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     >
                       <option value="">Unassigned</option>
                       {safeTechnicians.map(t => (
@@ -1487,7 +1487,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
+                  className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   Save Bay
                 </button>
@@ -1503,7 +1503,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
           <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-xl w-full border border-[#E8EBF0] overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2]">
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <Wrench className="w-5 h-5" />
                 </div>
                 <div>
@@ -1555,7 +1555,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                     <input
                       name="name"
                       defaultValue={editingTech?.name || ''}
-                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-semibold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-semibold text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -1565,7 +1565,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                     <input
                       name="spec"
                       defaultValue={editingTech?.specialization || 'Engine & Diagnostics'}
-                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -1577,7 +1577,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                         name="exp"
                         type="number"
                         defaultValue={editingTech?.experienceYears || 5}
-                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -1588,7 +1588,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                         type="number"
                         step="0.5"
                         defaultValue={editingTech?.commissionPercentage || 6}
-                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-bold text-[#15803D] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-bold text-[#15803D] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -1601,7 +1601,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                         name="target"
                         type="number"
                         defaultValue={editingTech?.monthlyTargetHours || 160}
-                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -1611,7 +1611,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                       <input
                         name="phone"
                         defaultValue={editingTech?.phone || '+977-'}
-                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                         required
                       />
                     </div>
@@ -1629,7 +1629,7 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
+                  className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   Save Technician
                 </button>

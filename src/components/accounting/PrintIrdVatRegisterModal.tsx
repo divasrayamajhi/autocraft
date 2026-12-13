@@ -71,7 +71,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
         {/* Modal Toolbar */}
         <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <Printer className="w-5 h-5" />
             </div>
             <div>
@@ -90,7 +90,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                 type="button"
                 onClick={() => setActiveView('sales')}
                 className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
-                  activeView === 'sales' ? 'bg-white text-[#6347F5] shadow-xs' : 'text-[#6B7280] hover:text-[#111827]'
+                  activeView === 'sales' ? 'bg-white text-[#2450e6] shadow-xs' : 'text-[#6B7280] hover:text-[#111827]'
                 }`}
               >
                 Sales Register
@@ -99,7 +99,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                 type="button"
                 onClick={() => setActiveView('purchase')}
                 className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
-                  activeView === 'purchase' ? 'bg-white text-[#6347F5] shadow-xs' : 'text-[#6B7280] hover:text-[#111827]'
+                  activeView === 'purchase' ? 'bg-white text-[#2450e6] shadow-xs' : 'text-[#6B7280] hover:text-[#111827]'
                 }`}
               >
                 Purchase Register
@@ -108,7 +108,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                 type="button"
                 onClick={() => setActiveView('vat_return')}
                 className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
-                  activeView === 'vat_return' ? 'bg-white text-[#6347F5] shadow-xs' : 'text-[#6B7280] hover:text-[#111827]'
+                  activeView === 'vat_return' ? 'bg-white text-[#2450e6] shadow-xs' : 'text-[#6B7280] hover:text-[#111827]'
                 }`}
               >
                 VAT Return
@@ -118,7 +118,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
             <button
               type="button"
               onClick={handlePrint}
-              className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
+              className="h-9 px-4 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print A4 / PDF</span>

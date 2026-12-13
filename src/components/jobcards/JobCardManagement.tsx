@@ -1912,7 +1912,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
             {/* Pure White Header */}
             <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center space-x-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <Car className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -1958,7 +1958,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       <span className="text-xs font-semibold text-[#374151]">
                         Check-in Date &amp; Entry Time *
                       </span>
-                      <span className="text-[11px] text-[#6347F5] font-mono font-semibold bg-[#F4F2FF] px-2 py-0.5 rounded-lg border border-[#E4DEFF]">
+                      <span className="text-[11px] text-[#2450e6] font-mono font-semibold bg-[#EEF2FF] px-2 py-0.5 rounded-lg border border-[#C7D2FE]">
                         B.S. {adToBs(intakeArrivalDate).formatted}
                       </span>
                     </div>
@@ -1976,7 +1976,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                           value={intakeEntryTime}
                           onChange={e => setIntakeEntryTime(e.target.value)}
                           placeholder="e.g. 09:30 AM"
-                          className="w-full h-[38px] border border-[#E5E7EB] rounded-xl px-3 outline-none bg-white font-medium font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                          className="w-full h-[38px] border border-[#E5E7EB] rounded-xl px-3 outline-none bg-white font-medium font-mono text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                           required
                         />
                       </div>
@@ -1999,7 +1999,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                         onClick={() => setIntakeServiceBillingType('Paid Service')}
                         className={`py-2.5 px-3 rounded-xl border text-xs font-semibold transition text-center cursor-pointer ${
                           intakeServiceBillingType === 'Paid Service'
-                            ? 'bg-[#6347F5] text-white border-[#6347F5] shadow-xs'
+                            ? 'bg-[#2450e6] text-white border-[#2450e6] shadow-xs'
                             : 'bg-white text-[#374151] border-[#E5E7EB] hover:bg-[#F8F9FB]'
                         }`}
                       >
@@ -2032,9 +2032,9 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                 {/* Row 2: Quick Lookup (UID + Vehicle Registration side-by-side) */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   {/* Quick Lookup by Passenger UID */}
-                  <div className="p-4 rounded-xl bg-white border border-[#E4DEFF] space-y-2.5">
+                  <div className="p-4 rounded-xl bg-white border border-[#C7D2FE] space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <label className="text-xs font-semibold text-[#6347F5] flex items-center gap-1.5">
+                      <label className="text-xs font-semibold text-[#2450e6] flex items-center gap-1.5">
                         <Fingerprint className="w-3.5 h-3.5" />
                         <span>Lookup Passenger / Customer by UID</span>
                       </label>
@@ -2049,7 +2049,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                           if (intakeUidLookupMsg) setIntakeUidLookupMsg(null);
                         }}
                         placeholder="e.g. ACP-UID-482910"
-                        className="flex-1 font-mono uppercase text-xs border border-[#DCD5FE] bg-white rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="flex-1 font-mono uppercase text-xs border border-[#C7D2FE] bg-white rounded-xl px-3 py-2 outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       />
                       <button
                         type="button"
@@ -2093,7 +2093,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                             text: `Auto-filled personal & vehicle details from ${found.customerUid} (${found.name}).`,
                           });
                         }}
-                        className="px-4 py-2 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer"
+                        className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer"
                       >
                         Fetch UID
                       </button>
@@ -2128,13 +2128,13 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                           }
                         }}
                         placeholder="e.g. BA 02 CHA 8892"
-                        className="flex-1 font-mono font-bold uppercase border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 bg-white"
+                        className="flex-1 font-mono font-bold uppercase border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 bg-white"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => handleSearchRegistration()}
-                        className="px-4 py-2 bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold rounded-xl text-xs inline-flex items-center space-x-1.5 transition whitespace-nowrap cursor-pointer"
+                        className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold rounded-xl text-xs inline-flex items-center space-x-1.5 transition whitespace-nowrap cursor-pointer"
                       >
                         <Search className="w-3.5 h-3.5" />
                         <span>Search Vehicle</span>
@@ -2189,7 +2189,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       value={intakeBrand}
                       onChange={e => setIntakeBrand(e.target.value)}
                       placeholder="e.g. Hyundai, Toyota"
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-medium bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2199,7 +2199,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       value={intakeModel}
                       onChange={e => setIntakeModel(e.target.value)}
                       placeholder="e.g. Creta SX, RAV4"
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-medium bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2209,7 +2209,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       value={intakeVin}
                       onChange={e => setIntakeVin(e.target.value.toUpperCase())}
                       placeholder="MALBB51BLMM123456"
-                      className="w-full font-mono uppercase border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full font-mono uppercase border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2219,7 +2219,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       value={intakeEngineNo}
                       onChange={e => setIntakeEngineNo(e.target.value.toUpperCase())}
                       placeholder="G4LA-KM99812"
-                      className="w-full font-mono uppercase border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full font-mono uppercase border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2230,7 +2230,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       value={intakeCustName}
                       onChange={e => setIntakeCustName(e.target.value)}
                       placeholder="e.g. Ram Chandra Shrestha"
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-medium bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2240,7 +2240,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       value={intakeCustPhone}
                       onChange={e => setIntakeCustPhone(e.target.value)}
                       placeholder="+977-9841234567"
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-mono font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-mono font-medium bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2251,7 +2251,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       min="1"
                       value={intakeOdo}
                       onChange={e => setIntakeOdo(parseInt(e.target.value) || 0)}
-                      className="w-full font-mono font-bold border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full font-mono font-bold border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2263,7 +2263,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       max="100"
                       value={intakeFuel}
                       onChange={e => setIntakeFuel(parseInt(e.target.value) || 0)}
-                      className="w-full font-mono border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full font-mono border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2345,7 +2345,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       onChange={e => setIntakeComplaints(e.target.value)}
                       rows={3}
                       placeholder="Describe reported issues, periodic service items, or customer instructions..."
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2385,7 +2385,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold inline-flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
+                    className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold inline-flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Generate Job Card</span>
@@ -2409,7 +2409,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
           >
             <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <Calendar className="w-5 h-5" />
                 </div>
                 <div>
@@ -2444,7 +2444,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       value={aptName}
                       onChange={e => setAptName(e.target.value)}
                       placeholder="e.g. Ramesh Thapa"
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2454,7 +2454,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       value={aptPhone}
                       onChange={e => setAptPhone(e.target.value)}
                       placeholder="+977-9841234567"
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-mono font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-mono font-medium bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2467,7 +2467,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       value={aptReg}
                       onChange={e => setAptReg(e.target.value.toUpperCase())}
                       placeholder="BA 02 CHA 8892"
-                      className="w-full font-mono uppercase font-bold border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full font-mono uppercase font-bold border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2477,7 +2477,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       value={aptMake}
                       onChange={e => setAptMake(e.target.value)}
                       placeholder="e.g. Toyota, Hyundai"
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2487,7 +2487,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       value={aptModel}
                       onChange={e => setAptModel(e.target.value)}
                       placeholder="e.g. RAV4, Creta"
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2500,7 +2500,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                       type="datetime-local"
                       value={aptDate}
                       onChange={e => setAptDate(e.target.value)}
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2530,7 +2530,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                     onChange={e => setAptComplaints(e.target.value)}
                     placeholder="e.g. 40,000 km general service, check front suspension rattle, AC cooling inspection..."
                     rows={3}
-                    className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   />
                 </div>
                 </div>
@@ -2565,7 +2565,7 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold shadow-xs transition cursor-pointer"
+                    className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-semibold shadow-xs transition cursor-pointer"
                   >
                     Book Appointment
                   </button>

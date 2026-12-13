@@ -49,7 +49,7 @@ export const CreateGLAccountModal: React.FC<CreateGLAccountModalProps> = ({
         {/* Modal Header */}
         <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
@@ -89,7 +89,7 @@ export const CreateGLAccountModal: React.FC<CreateGLAccountModalProps> = ({
                   className={`w-full px-3 py-2 bg-white border rounded-xl font-mono font-bold text-xs outline-none ${
                     isCodeTaken
                       ? 'border-[#DC2626] text-[#DC2626] focus:ring-2 focus:ring-[#DC2626]/15'
-                      : 'border-[#E5E7EB] text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15'
+                      : 'border-[#E5E7EB] text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15'
                   }`}
                 />
                 {isCodeTaken && (
@@ -109,7 +109,7 @@ export const CreateGLAccountModal: React.FC<CreateGLAccountModalProps> = ({
                   value={accountName}
                   onChange={(e) => setAccountName(e.target.value)}
                   required
-                  className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 />
               </div>
 
@@ -121,7 +121,7 @@ export const CreateGLAccountModal: React.FC<CreateGLAccountModalProps> = ({
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   >
                     <option value="Asset">Asset</option>
                     <option value="Liability">Liability</option>
@@ -140,7 +140,7 @@ export const CreateGLAccountModal: React.FC<CreateGLAccountModalProps> = ({
                     placeholder="e.g. Current Assets, Bank"
                     value={subCategory}
                     onChange={(e) => setSubCategory(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   />
                 </div>
               </div>
@@ -155,7 +155,7 @@ export const CreateGLAccountModal: React.FC<CreateGLAccountModalProps> = ({
                   step="1"
                   value={openingBalance}
                   onChange={(e) => setOpeningBalance(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 />
               </div>
             </div>
@@ -173,7 +173,7 @@ export const CreateGLAccountModal: React.FC<CreateGLAccountModalProps> = ({
             <button
               type="submit"
               disabled={!accountCode.trim() || !accountName.trim() || isCodeTaken}
-              className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-semibold shadow-xs transition text-xs flex items-center space-x-1.5 cursor-pointer"
+              className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl font-semibold shadow-xs transition text-xs flex items-center space-x-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add Account</span>

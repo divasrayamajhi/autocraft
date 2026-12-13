@@ -333,7 +333,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#ECEEF2] bg-white shrink-0">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <ShoppingCart className="w-5 h-5" />
             </div>
             <div>
@@ -345,7 +345,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                   status === 'Received' || status === 'Fully Received'
                     ? 'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]'
                     : status === 'Ordered'
-                      ? 'bg-[#F4F2FF] text-[#6347F5] border-[#E4DEFF]'
+                      ? 'bg-[#EEF2FF] text-[#2450e6] border-[#C7D2FE]'
                       : status === 'Cancelled'
                         ? 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]'
                         : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
@@ -385,8 +385,8 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
         {/* Content */}
         <div className="p-6 bg-[#F8F9FB] overflow-y-auto space-y-5 text-xs text-[#374151]">
           {/* Inventory Safety Notice Banner */}
-          <div className="p-3.5 bg-[#F4F2FF] border border-[#E4DEFF] rounded-xl flex items-start gap-2.5 text-[#374151]">
-            <Package className="w-4 h-4 text-[#6347F5] shrink-0 mt-0.5" />
+          <div className="p-3.5 bg-[#EEF2FF] border border-[#C7D2FE] rounded-xl flex items-start gap-2.5 text-[#374151]">
+            <Package className="w-4 h-4 text-[#2450e6] shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold text-[#111827]">Inventory Stock Accounting Rule</p>
               <p className="text-[11px] text-[#6B7280] mt-0.5">
@@ -401,7 +401,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
             <div className="space-y-3 p-5 bg-white rounded-xl border border-[#E8EBF0]">
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#F1F3F7]">
                 <span className="font-bold text-[#111827] flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-[#6347F5]" />
+                  <Building2 className="w-3.5 h-3.5 text-[#2450e6]" />
                   <span>Supplier / Vendor Info</span>
                 </span>
                 {/* Preset dropdown */}
@@ -410,7 +410,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                     const found = COMMON_SUPPLIERS.find(s => s.name === e.target.value);
                     if (found) handleSupplierPreset(found);
                   }}
-                  className="text-[11px] bg-white border border-[#E5E7EB] rounded-lg px-2 py-1 text-[#374151] outline-none focus:border-[#6347F5]"
+                  className="text-[11px] bg-white border border-[#E5E7EB] rounded-lg px-2 py-1 text-[#374151] outline-none focus:border-[#2450e6]"
                   defaultValue=""
                 >
                   <option value="" disabled>Select Known Supplier...</option>
@@ -427,7 +427,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                   value={supplierName}
                   onChange={(e) => setSupplierName(e.target.value)}
                   placeholder="e.g. Sipradi Trading Pvt. Ltd."
-                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-medium text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 />
               </div>
 
@@ -439,7 +439,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                     value={supplierPan}
                     onChange={(e) => setSupplierPan(e.target.value)}
                     placeholder="9-digit PAN"
-                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   />
                 </div>
                 <div>
@@ -449,7 +449,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                     value={supplierPhone}
                     onChange={(e) => setSupplierPhone(e.target.value)}
                     placeholder="+977-98..."
-                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   />
                 </div>
               </div>
@@ -461,7 +461,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                   value={supplierAddress}
                   onChange={(e) => setSupplierAddress(e.target.value)}
                   placeholder="Kathmandu, Nepal"
-                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 />
               </div>
             </div>
@@ -470,7 +470,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
             <div className="space-y-3 p-5 bg-white rounded-xl border border-[#E8EBF0]">
               <div className="pb-2.5 border-b border-[#F1F3F7]">
                 <span className="font-bold text-[#111827] flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#6347F5]" />
+                  <Calendar className="w-3.5 h-3.5 text-[#2450e6]" />
                   <span>PO Particulars &amp; Lifecycle</span>
                 </span>
               </div>
@@ -482,7 +482,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                     type="text"
                     value={poNumber}
                     onChange={(e) => setPoNumber(e.target.value)}
-                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono font-bold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono font-bold text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   />
                 </div>
                 <div>
@@ -490,7 +490,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value as PurchaseOrderStatus)}
-                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-semibold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-semibold text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   >
                     <option value="Draft">Draft (Preliminary)</option>
                     <option value="Pending">Pending Approval</option>
@@ -508,7 +508,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                     type="date"
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   />
                 </div>
                 <div>
@@ -517,7 +517,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                     type="date"
                     value={expectedDate}
                     onChange={(e) => setExpectedDate(e.target.value)}
-                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   />
                 </div>
               </div>
@@ -529,7 +529,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                   value={paymentTerms}
                   onChange={(e) => setPaymentTerms(e.target.value)}
                   placeholder="e.g. Net 30 Days / Cash on Delivery"
-                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 />
               </div>
             </div>
@@ -538,7 +538,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
           {/* Quick Add Spare Item Row */}
           <form onSubmit={handleAddItem} className="p-4 bg-white rounded-xl border border-[#E8EBF0] space-y-2.5">
             <span className="font-bold text-[#111827] text-xs flex items-center gap-1.5">
-              <Plus className="w-3.5 h-3.5 text-[#6347F5]" />
+              <Plus className="w-3.5 h-3.5 text-[#2450e6]" />
               <span>Add Spares to Purchase Order</span>
             </span>
 
@@ -547,7 +547,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 <select
                   value={selectedPartId}
                   onChange={(e) => handlePartSelect(e.target.value)}
-                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-medium text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 >
                   <option value="">-- Choose Spare Part from Catalog --</option>
                   {(parts || []).map(p => (
@@ -565,7 +565,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                   value={lineQty}
                   onChange={(e) => setLineQty(parseInt(e.target.value) || 1)}
                   placeholder="Qty"
-                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-center text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-center text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 />
               </div>
 
@@ -576,7 +576,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                   value={lineUnitCost}
                   onChange={(e) => setLineUnitCost(parseFloat(e.target.value) || 0)}
                   placeholder="Unit Cost (NPR)"
-                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-right text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-right text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 />
               </div>
 
@@ -584,7 +584,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 <button
                   type="submit"
                   disabled={!selectedPartId}
-                  className="w-full h-9 bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-50 text-white font-semibold px-3 rounded-xl shadow-xs transition cursor-pointer"
+                  className="w-full h-9 bg-[#2450e6] hover:bg-[#1d42c4] disabled:opacity-50 text-white font-semibold px-3 rounded-xl shadow-xs transition cursor-pointer"
                 >
                   Add Item
                 </button>
@@ -634,7 +634,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                           min="1"
                           value={item.orderedQuantity}
                           onChange={(e) => handleUpdateItemQty(idx, parseInt(e.target.value) || 1)}
-                          className="w-16 text-center border border-[#E5E7EB] rounded-lg p-1 font-mono font-bold text-[#111827] focus:border-[#6347F5] outline-none"
+                          className="w-16 text-center border border-[#E5E7EB] rounded-lg p-1 font-mono font-bold text-[#111827] focus:border-[#2450e6] outline-none"
                         />
                       </td>
                       <td className="p-2.5 text-right">
@@ -643,7 +643,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                           min="0"
                           value={item.unitCost}
                           onChange={(e) => handleUpdateItemCost(idx, parseFloat(e.target.value) || 0)}
-                          className="w-24 text-right border border-[#E5E7EB] rounded-lg p-1 font-mono text-[#111827] focus:border-[#6347F5] outline-none"
+                          className="w-24 text-right border border-[#E5E7EB] rounded-lg p-1 font-mono text-[#111827] focus:border-[#2450e6] outline-none"
                         />
                       </td>
                       <td className="p-3 text-right font-mono text-[#6B7280]">
@@ -677,7 +677,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
                 placeholder="Specific instructions for supplier (e.g. delivery bay slot, packaging terms)..."
-                className="w-full bg-white border border-[#E5E7EB] rounded-xl p-2.5 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                className="w-full bg-white border border-[#E5E7EB] rounded-xl p-2.5 outline-none text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
               />
             </div>
 
@@ -692,7 +692,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
               </div>
               <div className="flex justify-between pt-2.5 border-t border-[#ECEEF2] text-sm font-bold text-[#111827]">
                 <span>Grand Total (NPR):</span>
-                <span className="text-[#6347F5]">Rs. {totalAmount.toLocaleString()}</span>
+                <span className="text-[#2450e6]">Rs. {totalAmount.toLocaleString()}</span>
               </div>
             </div>
           </div>
@@ -718,7 +718,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleSave('Ordered')}
-                className="h-9 px-4 border border-[#E4DEFF] bg-[#F4F2FF] hover:bg-[#EAE6FF] text-[#6347F5] text-xs font-semibold rounded-xl flex items-center gap-1 transition cursor-pointer"
+                className="h-9 px-4 border border-[#C7D2FE] bg-[#EEF2FF] hover:bg-[#EAE6FF] text-[#2450e6] text-xs font-semibold rounded-xl flex items-center gap-1 transition cursor-pointer"
               >
                 <span>Approve &amp; Mark Ordered</span>
               </button>
@@ -736,7 +736,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
             <button
               type="button"
               onClick={() => handleSave()}
-              className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+              className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               <span>Save Purchase Order</span>

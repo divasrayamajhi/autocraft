@@ -297,7 +297,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
             <div className="p-5 bg-white rounded-xl border border-[#E8EBF0] space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#F1F3F7]">
                 <span className="font-bold text-[#111827] flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-[#6347F5]" />
+                  <FileText className="w-4 h-4 text-[#2450e6]" />
                   <span>Reference Invoice / Sales Order</span>
                 </span>
                 <div className="flex gap-1 bg-[#F8F9FB] border border-[#E5E7EB] p-0.5 rounded-xl">
@@ -334,7 +334,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                   <select
                     value={selectedOrderId}
                     onChange={(e) => handleSelectOrder(e.target.value)}
-                    className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-mono text-xs text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-medium"
+                    className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-mono text-xs text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 font-medium"
                     required
                   >
                     <option value="">-- Choose Sales Order or Tax Invoice --</option>
@@ -364,7 +364,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                       value={originalInvoiceNumber}
                       onChange={(e) => setOriginalInvoiceNumber(e.target.value)}
                       placeholder="e.g. INV-81-OTC-1092"
-                      className="w-full font-mono border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-bold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full font-mono border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-bold text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -386,7 +386,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                           setCustomerPhone('');
                         }
                       }}
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     >
                       <option value="walkin">Walk-in Customer</option>
                       {customers.map(c => (
@@ -404,7 +404,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                   <input
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    className="w-full bg-white border border-[#E5E7EB] rounded-lg px-2.5 py-1.5 font-semibold text-[#111827] outline-none focus:border-[#6347F5]"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-lg px-2.5 py-1.5 font-semibold text-[#111827] outline-none focus:border-[#2450e6]"
                     placeholder="Customer Full Name"
                     required
                   />
@@ -414,7 +414,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                   <input
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    className="w-full bg-white border border-[#E5E7EB] rounded-lg px-2.5 py-1.5 font-mono text-[#374151] outline-none focus:border-[#6347F5]"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-lg px-2.5 py-1.5 font-mono text-[#374151] outline-none focus:border-[#2450e6]"
                     placeholder="+977-98..."
                   />
                 </div>
@@ -463,7 +463,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                         <select
                           value={item.partId}
                           onChange={(e) => handleItemChange(index, 'partId', e.target.value)}
-                          className="w-full border border-[#E5E7EB] rounded-xl px-2.5 py-1.5 outline-none bg-white font-mono text-xs text-[#111827] focus:border-[#6347F5]"
+                          className="w-full border border-[#E5E7EB] rounded-xl px-2.5 py-1.5 outline-none bg-white font-mono text-xs text-[#111827] focus:border-[#2450e6]"
                         >
                           {parts.map(p => (
                             <option key={p.id} value={p.id}>
@@ -483,7 +483,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                           max={item.maxQuantity || 999}
                           value={item.quantity}
                           onChange={(e) => handleItemChange(index, 'quantity', parseInt(e.target.value, 10) || 1)}
-                          className="w-full border border-[#E5E7EB] rounded-xl px-2 py-1.5 outline-none bg-white text-center font-bold font-mono text-[#111827] focus:border-[#6347F5]"
+                          className="w-full border border-[#E5E7EB] rounded-xl px-2 py-1.5 outline-none bg-white text-center font-bold font-mono text-[#111827] focus:border-[#2450e6]"
                           required
                         />
                       </div>
@@ -495,7 +495,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                           min="0"
                           value={item.unitPrice}
                           onChange={(e) => handleItemChange(index, 'unitPrice', parseFloat(e.target.value) || 0)}
-                          className="w-full border border-[#E5E7EB] rounded-xl px-2 py-1.5 outline-none bg-white text-right font-mono text-[#111827] focus:border-[#6347F5]"
+                          className="w-full border border-[#E5E7EB] rounded-xl px-2 py-1.5 outline-none bg-white text-right font-mono text-[#111827] focus:border-[#2450e6]"
                           required
                         />
                       </div>
@@ -514,7 +514,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                         value={item.restockBin || ''}
                         onChange={(e) => handleItemChange(index, 'restockBin', e.target.value)}
                         placeholder="e.g. Bin-A1-04"
-                        className="bg-white border border-[#E5E7EB] rounded-lg px-2 py-0.5 font-mono text-[11px] w-28 uppercase text-[#111827] focus:border-[#6347F5] outline-none"
+                        className="bg-white border border-[#E5E7EB] rounded-lg px-2 py-0.5 font-mono text-[11px] w-28 uppercase text-[#111827] focus:border-[#2450e6] outline-none"
                       />
                       <span className="text-[#9CA3AF]">• Includes 13% VAT: Rs. {item.vatAmount.toLocaleString()}</span>
                     </div>
@@ -530,7 +530,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                 <select
                   value={reasonCategory}
                   onChange={(e) => setReasonCategory(e.target.value)}
-                  className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 >
                   <option value="Wrong SKU purchased / customer exchange">Wrong SKU purchased / customer exchange</option>
                   <option value="Customer cancelled repair / change of mind">Customer cancelled repair / change of mind</option>
@@ -545,7 +545,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                 <select
                   value={refundPaymentMode}
                   onChange={(e) => setRefundPaymentMode(e.target.value as any)}
-                  className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 >
                   <option value="Cash">Cash Payout from Workshop Till</option>
                   <option value="Bank Transfer / FonePay">Bank Transfer / FonePay</option>
@@ -560,7 +560,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
                   onChange={(e) => setSpecificReason(e.target.value)}
                   rows={2}
                   placeholder="Physical condition details, seal status, engineer inspection report..."
-                  className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white text-[#111827] focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                   required
                 />
               </div>

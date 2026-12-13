@@ -640,7 +640,7 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
                           <td className="px-4 py-3">
                             <div className="font-semibold text-slate-800">{log.module}</div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                              <span className="text-[10px] font-mono text-[#6347F5]">{log.action}</span>
+                              <span className="text-[10px] font-mono text-[#2450e6]">{log.action}</span>
                               {log.conflictDetected && (
                                 <span className="rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
                                   Conflict Blocked
@@ -656,7 +656,7 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => toggleAuditDiff(log.id)}
-                                  className="shrink-0 rounded-md border border-[#E8EBF0] bg-[#F8F9FB] px-2 py-0.5 text-[10px] font-semibold text-[#6347F5] transition hover:bg-indigo-50"
+                                  className="shrink-0 rounded-md border border-[#E8EBF0] bg-[#F8F9FB] px-2 py-0.5 text-[10px] font-semibold text-[#2450e6] transition hover:bg-indigo-50"
                                 >
                                   {isExpanded
                                     ? 'Hide Diff'

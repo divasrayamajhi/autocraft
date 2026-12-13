@@ -98,7 +98,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
       >
         <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2]">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <Cloud className="w-5 h-5" />
             </div>
             <div>
@@ -132,7 +132,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               type="button"
               onClick={handleCloudSync}
               disabled={isSyncing}
-              className="inline-flex items-center space-x-1.5 h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-50 text-white rounded-xl text-xs font-semibold shadow-xs transition cursor-pointer"
+              className="inline-flex items-center space-x-1.5 h-9 px-4 bg-[#2450e6] hover:bg-[#1d42c4] disabled:opacity-50 text-white rounded-xl text-xs font-semibold shadow-xs transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
               <span>{isSyncing ? 'Syncing...' : 'Sync Now'}</span>
@@ -163,14 +163,14 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               <button
                 type="button"
                 onClick={handleExportBackup}
-                className="flex items-center justify-center space-x-2 h-10 px-3 bg-white hover:bg-[#F8F9FB] border border-[#E5E7EB] hover:border-[#6347F5]/50 rounded-xl text-xs font-semibold text-[#374151] transition cursor-pointer"
+                className="flex items-center justify-center space-x-2 h-10 px-3 bg-white hover:bg-[#F8F9FB] border border-[#E5E7EB] hover:border-[#2450e6]/50 rounded-xl text-xs font-semibold text-[#374151] transition cursor-pointer"
               >
-                <Download className="w-4 h-4 text-[#6347F5]" />
+                <Download className="w-4 h-4 text-[#2450e6]" />
                 <span>Export JSON</span>
               </button>
 
-              <label className="flex items-center justify-center space-x-2 h-10 px-3 bg-white hover:bg-[#F8F9FB] border border-[#E5E7EB] hover:border-[#6347F5]/50 rounded-xl text-xs font-semibold text-[#374151] transition cursor-pointer">
-                <Upload className="w-4 h-4 text-[#6347F5]" />
+              <label className="flex items-center justify-center space-x-2 h-10 px-3 bg-white hover:bg-[#F8F9FB] border border-[#E5E7EB] hover:border-[#2450e6]/50 rounded-xl text-xs font-semibold text-[#374151] transition cursor-pointer">
+                <Upload className="w-4 h-4 text-[#2450e6]" />
                 <span>Restore JSON</span>
                 <input
                   type="file"

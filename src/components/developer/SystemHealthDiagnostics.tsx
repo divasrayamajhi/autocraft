@@ -358,7 +358,7 @@ export const SystemHealthDiagnostics: React.FC<SystemHealthDiagnosticsProps> = (
                   </div>
                   <div className="w-full h-2 bg-[#F1F5F9] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#0EA5E9] rounded-full"
+                      className="h-full bg-[#2450e6] rounded-full"
                       style={{ width: `${Math.max(3, pct)}%` }}
                     />
                   </div>

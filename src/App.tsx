@@ -4824,7 +4824,7 @@ export default function App() {
           <p className="text-xs text-[#6B7280]">
             {isCloudHydrating ? 'Loading your workshop workspace...' : 'Verifying session...'}
           </p>
-          <Loader2 className="w-5 h-5 animate-spin text-[#6347F5] mx-auto" />
+          <Loader2 className="w-5 h-5 animate-spin text-[#2450e6] mx-auto" />
         </div>
       </div>
     );
@@ -5018,7 +5018,7 @@ export default function App() {
                   href={getFirebaseUpgradeLink()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center px-3 py-1.5 rounded-lg bg-white border border-[#FECACA] text-[#6347F5] hover:bg-[#F4F2FF] font-semibold whitespace-nowrap transition-colors"
+                  className="inline-flex items-center px-3 py-1.5 rounded-lg bg-white border border-[#FECACA] text-[#2450e6] hover:bg-[#EEF2FF] font-semibold whitespace-nowrap transition-colors"
                 >
                   Open Firebase Console
                 </a>

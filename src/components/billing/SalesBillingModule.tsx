@@ -1262,7 +1262,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
               <button
                 type="button"
                 onClick={onNavigateToIrdBilling}
-                className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#0B2F49] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
               >
                 <Shield className="w-3.5 h-3.5 text-[#0EA5E9]" />
                 <span>Open IRD Tax Invoicing</span>
@@ -1272,7 +1272,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
             <button
               type="button"
               onClick={() => openNewManualInvoiceModal()}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#0B2F49] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
               <span>Log Physical Invoice</span>
@@ -1542,7 +1542,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                                 notes: `Converted from Estimate ${q.quotationNumber}`
                               })
                             }
-                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-[#2450e6] hover:bg-[#0B2F49] text-white font-semibold text-[11px] transition"
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold text-[11px] transition"
                             title="Log Physical Invoice in Manual Register"
                           >
                             <ArrowRight className="w-3 h-3" />
@@ -1598,7 +1598,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
               <button
                 type="button"
                 onClick={() => openNewManualInvoiceModal()}
-                className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#0B2F49] text-white text-xs font-semibold rounded-lg transition"
+                className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-lg transition"
               >
                 <Plus className="w-3.5 h-3.5 text-[#0EA5E9]" />
                 <span>Add Manual Invoice</span>
@@ -1905,7 +1905,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
               <button
                 type="button"
                 onClick={handleExportRegisterCsv}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#2450e6] hover:bg-[#0B2F49] text-white text-xs font-semibold rounded-lg transition"
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-lg transition"
               >
                 <Download className="w-3.5 h-3.5 text-[#0EA5E9]" />
                 <span>Export CSV</span>
@@ -3029,7 +3029,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                     Boolean(editingManualInvoice) &&
                     (manualInvoiceLock.isLockedByOther || isStaleEditingManualInv)
                   }
-                  className="px-5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#0B2F49] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold"
+                  className="px-5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold"
                 >
                   {editingManualInvoice ? 'Update Register Entry' : 'Save to Manual Invoice Register'}
                 </button>
@@ -3361,7 +3361,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                     max={collectTargetInv.balanceDue}
                     value={payAmount}
                     onChange={(e) => setPayAmount(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white font-mono font-bold outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white font-mono font-bold outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     required
                   />
                 </div>
@@ -3371,7 +3371,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                     type="date"
                     value={payDate}
                     onChange={(e) => setPayDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     required
                   />
                 </div>
@@ -3387,7 +3387,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                       onClick={() => setPayMethod(m)}
                       className={`py-2 rounded-xl font-semibold border transition cursor-pointer ${
                         payMethod === m
-                          ? 'bg-[#6347F5] text-white border-[#6347F5] shadow-xs'
+                          ? 'bg-[#2450e6] text-white border-[#2450e6] shadow-xs'
                           : 'bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F8F9FB]'
                       }`}
                     >
@@ -3404,7 +3404,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                   value={payRef}
                   onChange={(e) => setPayRef(e.target.value)}
                   placeholder="e.g. Fonepay-982341 / Bank Deposit Slip"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 />
               </div>
 
@@ -3415,7 +3415,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                   value={payNotes}
                   onChange={(e) => setPayNotes(e.target.value)}
                   placeholder="Optional payment note"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                 />
               </div>
 
@@ -3430,7 +3430,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                 <button
                   type="submit"
                   disabled={manualInvoiceLock.isLockedByOther || isStaleCollectTargetInv}
-                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold shadow-xs cursor-pointer"
+                  className="h-9 px-5 rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold shadow-xs cursor-pointer"
                 >
                   Confirm Payment
                 </button>
@@ -3721,7 +3721,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => printElement(returnPrintRef.current, `Return-${printReturnRecord.returnNumber}`)}
-                  className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold shadow-xs cursor-pointer"
+                  className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold shadow-xs cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" /> Print
                 </button>

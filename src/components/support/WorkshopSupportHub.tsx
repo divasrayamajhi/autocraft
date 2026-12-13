@@ -2223,7 +2223,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
           >
             <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <Bug className="w-5 h-5" />
                 </div>
                 <div>
@@ -2263,7 +2263,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                         onClick={() => setNewIssueType(type)}
                         className={`min-h-[38px] px-3 py-2 rounded-xl border text-[11px] font-semibold transition cursor-pointer ${
                           newIssueType === type
-                            ? 'bg-[#F4F2FF] text-[#6347F5] border-[#6347F5]'
+                            ? 'bg-[#EEF2FF] text-[#2450e6] border-[#2450e6]'
                             : 'bg-white text-[#374151] border-[#E5E7EB] hover:bg-[#F8F9FB]'
                         }`}
                       >
@@ -2280,7 +2280,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                       <select
                         value={newCategory}
                         onChange={(e) => setNewCategory(e.target.value as SupportCategory)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       >
                         {SUPPORT_TICKET_CATEGORIES.map((cat) => (
                           <option key={cat} value={cat}>
@@ -2297,7 +2297,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                       <select
                         value={newPriority}
                         onChange={(e) => setNewPriority(e.target.value as SupportPriority)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       >
                         <option value="Critical">Critical (15 min SLA)</option>
                         <option value="High">High (1 hour SLA)</option>
@@ -2317,7 +2317,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                       value={newSubject}
                       onChange={(e) => setNewSubject(e.target.value)}
                       placeholder="Brief summary of the bug, accounting, inventory, or access issue..."
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     />
                   </div>
 
@@ -2331,7 +2331,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                       value={newDescription}
                       onChange={(e) => setNewDescription(e.target.value)}
                       placeholder="Include job card #, invoice #, error message, or expected behavior..."
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     />
                   </div>
 
@@ -2354,9 +2354,9 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                     <button
                       type="button"
                       onClick={() => newTicketFileRef.current?.click()}
-                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-dashed border-[#D1D5DB] hover:border-[#6347F5] bg-[#F8F9FB] hover:bg-[#F4F2FF]/40 text-xs font-medium text-[#374151] flex items-center justify-center gap-2 transition cursor-pointer"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-dashed border-[#D1D5DB] hover:border-[#2450e6] bg-[#F8F9FB] hover:bg-[#EEF2FF]/40 text-xs font-medium text-[#374151] flex items-center justify-center gap-2 transition cursor-pointer"
                     >
-                      <Paperclip className="w-4 h-4 text-[#6347F5]" />
+                      <Paperclip className="w-4 h-4 text-[#2450e6]" />
                       <span>Upload Screenshots, Videos (MP4/WebM) or Documents (PDF/CSV/Logs)</span>
                     </button>
                     {newAttachments.length > 0 && (
@@ -2364,12 +2364,12 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                         {newAttachments.map((att) => (
                           <span
                             key={att.id}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F2FF] border border-[#E4DEFF] text-[11px] text-[#111827]"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE] text-[11px] text-[#111827]"
                           >
                             {att.mimeType.startsWith('video/') ? (
-                              <Film className="w-3 h-3 text-[#6347F5]" />
+                              <Film className="w-3 h-3 text-[#2450e6]" />
                             ) : (
-                              <FileText className="w-3 h-3 text-[#6347F5]" />
+                              <FileText className="w-3 h-3 text-[#2450e6]" />
                             )}
                             <span className="max-w-[160px] truncate">{att.name}</span>
                             <span className="font-mono text-[10px] text-[#6B7280]">
@@ -2402,7 +2402,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+                  className="h-9 px-5 rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
                 >
                   Submit Support Ticket
                 </button>

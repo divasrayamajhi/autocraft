@@ -1594,7 +1594,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
           >
             <div className="bg-white px-6 py-4 border-b border-[#ECEEF2] flex items-center justify-between gap-4 shrink-0">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <Headphones className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
@@ -1624,7 +1624,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                     <select
                       value={newTenantSubdomain}
                       onChange={(e) => setNewTenantSubdomain(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                     >
                       {tenants.map((t) => (
                         <option key={t.id} value={t.subdomain}>
@@ -1640,7 +1640,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                       <select
                         value={newCategory}
                         onChange={(e) => setNewCategory(e.target.value as SupportCategory)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       >
                         {SUPPORT_TICKET_CATEGORIES.map((c) => (
                           <option key={c} value={c}>
@@ -1654,7 +1654,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                       <select
                         value={newPriority}
                         onChange={(e) => setNewPriority(e.target.value as SupportPriority)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                       >
                         <option value="Critical">Critical (15m SLA)</option>
                         <option value="High">High (1h SLA)</option>
@@ -1674,7 +1674,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                       value={newSubject}
                       onChange={(e) => setNewSubject(e.target.value)}
                       placeholder="Concise summary of the technical issue..."
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                     />
                   </div>
 
@@ -1688,7 +1688,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                       value={newDescription}
                       onChange={(e) => setNewDescription(e.target.value)}
                       placeholder="Include error message, invoice/job card number, or reproduction steps..."
-                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                     />
                   </div>
 
@@ -1704,9 +1704,9 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                     <button
                       type="button"
                       onClick={() => newTicketFileRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-dashed border-[#D1D5DB] bg-[#F8F9FB] text-[#4B5563] hover:border-[#6347F5] hover:text-[#6347F5] transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-dashed border-[#D1D5DB] bg-[#F8F9FB] text-[#4B5563] hover:border-[#2450e6] hover:text-[#2450e6] transition cursor-pointer"
                     >
-                      <Paperclip className="w-3.5 h-3.5 text-[#6347F5]" />
+                      <Paperclip className="w-3.5 h-3.5 text-[#2450e6]" />
                       <span>Attach Screenshots / Videos / Logs</span>
                     </button>
                     {newAttachments.length > 0 && (
@@ -1714,7 +1714,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                         {newAttachments.map((att) => (
                           <span
                             key={att.id}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] text-[11px] font-medium"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] text-[11px] font-medium"
                           >
                             {att.name}
                           </span>
@@ -1735,7 +1735,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold shadow-xs transition cursor-pointer"
+                  className="h-9 px-5 rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold shadow-xs transition cursor-pointer"
                 >
                   Create Ticket
                 </button>
@@ -1757,7 +1757,7 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
           >
             <div className="bg-white px-6 py-4 border-b border-[#ECEEF2] flex items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
                   <ImageIcon className="w-4 h-4" />
                 </div>
                 <span className="text-sm font-bold text-[#111827] truncate">

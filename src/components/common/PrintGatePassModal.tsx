@@ -39,12 +39,12 @@ export const PrintGatePassModal: React.FC<PrintGatePassModalProps> = ({
         {/* Modal Toolbar (hidden in print) */}
         <div className="print:hidden flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-[#ECEEF2] bg-white">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <Shield className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-[15px] font-bold text-[#111827] tracking-tight">
-                Vehicle Gate Pass <span className="font-mono text-[#6347F5]">#{gatePass.passNumber}</span>
+                Vehicle Gate Pass <span className="font-mono text-[#2450e6]">#{gatePass.passNumber}</span>
               </h2>
               <p className="text-xs text-[#6B7280] mt-0.5">Security exit voucher &amp; dispatch print preview</p>
             </div>
@@ -71,7 +71,7 @@ export const PrintGatePassModal: React.FC<PrintGatePassModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center space-x-1.5 h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
+              className="inline-flex items-center space-x-1.5 h-9 px-4 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF</span>

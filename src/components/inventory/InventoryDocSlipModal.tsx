@@ -50,7 +50,7 @@ export const InventoryDocSlipModal: React.FC<InventoryDocSlipModalProps> = ({
         {/* Header */}
         <div className="print:hidden flex items-center justify-between gap-3 px-6 py-4 border-b border-[#ECEEF2] bg-white shrink-0">
           <div className="flex items-center space-x-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <Printer className="w-4 h-4" />
             </div>
             <h3 className="text-[14px] font-bold text-[#111827] tracking-tight truncate">
@@ -63,7 +63,7 @@ export const InventoryDocSlipModal: React.FC<InventoryDocSlipModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="h-9 px-3.5 bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold rounded-xl flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
+              className="h-9 px-3.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold rounded-xl flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF</span>

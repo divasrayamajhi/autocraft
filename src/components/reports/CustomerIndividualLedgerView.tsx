@@ -62,7 +62,7 @@ const formatNpr = (val: number): string =>
 const getEntryTypeBadge = (type: LedgerEntryType): string => {
   switch (type) {
     case 'Invoice':
-      return 'bg-[#F4F2FF] text-[#6347F5] border-[#E4DEFF]';
+      return 'bg-[#EEF2FF] text-[#2450e6] border-[#C7D2FE]';
     case 'Payment':
       return 'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]';
     case 'Credit Note':
@@ -430,7 +430,7 @@ export const CustomerIndividualLedgerView: React.FC<CustomerIndividualLedgerView
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] text-[11px] font-bold tracking-wide">
+                <span className="px-2 py-0.5 rounded-md bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] text-[11px] font-bold tracking-wide">
                   CUSTOMER LEDGER
                 </span>
                 <h2 className="text-lg font-bold text-[#111827] tracking-tight truncate">
@@ -506,13 +506,13 @@ export const CustomerIndividualLedgerView: React.FC<CustomerIndividualLedgerView
                   onClick={() => handleExport('xlsx')}
                   className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-semibold text-[#374151] transition cursor-pointer"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#6347F5]" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#2450e6]" />
                   <span>Excel</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport('print')}
-                  className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-xs font-semibold text-white transition cursor-pointer"
+                  className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] text-xs font-semibold text-white transition cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print / PDF</span>
@@ -569,7 +569,7 @@ export const CustomerIndividualLedgerView: React.FC<CustomerIndividualLedgerView
         </div>
 
         <div className="p-4 bg-[#FAF9FF]">
-          <p className="text-[11px] font-semibold text-[#6347F5]">Closing Net Balance</p>
+          <p className="text-[11px] font-semibold text-[#2450e6]">Closing Net Balance</p>
           <p
             className={`text-base font-bold font-mono tabular-nums mt-1 ${
               ledgerComputation.closingBalance > 0.01
@@ -605,7 +605,7 @@ export const CustomerIndividualLedgerView: React.FC<CustomerIndividualLedgerView
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search invoice no, receipt, vehicle, payment method..."
-                className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#E5E7EB] bg-[#F8F9FB] focus:bg-white focus:border-[#6347F5] outline-none"
+                className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#E5E7EB] bg-[#F8F9FB] focus:bg-white focus:border-[#2450e6] outline-none"
               />
             </div>
           </div>
@@ -779,7 +779,7 @@ export const CustomerIndividualLedgerView: React.FC<CustomerIndividualLedgerView
                     maximumFractionDigits: 2,
                   })}
                 </td>
-                <td className="px-4 py-3.5 text-right font-mono tabular-nums text-[#6347F5] whitespace-nowrap">
+                <td className="px-4 py-3.5 text-right font-mono tabular-nums text-[#2450e6] whitespace-nowrap">
                   {formatDrCr(ledgerComputation.closingBalance)}
                 </td>
               </tr>

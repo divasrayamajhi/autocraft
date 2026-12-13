@@ -303,7 +303,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
         {/* Header */}
         <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <Building2 className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -336,7 +336,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                 onClick={() => setStep(s.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
                   step === s.id
-                    ? 'bg-[#6347F5] text-white shadow-xs'
+                    ? 'bg-[#2450e6] text-white shadow-xs'
                     : 'bg-white border border-[#E5E7EB] text-[#4B5563] hover:text-[#111827] hover:bg-[#F9FAFB]'
                 }`}
               >
@@ -344,7 +344,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
               </button>
             ))}
           </div>
-          <span className="text-[11px] font-mono font-semibold text-[#6347F5] bg-[#F4F2FF] border border-[#E4DEFF] px-2.5 py-1 rounded-lg whitespace-nowrap tabular-nums">
+          <span className="text-[11px] font-mono font-semibold text-[#2450e6] bg-[#EEF2FF] border border-[#C7D2FE] px-2.5 py-1 rounded-lg whitespace-nowrap tabular-nums">
             {readinessPct}% ready
           </span>
         </div>
@@ -1055,7 +1055,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                     if (step === 1 && !validateStep1()) return;
                     setStep((s) => Math.min(5, s + 1));
                   }}
-                  className="h-9 inline-flex items-center gap-1.5 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold shadow-xs transition cursor-pointer"
+                  className="h-9 inline-flex items-center gap-1.5 px-5 rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold shadow-xs transition cursor-pointer"
                 >
                   <span>Next Step</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1064,7 +1064,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold shadow-xs inline-flex items-center gap-2 disabled:opacity-60 transition cursor-pointer"
+                  className="h-9 px-5 rounded-xl bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold shadow-xs inline-flex items-center gap-2 disabled:opacity-60 transition cursor-pointer"
                 >
                   {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />}
                   <span>Provision Tenant &amp; Send Verification</span>

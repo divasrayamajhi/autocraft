@@ -126,7 +126,7 @@ export const CreateJournalVoucherModal: React.FC<CreateJournalVoucherModalProps>
         {/* Modal Header */}
         <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <BookOpen className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -164,7 +164,7 @@ export const CreateJournalVoucherModal: React.FC<CreateJournalVoucherModalProps>
                     value={entryNumber}
                     onChange={(e) => setEntryNumber(e.target.value)}
                     required
-                    className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono font-semibold text-[#6347F5] text-xs outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                    className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono font-semibold text-[#2450e6] text-xs outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                   />
                 </div>
 
@@ -177,7 +177,7 @@ export const CreateJournalVoucherModal: React.FC<CreateJournalVoucherModalProps>
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                     required
-                    className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                    className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                   />
                 </div>
 
@@ -190,7 +190,7 @@ export const CreateJournalVoucherModal: React.FC<CreateJournalVoucherModalProps>
                     placeholder="e.g. INV-01, PO-02, NEA-081"
                     value={sourceDocument}
                     onChange={(e) => setSourceDocument(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                    className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                   />
                 </div>
               </div>
@@ -205,7 +205,7 @@ export const CreateJournalVoucherModal: React.FC<CreateJournalVoucherModalProps>
                   value={narration}
                   onChange={(e) => setNarration(e.target.value)}
                   required
-                  className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                  className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                 />
               </div>
             </div>
@@ -219,7 +219,7 @@ export const CreateJournalVoucherModal: React.FC<CreateJournalVoucherModalProps>
                 <button
                   type="button"
                   onClick={handleAddLine}
-                  className="h-8 px-3 text-xs font-semibold text-[#6347F5] bg-[#F4F2FF] hover:bg-[#EAE6FF] rounded-lg border border-[#E4DEFF] transition flex items-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 text-xs font-semibold text-[#2450e6] bg-[#EEF2FF] hover:bg-[#EAE6FF] rounded-lg border border-[#C7D2FE] transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Row</span>
@@ -243,7 +243,7 @@ export const CreateJournalVoucherModal: React.FC<CreateJournalVoucherModalProps>
                           <select
                             value={line.accountCode}
                             onChange={(e) => handleAccountChange(idx, e.target.value)}
-                            className="w-full px-2.5 py-2 bg-white border border-[#E5E7EB] rounded-lg text-xs font-medium text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                            className="w-full px-2.5 py-2 bg-white border border-[#E5E7EB] rounded-lg text-xs font-medium text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                           >
                             {glAccounts.map((acc) => (
                               <option key={acc.accountCode} value={acc.accountCode}>
@@ -260,7 +260,7 @@ export const CreateJournalVoucherModal: React.FC<CreateJournalVoucherModalProps>
                             placeholder="0"
                             value={line.debit || ''}
                             onChange={(e) => handleAmountChange(idx, 'debit', parseFloat(e.target.value) || 0)}
-                            className="w-full text-right px-2.5 py-2 font-mono font-semibold bg-white border border-[#E5E7EB] rounded-lg text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                            className="w-full text-right px-2.5 py-2 font-mono font-semibold bg-white border border-[#E5E7EB] rounded-lg text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                           />
                         </td>
                         <td className="p-2 text-right">
@@ -271,7 +271,7 @@ export const CreateJournalVoucherModal: React.FC<CreateJournalVoucherModalProps>
                             placeholder="0"
                             value={line.credit || ''}
                             onChange={(e) => handleAmountChange(idx, 'credit', parseFloat(e.target.value) || 0)}
-                            className="w-full text-right px-2.5 py-2 font-mono font-semibold bg-white border border-[#E5E7EB] rounded-lg text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                            className="w-full text-right px-2.5 py-2 font-mono font-semibold bg-white border border-[#E5E7EB] rounded-lg text-xs text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 transition"
                           />
                         </td>
                         <td className="p-2 text-center">
@@ -340,7 +340,7 @@ export const CreateJournalVoucherModal: React.FC<CreateJournalVoucherModalProps>
             <button
               type="submit"
               disabled={!isBalanced || !narration.trim()}
-              className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] disabled:bg-[#D1D5DB] disabled:cursor-not-allowed text-white rounded-xl font-semibold shadow-xs transition text-xs flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-5 bg-[#2450e6] hover:bg-[#1d42c4] disabled:bg-[#D1D5DB] disabled:cursor-not-allowed text-white rounded-xl font-semibold shadow-xs transition text-xs flex items-center gap-1.5 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>Post Journal Voucher</span>

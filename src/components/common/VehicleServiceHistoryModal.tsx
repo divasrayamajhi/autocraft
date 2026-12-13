@@ -87,7 +87,7 @@ export const VehicleServiceHistoryModal: React.FC<VehicleServiceHistoryModalProp
         {/* Header Bar */}
         <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center space-x-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <History className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -95,7 +95,7 @@ export const VehicleServiceHistoryModal: React.FC<VehicleServiceHistoryModalProp
                 <h3 className="text-[16px] font-bold text-[#111827] tracking-tight truncate">
                   Vehicle Service History
                 </h3>
-                <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] font-mono shrink-0">
+                <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] font-mono shrink-0">
                   {matchedJobCards.length} Visits
                 </span>
               </div>
@@ -109,7 +109,7 @@ export const VehicleServiceHistoryModal: React.FC<VehicleServiceHistoryModalProp
             <button
               type="button"
               onClick={() => printElement(printHistoryRef.current, `Service-History-${vehicleReg}`)}
-              className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
+              className="h-9 px-4 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print Log</span>
@@ -148,7 +148,7 @@ export const VehicleServiceHistoryModal: React.FC<VehicleServiceHistoryModalProp
 
             <div className="bg-white p-3.5 rounded-xl border border-[#E8EBF0]">
               <span className="text-[11px] font-semibold text-[#6B7280] block">Total Workshop Billed</span>
-              <span className="font-mono font-bold text-[#6347F5] text-sm block mt-0.5">
+              <span className="font-mono font-bold text-[#2450e6] text-sm block mt-0.5">
                 Rs. {(totalSpent || 0).toLocaleString()}
               </span>
               <span className="text-[#6B7280] text-[11px] block mt-0.5">{matchedInvoices.length} Settled Tax Invoices</span>

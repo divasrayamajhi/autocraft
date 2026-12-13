@@ -1693,7 +1693,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                   {printVoucher.transactionType === 'Cash In'
                     ? 'Cash Receipt Voucher (CRV)'
                     : 'Cash Payment Voucher (CPV)'}{' '}
-                  · <span className="font-mono text-[#6347F5]">{printVoucher.voucherNumber}</span>
+                  · <span className="font-mono text-[#2450e6]">{printVoucher.voucherNumber}</span>
                 </h3>
                 <p className="text-xs text-[#6B7280] mt-0.5">
                   {printVoucher.transactionDate} · {printVoucher.bsDate || toNepalBsDate(printVoucher.transactionDate)} BS
@@ -1708,7 +1708,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                       `${printVoucher.transactionType === 'Cash In' ? 'CRV' : 'CPV'}-${printVoucher.voucherNumber}`
                     )
                   }
-                  className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs cursor-pointer"
+                  className="h-9 px-4 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print A4 / Save PDF</span>
@@ -1863,7 +1863,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                 <button
                   type="button"
                   onClick={() => printElement(printDaybookRef.current, `Daybook-${selectedDate}`)}
-                  className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs cursor-pointer"
+                  className="h-9 px-4 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print A4 / Save PDF</span>

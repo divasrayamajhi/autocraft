@@ -674,7 +674,7 @@ export const TenantBackupMigrationPanel: React.FC<TenantBackupMigrationPanelProp
                   <strong className="text-[#111827]">Tenant:</strong> {restoreTarget.tenantName} ({restoreTarget.tenantSubdomain})
                 </div>
                 <div>
-                  <strong className="text-[#111827]">Backup ID:</strong> <span className="font-mono text-[#6347F5]">{restoreTarget.id}</span>
+                  <strong className="text-[#111827]">Backup ID:</strong> <span className="font-mono text-[#2450e6]">{restoreTarget.id}</span>
                 </div>
                 <div>
                   <strong className="text-[#111827]">Captured:</strong> {restoreTarget.createdAt.replace('T', ' ').slice(0, 19)}

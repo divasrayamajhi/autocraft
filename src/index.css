@@ -2,9 +2,9 @@
 
 /* ==========================================================================
    AutoCraft Pro — Modern Airy SaaS ERP Design System
-   Primary Accent:                    #6347F5 (Electric Indigo-Violet)
-   Primary Hover / Deep:              #5236E0 / #4328C9
-   Soft Accent Surface:               #F4F2FF / Border #E4DEFF
+   Primary Accent:                    #2450e6 (Royal Cobalt Blue)
+   Primary Hover / Deep:              #1d42c4 / #1734a3
+   Soft Accent Surface:               #EEF2FF / Border #C7D2FE
    Application Canvas:                #F8F9FB (Crisp Cool Off-White)
    Sidebar Chrome:                    #FAFAFB (Subtle Warm-Cool Neutral)
    Cards / Tables / Top Bar:          #FFFFFF (Pure White)
@@ -21,44 +21,44 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Brand Semantic Tokens */
-  --color-brand-primary: #6347F5;
-  --color-brand-primary-hover: #5236E0;
-  --color-brand-primary-dark: #4328C9;
-  --color-brand-petrol: #6347F5;
-  --color-brand-petrol-dark: #5236E0;
-  --color-brand-petrol-light: #7C64F7;
-  --color-brand-cyan: #6347F5;
-  --color-brand-cyan-hover: #5236E0;
+  --color-brand-primary: #2450e6;
+  --color-brand-primary-hover: #1d42c4;
+  --color-brand-primary-dark: #1734a3;
+  --color-brand-petrol: #2450e6;
+  --color-brand-petrol-dark: #1d42c4;
+  --color-brand-petrol-light: #3b67f0;
+  --color-brand-cyan: #2450e6;
+  --color-brand-cyan-hover: #1d42c4;
   --color-app-bg: #F8F9FB;
   --color-app-surface: #FFFFFF;
   --color-app-text: #111827;
   --color-app-muted: #6B7280;
   --color-app-border: #E8EBF0;
 
-  /* Harmonize indigo utilities across all ERP modules to #6347F5 */
-  --color-indigo-50: #F4F2FF;
-  --color-indigo-100: #EBE7FF;
-  --color-indigo-200: #DCD5FE;
-  --color-indigo-300: #C3B5FD;
-  --color-indigo-400: #9B86FB;
-  --color-indigo-500: #7B61F9;
-  --color-indigo-600: #6347F5;
-  --color-indigo-700: #5236E0;
-  --color-indigo-800: #4328C9;
-  --color-indigo-900: #3720A3;
-  --color-indigo-950: #22136B;
+  /* Harmonize indigo utilities across all ERP modules to #2450e6 */
+  --color-indigo-50: #EEF2FF;
+  --color-indigo-100: #E0E7FF;
+  --color-indigo-200: #C7D2FE;
+  --color-indigo-300: #A5B4FC;
+  --color-indigo-400: #6384F5;
+  --color-indigo-500: #3B67F0;
+  --color-indigo-600: #2450e6;
+  --color-indigo-700: #1d42c4;
+  --color-indigo-800: #1734a3;
+  --color-indigo-900: #132a84;
+  --color-indigo-950: #0d1d5c;
 
-  /* Harmonize purple utilities cleanly */
-  --color-purple-50: #F4F2FF;
-  --color-purple-100: #EBE7FF;
-  --color-purple-200: #DCD5FE;
-  --color-purple-300: #C3B5FD;
-  --color-purple-400: #9B86FB;
-  --color-purple-500: #7B61F9;
-  --color-purple-600: #6347F5;
-  --color-purple-700: #5236E0;
-  --color-purple-800: #4328C9;
-  --color-purple-900: #3720A3;
+  /* Harmonize purple utilities cleanly to the #2450e6 brand scale */
+  --color-purple-50: #EEF2FF;
+  --color-purple-100: #E0E7FF;
+  --color-purple-200: #C7D2FE;
+  --color-purple-300: #A5B4FC;
+  --color-purple-400: #6384F5;
+  --color-purple-500: #3B67F0;
+  --color-purple-600: #2450e6;
+  --color-purple-700: #1d42c4;
+  --color-purple-800: #1734a3;
+  --color-purple-900: #132a84;
 
   /* Supporting Semantic Scales (Crisp Mint, Warm Amber, Clean Coral Red, Soft Sky) */
   --color-emerald-50: #ECFDF3;
@@ -91,20 +91,20 @@
   --color-rose-700: #B91C1C;
   --color-rose-800: #991B1B;
 
-  --color-blue-50: #EFF6FF;
-  --color-blue-100: #DBEAFE;
-  --color-blue-200: #BFDBFE;
-  --color-blue-500: #3B82F6;
-  --color-blue-600: #6347F5;
-  --color-blue-700: #5236E0;
-  --color-blue-800: #4328C9;
+  --color-blue-50: #EEF2FF;
+  --color-blue-100: #E0E7FF;
+  --color-blue-200: #C7D2FE;
+  --color-blue-500: #3B67F0;
+  --color-blue-600: #2450e6;
+  --color-blue-700: #1d42c4;
+  --color-blue-800: #1734a3;
 
-  --color-sky-50: #F0F9FF;
-  --color-sky-100: #E0F2FE;
-  --color-sky-200: #BAE6FD;
-  --color-sky-500: #0EA5E9;
-  --color-sky-600: #0284C7;
-  --color-sky-700: #0369A1;
+  --color-sky-50: #EEF2FF;
+  --color-sky-100: #E0E7FF;
+  --color-sky-200: #C7D2FE;
+  --color-sky-500: #3B67F0;
+  --color-sky-600: #2450e6;
+  --color-sky-700: #1d42c4;
 }
 
 @layer base {
@@ -158,30 +158,31 @@
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Harmonize legacy inline #2450e6 / #1d42c4 brand utilities in existing sub-modules seamlessly */
-  .bg-\[\#2450e6\] {
-    background-color: #6347F5;
+  /* Ensure any legacy #6347F5 tokens also harmonize cleanly to primary #2450e6 */
+  .bg-\[\#6347F5\] {
+    background-color: #2450e6;
   }
-  .hover\:bg-\[\#1d42c4\]:hover {
-    background-color: #5236E0;
+  .hover\:bg-\[\#5236E0\]:hover {
+    background-color: #1d42c4;
   }
-  .text-\[\#2450e6\] {
-    color: #6347F5;
+  .text-\[\#6347F5\] {
+    color: #2450e6;
   }
-  .hover\:text-\[\#2450e6\]:hover {
-    color: #6347F5;
+  .hover\:text-\[\#6347F5\]:hover {
+    color: #2450e6;
   }
-  .border-\[\#2450e6\] {
-    border-color: #6347F5;
+  .border-\[\#6347F5\] {
+    border-color: #2450e6;
   }
-  .bg-\[\#EEF2FF\] {
-    background-color: #F4F2FF;
+  .bg-\[\#F4F2FF\] {
+    background-color: #EEF2FF;
   }
-  .hover\:bg-\[\#E0E7FF\]:hover {
-    background-color: #EBE7FF;
+  .hover\:bg-\[\#EBE7FF\]:hover {
+    background-color: #E0E7FF;
   }
-  .border-\[\#C7D2FE\] {
-    border-color: #DCD5FE;
+  .border-\[\#DCD5FE\],
+  .border-\[\#E4DEFF\] {
+    border-color: #C7D2FE;
   }
   .bg-\[\#F4F6F9\] {
     background-color: #F8F9FB;
@@ -203,39 +204,42 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #6347F5;
+    outline: 2px solid #2450e6;
     outline-offset: 2px;
   }
 
-  /* Primary Electric Violet Buttons */
-  button[class*="bg-[#6347F5]"]:not(:disabled),
+  /* Primary Royal Cobalt (#2450e6) Buttons */
   button[class*="bg-[#2450e6]"]:not(:disabled),
+  button[class*="bg-[#6347F5]"]:not(:disabled),
   button[class*="bg-[#0EA5E9]"]:not(:disabled),
   button[class*="bg-indigo-600"]:not(:disabled),
+  button[class*="bg-blue-600"]:not(:disabled),
   button[class*="bg-sky-600"]:not(:disabled),
   button[class*="bg-[#0284C7]"]:not(:disabled),
   button[class*="bg-slate-900"]:not(:disabled) {
     box-shadow:
-      0 1px 2px rgba(99, 71, 245, 0.24),
+      0 1px 2px rgba(36, 80, 230, 0.24),
       inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
 
-  button[class*="bg-[#6347F5]"]:not(:disabled):hover,
   button[class*="bg-[#2450e6]"]:not(:disabled):hover,
+  button[class*="bg-[#6347F5]"]:not(:disabled):hover,
   button[class*="bg-[#0EA5E9]"]:not(:disabled):hover,
   button[class*="bg-indigo-600"]:not(:disabled):hover,
+  button[class*="bg-blue-600"]:not(:disabled):hover,
   button[class*="bg-sky-600"]:not(:disabled):hover,
   button[class*="bg-[#0284C7]"]:not(:disabled):hover,
   button[class*="bg-slate-900"]:not(:disabled):hover {
     box-shadow:
-      0 4px 10px -2px rgba(99, 71, 245, 0.32),
+      0 4px 10px -2px rgba(36, 80, 230, 0.34),
       inset 0 1px 0 rgba(255, 255, 255, 0.20);
   }
 
-  button[class*="bg-[#6347F5]"]:not(:disabled):active,
   button[class*="bg-[#2450e6]"]:not(:disabled):active,
-  button[class*="bg-indigo-600"]:not(:disabled):active {
-    box-shadow: inset 0 2px 4px rgba(67, 40, 201, 0.28);
+  button[class*="bg-[#6347F5]"]:not(:disabled):active,
+  button[class*="bg-indigo-600"]:not(:disabled):active,
+  button[class*="bg-blue-600"]:not(:disabled):active {
+    box-shadow: inset 0 2px 4px rgba(23, 52, 163, 0.30);
   }
 
   /* Semantic Success, Warning & Danger Filled Buttons */
@@ -282,7 +286,7 @@
   main [class*="rounded-xl"][class*="border"][class*="bg-[#FFFFFF]"][class*="cursor-pointer"]:hover,
   main [class*="rounded-2xl"][class*="border"][class*="bg-white"][class*="cursor-pointer"]:hover,
   main [class*="rounded-2xl"][class*="border"][class*="bg-[#FFFFFF]"][class*="cursor-pointer"]:hover {
-    box-shadow: 0 6px 16px -6px rgba(99, 71, 245, 0.14);
+    box-shadow: 0 6px 16px -6px rgba(36, 80, 230, 0.16);
   }
 
   /* 3. Clean Enterprise Form Controls & Unified Dropdown Buttons */
@@ -319,9 +323,9 @@
   }
 
   select:not([multiple]):focus:not(:disabled) {
-    border-color: #6347F5;
-    box-shadow: 0 0 0 3px rgba(99, 71, 245, 0.14);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236347F5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    border-color: #2450e6;
+    box-shadow: 0 0 0 3px rgba(36, 80, 230, 0.14);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%232450e6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
 
   select:disabled {

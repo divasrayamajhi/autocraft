@@ -37,19 +37,19 @@ export const PrintPurchaseOrderModal: React.FC<PrintPurchaseOrderModalProps> = (
         {/* Modal Toolbar (hidden in print) */}
         <div className="print:hidden flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-[#ECEEF2] bg-white">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <Printer className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-[15px] font-bold text-[#111827] tracking-tight">
-                  Purchase Order <span className="font-mono text-[#6347F5]">#{purchaseOrder.poNumber}</span>
+                  Purchase Order <span className="font-mono text-[#2450e6]">#{purchaseOrder.poNumber}</span>
                 </h2>
                 <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${
                   purchaseOrder.status === 'Received' || purchaseOrder.status === 'Fully Received'
                     ? 'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]'
                     : purchaseOrder.status === 'Ordered'
-                      ? 'bg-[#F4F2FF] text-[#6347F5] border-[#E4DEFF]'
+                      ? 'bg-[#EEF2FF] text-[#2450e6] border-[#C7D2FE]'
                       : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
                 }`}>
                   {purchaseOrder.status}
@@ -63,7 +63,7 @@ export const PrintPurchaseOrderModal: React.FC<PrintPurchaseOrderModalProps> = (
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center space-x-1.5 h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
+              className="inline-flex items-center space-x-1.5 h-9 px-4 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print A4 / Save PDF</span>

@@ -729,19 +729,19 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
         {/* Top Header Bar */}
         <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center space-x-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] text-[#2450e6] flex items-center justify-center shrink-0">
               <Wrench className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-[16px] font-bold text-[#111827] tracking-tight">
-                  Job Card: <span className="font-mono text-[#6347F5]">{currentJobCard.jobCardNumber}</span>
+                  Job Card: <span className="font-mono text-[#2450e6]">{currentJobCard.jobCardNumber}</span>
                 </h3>
                 <span
                   className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold border ${
                     isFreeService
                       ? 'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]'
-                      : 'bg-[#F4F2FF] text-[#6347F5] border-[#E4DEFF]'
+                      : 'bg-[#EEF2FF] text-[#2450e6] border-[#C7D2FE]'
                   }`}
                 >
                   {isFreeService ? 'Free Service' : 'Paid Service'}
@@ -767,7 +767,7 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setIsPrintModalOpen(true)}
-              className="h-9 px-3.5 bg-[#F4F2FF] hover:bg-[#EDE9FE] text-[#6347F5] border border-[#E4DEFF] rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition whitespace-nowrap cursor-pointer"
+              className="h-9 px-3.5 bg-[#EEF2FF] hover:bg-[#EDE9FE] text-[#2450e6] border border-[#C7D2FE] rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition whitespace-nowrap cursor-pointer"
               title="Print standard A4 Job Card & Estimate"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -2062,7 +2062,7 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
                       onPrepareEstimateBillAndGatePass(currentJobCard);
                     }
                   }}
-                  className="px-5 py-2.5 bg-[#2450e6] hover:bg-[#0B2F49] text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 whitespace-nowrap"
+                  className="px-5 py-2.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 whitespace-nowrap"
                   title="Non-IRD Mode: Prepare 13% VAT-Included Estimate Bill and Vehicle Gate Pass without generating an electronic IRD tax invoice"
                 >
                   <FileText className="w-4 h-4 text-[#0EA5E9]" />
@@ -2137,7 +2137,7 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
                       step="0.01"
                       value={cnTaxable}
                       onChange={(e) => setCnTaxable(parseFloat(e.target.value) || 0)}
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 font-mono font-bold text-[#111827] bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 outline-none"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 font-mono font-bold text-[#111827] bg-white focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 outline-none"
                       required
                     />
                     <p className="text-[11px] text-[#6B7280] mt-1.5 font-mono">
@@ -2149,7 +2149,7 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
                     <select
                       value={cnMethod}
                       onChange={(e) => setCnMethod(e.target.value as NepalPaymentMethod)}
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                     >
                       <option value="Cash">Cash Refund</option>
                       <option value="Fonepay">Fonepay</option>
@@ -2165,7 +2165,7 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
                       rows={2}
                       value={cnReason}
                       onChange={(e) => setCnReason(e.target.value)}
-                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15"
                       required
                     />
                   </div>
@@ -2235,7 +2235,7 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
                       value={reopenReason}
                       onChange={e => setReopenReason(e.target.value)}
                       placeholder="e.g., Customer requested additional brake rotor skim; labor hours revised."
-                      className="w-full border border-[#E5E7EB] rounded-xl p-3 bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-medium"
+                      className="w-full border border-[#E5E7EB] rounded-xl p-3 bg-white text-[#111827] outline-none focus:border-[#2450e6] focus:ring-2 focus:ring-[#2450e6]/15 font-medium"
                       required
                     />
                   </div>
