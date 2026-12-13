@@ -91,6 +91,19 @@ service cloud.firestore {
       return data.createdAt == request.time && data.updatedAt == request.time;
     }
 
+    function isValidOptionalVersionMeta(data) {
+      return (!('version' in data) || (data.version is int && data.version >= 1))
+        && isValidOptionalString(data, 'lastModifiedBy', 160)
+        && isValidOptionalString(data, 'lastModifiedByRole', 80);
+    }
+
+    // Optimistic concurrency guard: once a document has a version, every update must increment it by exactly +1
+    function hasValidOptimisticVersion() {
+      return !('version' in existing())
+        ? (!('version' in incoming()) || (incoming().version is int && incoming().version >= 1))
+        : ('version' in incoming() && incoming().version is int && incoming().version == existing().version + 1);
+    }
+
     // =========================================================================
     // 3. ENTITY VALIDATION BLUEPRINTS (Anti-Update-Gap)
     // =========================================================================
@@ -266,7 +279,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'name', 'phone', 'email', 'panVatNumber', 'customerType',
-          'totalVisits', 'totalSpent', 'data', 'ownerUid', 'createdAt', 'updatedAt'
+          'totalVisits', 'totalSpent', 'data',
+          'version', 'lastModifiedBy', 'lastModifiedByRole',
+          'ownerUid', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidString(data.name, 1, 160)
@@ -277,6 +292,7 @@ service cloud.firestore {
         && isValidNumber(data.totalVisits)
         && isValidNumber(data.totalSpent)
         && data.data is map
+        && isValidOptionalVersionMeta(data)
         && isValidId(data.ownerUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -289,7 +305,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'partNumber', 'name', 'category', 'currentStock',
-          'minReorderLevel', 'sellingPrice', 'data', 'ownerUid', 'createdAt', 'updatedAt'
+          'minReorderLevel', 'sellingPrice', 'data',
+          'version', 'lastModifiedBy', 'lastModifiedByRole',
+          'ownerUid', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidString(data.partNumber, 1, 80)
@@ -299,6 +317,7 @@ service cloud.firestore {
         && isValidNumber(data.minReorderLevel)
         && isValidNumber(data.sellingPrice)
         && data.data is map
+        && isValidOptionalVersionMeta(data)
         && isValidId(data.ownerUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -311,7 +330,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'jobCardNumber', 'status', 'customerName', 'vehicleReg',
-          'isClosed', 'grandTotal', 'data', 'ownerUid', 'createdAt', 'updatedAt'
+          'isClosed', 'grandTotal', 'data',
+          'version', 'lastModifiedBy', 'lastModifiedByRole',
+          'ownerUid', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidString(data.jobCardNumber, 1, 80)
@@ -321,6 +342,7 @@ service cloud.firestore {
         && data.isClosed is bool
         && isValidNumber(data.grandTotal)
         && data.data is map
+        && isValidOptionalVersionMeta(data)
         && isValidId(data.ownerUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -355,7 +377,9 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'invoiceNumber', 'status', 'customerName', 'grandTotal',
           'balanceDue', 'discountType', 'discountValue', 'discountAmount',
-          'isLocked', 'data', 'ownerUid', 'createdAt', 'updatedAt'
+          'isLocked', 'data',
+          'version', 'lastModifiedBy', 'lastModifiedByRole',
+          'ownerUid', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidString(data.invoiceNumber, 1, 80)
@@ -368,6 +392,7 @@ service cloud.firestore {
         && isValidNumber(data.discountAmount)
         && data.isLocked is bool
         && data.data is map
+        && isValidOptionalVersionMeta(data)
         && isValidId(data.ownerUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -420,7 +445,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'recordType', 'docNumber', 'date', 'amount',
-          'data', 'ownerUid', 'createdAt', 'updatedAt'
+          'data', 'version', 'lastModifiedBy', 'lastModifiedByRole',
+          'ownerUid', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.recordType in ['gl_account', 'journal_entry', 'vat_ledger', 'cashier_voucher', 'financial_account', 'payment_allocation', 'expense_record', 'supplier_payment', 'cashier_day_close']
@@ -428,6 +454,7 @@ service cloud.firestore {
         && isValidString(data.date, 0, 40)
         && isValidNumber(data.amount)
         && data.data is map
+        && isValidOptionalVersionMeta(data)
         && isValidId(data.ownerUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -534,7 +561,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'recordType', 'erpSalesId', 'docNumber', 'customerName', 'date',
-          'status', 'totalAmount', 'data', 'ownerUid', 'createdAt', 'updatedAt'
+          'status', 'totalAmount', 'data',
+          'version', 'lastModifiedBy', 'lastModifiedByRole',
+          'ownerUid', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.recordType in ['manual_invoice', 'sales_payment', 'sales_return_note']
@@ -545,13 +574,43 @@ service cloud.firestore {
         && isValidString(data.status, 1, 60)
         && data.totalAmount is number
         && data.data is map
+        && isValidOptionalVersionMeta(data)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecordLock(data, lockId) {
+      return data.keys().hasAll([
+          'id', 'recordType', 'recordId', 'recordLabel',
+          'lockedById', 'lockedByName', 'lockedByRole',
+          'sessionId', 'acquiredAt', 'expiresAt',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'recordType', 'recordId', 'recordLabel',
+          'lockedById', 'lockedByName', 'lockedByRole',
+          'sessionId', 'acquiredAt', 'expiresAt',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == lockId
+        && data.recordType in ['financial_account', 'invoice', 'manual_invoice', 'job_card', 'cashier_day_close', 'customer', 'spare_part']
+        && isValidString(data.recordId, 1, 128)
+        && isValidString(data.recordLabel, 1, 200)
+        && isValidString(data.lockedById, 1, 128)
+        && isValidString(data.lockedByName, 1, 160)
+        && isValidString(data.lockedByRole, 1, 80)
+        && isValidString(data.sessionId, 1, 128)
+        && isValidString(data.acquiredAt, 1, 40)
+        && isValidString(data.expiresAt, 1, 40)
         && isValidId(data.ownerUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     // =========================================================================
-    // 4. COLLECTION RULES (19 Hardened Collections)
+    // 4. COLLECTION RULES (20 Hardened Collections)
     // =========================================================================
 
     // 4.1 Trusted Platform Developer Registry
@@ -780,13 +839,15 @@ service cloud.firestore {
         && isVerifiedUser()
         && isValidCustomer(incoming())
         && hasImmutableBaseFields()
+        && hasValidOptimisticVersion()
         && (
           isAdmin() ||
           (
             isOwner(existing().ownerUid)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'phone', 'email', 'panVatNumber', 'customerType',
-              'totalVisits', 'totalSpent', 'data', 'updatedAt'
+              'totalVisits', 'totalSpent', 'data',
+              'version', 'lastModifiedBy', 'lastModifiedByRole', 'updatedAt'
             ])
           )
         );
@@ -808,16 +869,20 @@ service cloud.firestore {
         && isVerifiedUser()
         && isValidSparePart(incoming())
         && hasImmutableBaseFields()
+        && hasValidOptimisticVersion()
         && (
           isAdmin() ||
           (
             isOwner(existing().ownerUid)
             && (
               // Action: Stock Level Adjustment
-              incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'data', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'currentStock', 'data', 'version', 'lastModifiedBy', 'lastModifiedByRole', 'updatedAt'
+              ]) ||
               // Action: Catalog & Pricing Update
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'partNumber', 'name', 'category', 'currentStock', 'minReorderLevel', 'sellingPrice', 'data', 'updatedAt'
+                'partNumber', 'name', 'category', 'currentStock', 'minReorderLevel', 'sellingPrice', 'data',
+                'version', 'lastModifiedBy', 'lastModifiedByRole', 'updatedAt'
               ])
             )
           )
@@ -840,6 +905,7 @@ service cloud.firestore {
         && isVerifiedUser()
         && isValidJobCard(incoming())
         && hasImmutableBaseFields()
+        && hasValidOptimisticVersion()
         && (
           // Admin can always update or reopen closed job cards
           isAdmin() ||
@@ -849,10 +915,13 @@ service cloud.firestore {
             && existing().isClosed == false
             && (
               // Action: Workflow Stage / Progress Update
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'grandTotal', 'data', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'grandTotal', 'data', 'version', 'lastModifiedBy', 'lastModifiedByRole', 'updatedAt'
+              ]) ||
               // Action: Close on Delivery & Billing
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'jobCardNumber', 'status', 'customerName', 'vehicleReg', 'isClosed', 'grandTotal', 'data', 'updatedAt'
+                'jobCardNumber', 'status', 'customerName', 'vehicleReg', 'isClosed', 'grandTotal', 'data',
+                'version', 'lastModifiedBy', 'lastModifiedByRole', 'updatedAt'
               ])
             )
           )
@@ -903,6 +972,7 @@ service cloud.firestore {
         && isVerifiedUser()
         && isValidInvoice(incoming())
         && hasImmutableBaseFields()
+        && hasValidOptimisticVersion()
         && incoming().invoiceNumber == existing().invoiceNumber
         // Statutory Nepal IRD Audit Lock: finalized, locked, paid, or voided invoices are strictly immutable (even for admins)
         && existing().isLocked == false
@@ -914,10 +984,13 @@ service cloud.firestore {
             isOwner(existing().ownerUid)
             && (
               // Action: Record Payment Settlement
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'balanceDue', 'data', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'balanceDue', 'data', 'version', 'lastModifiedBy', 'lastModifiedByRole', 'updatedAt'
+              ]) ||
               // Action: Apply Pre-Payment Invoice Discount (% or NPR)
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'status', 'grandTotal', 'balanceDue', 'discountType', 'discountValue', 'discountAmount', 'data', 'updatedAt'
+                'status', 'grandTotal', 'balanceDue', 'discountType', 'discountValue', 'discountAmount', 'data',
+                'version', 'lastModifiedBy', 'lastModifiedByRole', 'updatedAt'
               ])
             )
           )
@@ -984,7 +1057,7 @@ service cloud.firestore {
         && (isOwner(existing().ownerUid) || isAdmin());
     }
 
-    // 4.14 Accounting Records (GL Accounts, Journal Vouchers, VAT Ledger, Cashier Vouchers)
+    // 4.14 Accounting Records (Append-Only Posted Ledgers + Version-Guarded Accounts/Allocations)
     match /accounting_records/{recordId} {
       allow get: if isValidId(recordId) && isVerifiedUser() && canGetOwnedDoc();
       allow list: if isVerifiedUser()
@@ -998,17 +1071,23 @@ service cloud.firestore {
         && isVerifiedUser()
         && isValidAccountingRecord(incoming())
         && hasImmutableBaseFields()
+        && hasValidOptimisticVersion()
+        && incoming().recordType == existing().recordType
+        // Append-only integrity: posted ledger entries cannot be mutated (use reversing entries instead)
+        && !(existing().recordType in ['journal_entry', 'vat_ledger', 'cashier_voucher', 'supplier_payment', 'cashier_day_close'])
         && (
           isAdmin() ||
           (
             isOwner(existing().ownerUid)
-            && incoming().recordType == existing().recordType
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'docNumber', 'date', 'amount', 'data', 'updatedAt'
+              'docNumber', 'date', 'amount', 'data',
+              'version', 'lastModifiedBy', 'lastModifiedByRole', 'updatedAt'
             ])
           )
         );
       allow delete: if isValidId(recordId) && isVerifiedUser()
+        // Append-only integrity: posted ledger entries cannot be deleted
+        && !(existing().recordType in ['journal_entry', 'vat_ledger', 'cashier_voucher', 'supplier_payment', 'cashier_day_close'])
         && (isOwner(existing().ownerUid) || isAdmin());
     }
 
@@ -1164,7 +1243,7 @@ service cloud.firestore {
       allow delete: if isValidId(appointmentId) && isVerifiedUser() && isAdmin();
     }
 
-    // 4.19 Sales & Billing Records (Non-IRD Manual Invoice Register, Payment Receipts, Manual Returns)
+    // 4.19 Sales & Billing Records (Version-Guarded Manual Invoices + Append-Only Receipts & Returns)
     match /sales_billing_records/{recordId} {
       allow get: if isValidId(recordId) && isVerifiedUser() && canGetOwnedDoc();
       allow list: if isVerifiedUser()
@@ -1178,18 +1257,49 @@ service cloud.firestore {
         && isVerifiedUser()
         && isValidSalesBillingRecord(incoming())
         && hasImmutableBaseFields()
+        && hasValidOptimisticVersion()
+        && incoming().recordType == existing().recordType
+        && incoming().erpSalesId == existing().erpSalesId
+        // Append-only integrity: payment receipts and credit/return notes cannot be modified once posted
+        && !(existing().recordType in ['sales_payment', 'sales_return_note'])
         && (
           isAdmin() ||
           (
             isOwner(existing().ownerUid)
-            && incoming().recordType == existing().recordType
-            && incoming().erpSalesId == existing().erpSalesId
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'docNumber', 'customerName', 'date', 'status', 'totalAmount', 'data', 'updatedAt'
+              'docNumber', 'customerName', 'date', 'status', 'totalAmount', 'data',
+              'version', 'lastModifiedBy', 'lastModifiedByRole', 'updatedAt'
             ])
           )
         );
       allow delete: if isValidId(recordId) && isVerifiedUser()
+        // Append-only integrity: payment receipts and credit/return notes cannot be deleted
+        && !(existing().recordType in ['sales_payment', 'sales_return_note'])
+        && (isOwner(existing().ownerUid) || isAdmin());
+    }
+
+    // 4.20 Real-Time Soft Edit Locks (Multi-User Concurrent Edit Protection)
+    match /record_locks/{lockId} {
+      allow get: if isValidId(lockId) && isVerifiedUser() && canGetOwnedDoc();
+      allow list: if isVerifiedUser()
+        && (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isValidId(lockId)
+        && isVerifiedUser()
+        && isValidRecordLock(incoming(), lockId)
+        && hasValidCreateTimestamps(incoming())
+        && hasValidOwnerOnCreate(incoming());
+      allow update: if isValidId(lockId)
+        && isVerifiedUser()
+        && isValidRecordLock(incoming(), lockId)
+        && hasImmutableBaseFields()
+        && incoming().recordType == existing().recordType
+        && incoming().recordId == existing().recordId
+        && (isOwner(existing().ownerUid) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'recordLabel', 'lockedById', 'lockedByName', 'lockedByRole',
+          'sessionId', 'acquiredAt', 'expiresAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(lockId) && isVerifiedUser()
         && (isOwner(existing().ownerUid) || isAdmin());
     }
   }

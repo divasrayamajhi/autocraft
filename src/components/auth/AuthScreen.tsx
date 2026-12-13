@@ -16,10 +16,9 @@ import {
   Send,
   Server,
   ShieldCheck,
-  Wrench,
 } from 'lucide-react';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { auth } from '../../firebase';
+import { auth, getFirebaseUpgradeLink } from '../../firebase';
 import { APP_ROOT_DOMAIN, normalizeCompanySlug } from '../../services/apiClient';
 import { BrandLogo } from '../common/BrandLogo';
 
@@ -261,62 +260,61 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const typedSlug = companyName.trim() ? normalizeCompanySlug(companyName) : '';
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9] text-[#0F172A] flex flex-col justify-between font-sans selection:bg-[#2450e6] selection:text-white overflow-x-clip">
-      {/* Pure White Platform Header for Maximum Logo Clarity */}
-      <header className="bg-[#FFFFFF] text-[#0F172A] border-b border-[#E2E8F0] px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-        <div className="flex items-center min-w-0">
+    <div className="min-h-screen bg-[#F8F9FB] text-[#111827] flex flex-col justify-between font-sans selection:bg-[#6347F5] selection:text-white overflow-x-clip">
+      {/* Pure White Platform Header */}
+      <header className="bg-[#FFFFFF] text-[#111827] border-b border-[#E5E8EF]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <button
             type="button"
             onClick={onBackToWebsite}
-            className="flex items-center text-left hover:opacity-90 transition cursor-pointer min-h-[40px]"
+            className="inline-flex items-center text-left hover:opacity-90 transition cursor-pointer h-10 shrink-0"
             aria-label="Autocraft Pro Home"
           >
             <BrandLogo size="sm" />
           </button>
-        </div>
 
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          {mode === 'developer' && (
+          <div className="flex items-center gap-2.5 shrink-0">
+            {mode === 'developer' && (
+              <button
+                type="button"
+                onClick={() => onSwitchMode('workspace')}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#E5E8EF] bg-white hover:bg-[#F7F8FA] text-xs font-semibold text-[#0F172A] transition cursor-pointer whitespace-nowrap"
+              >
+                <Building2 className="w-3.5 h-3.5 text-[#6347F5]" />
+                <span>Workspace Login</span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => onSwitchMode('workspace')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F4F6F9] text-xs font-medium text-[#0F172A] transition cursor-pointer whitespace-nowrap"
+              onClick={onBackToWebsite}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#E5E8EF] bg-white hover:bg-[#F7F8FA] text-xs font-semibold text-[#475569] hover:text-[#0F172A] transition cursor-pointer whitespace-nowrap"
             >
-              <Building2 className="w-3.5 h-3.5 text-[#2450e6]" />
-              <span className="hidden xs:inline">Workspace</span>
-              <span className="hidden sm:inline">Login</span>
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Website</span>
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onBackToWebsite}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] rounded-lg text-xs font-medium text-[#475569] hover:text-[#2450e6] hover:bg-[#F4F6F9] transition cursor-pointer whitespace-nowrap"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back</span>
-          </button>
+          </div>
         </div>
       </header>
 
       {/* Main Sign-In Card */}
-      <main className="flex-1 flex items-center justify-center px-4 py-6 sm:p-8">
+      <main className="flex-1 flex items-center justify-center px-4 py-8 sm:p-8">
         {mode === 'workspace' ? (
           /* =====================================================================
              SURFACE A: WORKSPACE ACCOUNT LOGIN
              ===================================================================== */
-          <div className="w-full max-w-md bg-[#FFFFFF] text-[#0F172A] rounded-xl border border-[#E2E8F0] overflow-hidden">
-            {/* Card Header */}
-            <div className="bg-[#2450e6] text-white px-6 py-5">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-                  <LogIn className="w-5 h-5 text-white" />
+          <div className="w-full max-w-[440px] bg-[#FFFFFF] text-[#111827] rounded-2xl border border-[#E8EBF0] shadow-[0_1px_2px_rgba(16,24,40,0.04)] overflow-hidden">
+            {/* Airy White Card Header with Soft Lavender Accent Badge */}
+            <div className="px-6 pt-6 pb-5 border-b border-[#E8EBF0] bg-[#FFFFFF]">
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <LogIn className="w-5 h-5" />
                 </div>
                 <div>
-                  <h1 className="text-base font-semibold tracking-tight">
+                  <h1 className="text-base font-bold text-[#111827] tracking-tight">
                     {showResetFlow ? 'Reset Workspace Password' : 'Workspace Account Sign In'}
                   </h1>
-                  <p className="text-xs text-blue-100 mt-0.5">
+                  <p className="text-xs text-[#6B7280] mt-0.5 leading-relaxed">
                     {showResetFlow
                       ? 'Receive a secure password reset link via email'
                       : 'Enter your company name and credentials to open your workspace'}
@@ -326,7 +324,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
 
             {successMessage && (
-              <div className="m-6 mb-0 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[#16A34A] text-xs flex items-start gap-2.5">
+              <div className="mx-6 mt-5 p-3.5 rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] text-xs flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-semibold">Email Sent</p>
@@ -336,24 +334,35 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             )}
 
             {displayedError && (
-              <div className="m-6 mb-0 p-3.5 rounded-lg bg-red-50 border border-red-200 text-[#DC2626] text-xs flex items-start gap-2.5">
+              <div className="mx-6 mt-5 p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-xs flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div className="space-y-2 flex-1">
                   <div>
                     <p className="font-semibold">Sign-In Notice</p>
                     <p className="mt-0.5 leading-relaxed">{displayedError}</p>
                   </div>
+                  {displayedError.toLowerCase().includes('quota') && (
+                    <a
+                      href={getFirebaseUpgradeLink()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#FECACA] text-[#6347F5] hover:bg-[#F4F2FF] text-[11px] font-semibold transition"
+                    >
+                      <span>Open Firebase Console Upgrade</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </a>
+                  )}
                   {showVerifyHelper && (
                     <button
                       type="button"
                       onClick={handleResendVerificationClick}
                       disabled={isResendingVerify}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-red-200 text-[#2450e6] hover:bg-red-50/50 text-[11px] font-semibold transition cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#FECACA] text-[#6347F5] hover:bg-[#F4F2FF] text-[11px] font-semibold transition cursor-pointer disabled:opacity-60"
                     >
                       {isResendingVerify ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
                       ) : (
-                        <Send className="w-3 h-3 text-[#2450e6]" />
+                        <Send className="w-3 h-3 text-[#6347F5]" />
                       )}
                       <span>{isResendingVerify ? 'Sending...' : 'Resend Verification Email'}</span>
                     </button>
@@ -364,16 +373,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
             <div className="p-6 space-y-4">
               {showResetFlow ? (
-                <form onSubmit={handleSubmitPasswordReset} className="space-y-3.5">
-                  <p className="text-xs text-[#475569] leading-relaxed">
+                <form onSubmit={handleSubmitPasswordReset} className="space-y-4">
+                  <p className="text-xs text-[#4B5563] leading-relaxed">
                     Enter your registered Tenant Admin or staff work email. We will dispatch a password reset link immediately.
                   </p>
                   <div>
-                    <label className="block text-xs font-semibold text-[#0F172A] mb-1">
+                    <label className="block text-xs font-semibold text-[#111827] mb-1.5">
                       Registered Work Email
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Mail className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         id="workspace-reset-email-input"
                         type="email"
@@ -382,19 +391,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         onChange={(e) => setResetEmail(e.target.value)}
                         placeholder="admin@company.com.np"
                         autoComplete="email"
-                        className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg pl-9 pr-3 py-2.5 min-h-[42px] text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6] focus:bg-white transition"
+                        className="w-full bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl pl-9 pr-3 py-2.5 min-h-[42px] text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 focus:bg-white transition"
                       />
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-1">
+                  <div className="flex items-center gap-2.5 pt-1">
                     <button
                       type="button"
                       onClick={() => {
                         setShowResetFlow(false);
                         setErrorMessage(null);
                       }}
-                      className="px-4 py-2.5 min-h-[42px] rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#475569] cursor-pointer"
+                      className="px-4 py-2.5 min-h-[42px] rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F9FAFB] text-xs font-semibold text-[#4B5563] cursor-pointer"
                     >
                       Back
                     </button>
@@ -402,7 +411,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       id="btn-workspace-send-reset"
                       type="submit"
                       disabled={isSendingReset}
-                      className="flex-1 py-2.5 px-4 min-h-[42px] rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
+                      className="flex-1 py-2.5 px-4 min-h-[42px] rounded-xl bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer shadow-[0_1px_2px_rgba(99,71,245,0.22)]"
                     >
                       {isSendingReset ? (
                         <>
@@ -421,13 +430,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               ) : (
                 <>
                   {/* Company Name + Work Email + Password Form */}
-                  <form onSubmit={handleWorkspaceSubmit} className="space-y-3.5">
+                  <form onSubmit={handleWorkspaceSubmit} className="space-y-4">
                     <div>
-                      <label className="block text-xs font-semibold text-[#0F172A] mb-1">
+                      <label className="block text-xs font-semibold text-[#111827] mb-1.5">
                         Company Name
                       </label>
-                      <div className="flex items-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] overflow-hidden focus-within:ring-2 focus-within:ring-[#2450e6] focus-within:bg-white transition">
-                        <div className="pl-3 text-[#64748B] shrink-0">
+                      <div className="flex items-center rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] overflow-hidden focus-within:border-[#6347F5] focus-within:ring-2 focus-within:ring-[#6347F5]/15 focus-within:bg-white transition">
+                        <div className="pl-3 text-[#9CA3AF] shrink-0">
                           <Building2 className="w-4 h-4" />
                         </div>
                         <input
@@ -437,16 +446,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                           onChange={(e) => setCompanyName(e.target.value)}
                           placeholder="Company name"
                           autoComplete="organization"
-                          className="flex-1 bg-transparent px-2.5 py-2.5 min-h-[42px] text-sm sm:text-xs text-[#0F172A] focus:outline-none min-w-0"
+                          className="flex-1 bg-transparent px-2.5 py-2.5 min-h-[42px] text-sm sm:text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none min-w-0"
                         />
-                        <span className="px-2.5 py-2.5 min-h-[42px] flex items-center text-[10px] sm:text-[11px] font-mono text-[#64748B] bg-[#F4F6F9] border-l border-[#E2E8F0] shrink-0">
+                        <span className="px-2.5 py-2.5 min-h-[42px] flex items-center text-[10px] sm:text-[11px] font-mono text-[#6B7280] bg-[#FAFAFB] border-l border-[#E5E7EB] shrink-0">
                           .{APP_ROOT_DOMAIN}
                         </span>
                       </div>
                       {typedSlug.length >= 2 && (
-                        <p className="mt-1 text-[11px] text-[#64748B] font-mono break-all">
+                        <p className="mt-1.5 text-[11px] text-[#6B7280] font-mono break-all">
                           Workspace URL:{' '}
-                          <span className="text-[#2450e6] font-medium">
+                          <span className="text-[#6347F5] font-semibold">
                             {typedSlug}.{APP_ROOT_DOMAIN}
                           </span>
                         </p>
@@ -454,11 +463,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-[#0F172A] mb-1">
+                      <label className="block text-xs font-semibold text-[#111827] mb-1.5">
                         Work Email
                       </label>
                       <div className="relative">
-                        <Mail className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <Mail className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           id="workspace-email-input"
                           type="email"
@@ -466,25 +475,25 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="name@company.com.np"
                           autoComplete="email"
-                          className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg pl-9 pr-3 py-2.5 min-h-[42px] text-sm sm:text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6] focus:bg-white transition"
+                          className="w-full bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl pl-9 pr-3 py-2.5 min-h-[42px] text-sm sm:text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 focus:bg-white transition"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block text-xs font-semibold text-[#0F172A]">Password</label>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-xs font-semibold text-[#111827]">Password</label>
                         <button
                           id="btn-workspace-forgot-password"
                           type="button"
                           onClick={handleOpenResetFlow}
-                          className="text-[11px] font-medium text-[#2450e6] hover:text-[#1d42c4] transition cursor-pointer py-0.5"
+                          className="text-[11px] font-semibold text-[#6347F5] hover:text-[#5236E0] transition cursor-pointer py-0.5"
                         >
                           Forgot password?
                         </button>
                       </div>
                       <div className="relative">
-                        <KeyRound className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <KeyRound className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           id="workspace-password-input"
                           type={showPassword ? 'text' : 'password'}
@@ -492,13 +501,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder="Enter your password"
                           autoComplete="current-password"
-                          className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg pl-9 pr-10 py-2.5 min-h-[42px] text-sm sm:text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6] focus:bg-white transition"
+                          className="w-full bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl pl-9 pr-10 py-2.5 min-h-[42px] text-sm sm:text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 focus:bg-white transition"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
                           aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#111827] min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
                         >
                           {showPassword ? (
                             <EyeOff className="w-3.5 h-3.5" />
@@ -513,7 +522,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       id="btn-workspace-signin"
                       type="submit"
                       disabled={isBusy}
-                      className="w-full py-2.5 px-4 min-h-[44px] rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                      className="w-full py-2.5 px-4 min-h-[44px] rounded-xl bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_1px_2px_rgba(99,71,245,0.22)]"
                     >
                       {isBusy ? (
                         <>
@@ -530,11 +539,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   </form>
 
                   <div className="relative flex items-center py-1">
-                    <div className="flex-grow border-t border-[#E2E8F0]" />
-                    <span className="flex-shrink mx-3 text-[11px] font-medium text-[#64748B]">
+                    <div className="flex-grow border-t border-[#E8EBF0]" />
+                    <span className="flex-shrink mx-3 text-[11px] font-medium text-[#9CA3AF]">
                       or Explore Live Sandbox
                     </span>
-                    <div className="flex-grow border-t border-[#E2E8F0]" />
+                    <div className="flex-grow border-t border-[#E8EBF0]" />
                   </div>
 
                   {/* Launch 1-Click Interactive Demo */}
@@ -543,9 +552,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     type="button"
                     onClick={handleWorkspaceDemoClick}
                     disabled={isBusy}
-                    className="w-full py-2.5 px-4 min-h-[44px] rounded-lg bg-[#EEF2FF] hover:bg-[#E0E7FF] border border-[#C7D2FE] disabled:opacity-60 text-[#2450e6] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                    className="w-full py-2.5 px-4 min-h-[44px] rounded-xl bg-[#F4F2FF] hover:bg-[#EAE5FF] border border-[#E4DEFF] disabled:opacity-60 text-[#6347F5] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Play className="w-3.5 h-3.5 text-[#2450e6] fill-[#2450e6]" />
+                    <Play className="w-3.5 h-3.5 text-[#6347F5] fill-[#6347F5]" />
                     <span>Launch 1-Click Interactive Demo</span>
                   </button>
                 </>
@@ -553,11 +562,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
 
             {/* Governance Footer */}
-            <div className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-5 py-3.5 text-center text-[11px] text-[#64748B] flex items-center justify-center gap-2">
-              <Lock className="w-3.5 h-3.5 text-[#2450e6] shrink-0" />
+            <div className="bg-[#FAFAFB] border-t border-[#E8EBF0] px-5 py-3.5 text-center text-[11px] text-[#6B7280] flex items-center justify-center gap-2">
+              <Lock className="w-3.5 h-3.5 text-[#6347F5] shrink-0" />
               <span>
                 Workspaces open on your dedicated{' '}
-                <span className="font-mono">&lt;company&gt;.{APP_ROOT_DOMAIN}</span> subdomain after
+                <span className="font-mono text-[#4B5563]">&lt;company&gt;.{APP_ROOT_DOMAIN}</span> subdomain after
                 sign-in.
               </span>
             </div>
@@ -566,18 +575,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           /* =====================================================================
              SURFACE B: DEVELOPER LOGIN
              ===================================================================== */
-          <div className="w-full max-w-md bg-[#FFFFFF] text-[#0F172A] rounded-xl border border-[#E2E8F0] overflow-hidden">
-            {/* Card Header */}
-            <div className="bg-[#2450e6] text-white px-6 py-5">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-5 h-5 text-white" />
+          <div className="w-full max-w-[440px] bg-[#FFFFFF] text-[#111827] rounded-2xl border border-[#E8EBF0] shadow-[0_1px_2px_rgba(16,24,40,0.04)] overflow-hidden">
+            {/* Airy White Card Header with Soft Lavender Accent Badge */}
+            <div className="px-6 pt-6 pb-5 border-b border-[#E8EBF0] bg-[#FFFFFF]">
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <h1 className="text-base font-semibold tracking-tight">
+                  <h1 className="text-base font-bold text-[#111827] tracking-tight">
                     {showResetFlow ? 'Reset Developer Password' : 'Developer Portal Sign In'}
                   </h1>
-                  <p className="text-xs text-blue-100 mt-0.5">
+                  <p className="text-xs text-[#6B7280] mt-0.5 leading-relaxed">
                     {showResetFlow
                       ? 'Send a secure recovery email to your verified developer address'
                       : 'Platform governance, tenant onboarding & resource telemetry'}
@@ -587,7 +596,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
 
             {successMessage && (
-              <div className="m-6 mb-0 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[#16A34A] text-xs flex items-start gap-2.5">
+              <div className="mx-6 mt-5 p-3.5 rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] text-xs flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-semibold">Email Sent</p>
@@ -597,7 +606,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             )}
 
             {displayedError && (
-              <div className="m-6 mb-0 p-3.5 rounded-lg bg-red-50 border border-red-200 text-[#DC2626] text-xs flex items-start gap-2.5">
+              <div className="mx-6 mt-5 p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-xs flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div className="space-y-2 flex-1">
                   <div>
@@ -609,15 +618,26 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       type="button"
                       onClick={handleResendVerificationClick}
                       disabled={isResendingVerify}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-red-200 text-[#2450e6] hover:bg-red-50/50 text-[11px] font-semibold transition cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#FECACA] text-[#6347F5] hover:bg-[#F4F2FF] text-[11px] font-semibold transition cursor-pointer disabled:opacity-60"
                     >
                       {isResendingVerify ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
                       ) : (
-                        <Send className="w-3 h-3 text-[#2450e6]" />
+                        <Send className="w-3 h-3 text-[#6347F5]" />
                       )}
                       <span>{isResendingVerify ? 'Sending...' : 'Resend Verification Email'}</span>
                     </button>
+                  )}
+                  {displayedError.toLowerCase().includes('quota') && (
+                    <a
+                      href={getFirebaseUpgradeLink()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#FECACA] text-[#6347F5] hover:bg-[#F4F2FF] text-[11px] font-semibold transition"
+                    >
+                      <span>Open Firebase Console Upgrade</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </a>
                   )}
                 </div>
               </div>
@@ -625,16 +645,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
             <div className="p-6 space-y-4">
               {showResetFlow ? (
-                <form onSubmit={handleSubmitPasswordReset} className="space-y-3.5">
-                  <p className="text-xs text-[#475569] leading-relaxed">
+                <form onSubmit={handleSubmitPasswordReset} className="space-y-4">
+                  <p className="text-xs text-[#4B5563] leading-relaxed">
                     Enter your registered Developer Portal email to receive a password reset email.
                   </p>
                   <div>
-                    <label className="block text-xs font-semibold text-[#0F172A] mb-1">
+                    <label className="block text-xs font-semibold text-[#111827] mb-1.5">
                       Developer Email
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Mail className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         id="dev-reset-email-input"
                         type="email"
@@ -643,19 +663,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         onChange={(e) => setResetEmail(e.target.value)}
                         placeholder="developer@autocraftpro.net"
                         autoComplete="email"
-                        className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg pl-9 pr-3 py-2.5 min-h-[42px] text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6] focus:bg-white transition"
+                        className="w-full bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl pl-9 pr-3 py-2.5 min-h-[42px] text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 focus:bg-white transition"
                       />
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-1">
+                  <div className="flex items-center gap-2.5 pt-1">
                     <button
                       type="button"
                       onClick={() => {
                         setShowResetFlow(false);
                         setErrorMessage(null);
                       }}
-                      className="px-4 py-2.5 min-h-[42px] rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-semibold text-[#475569] cursor-pointer"
+                      className="px-4 py-2.5 min-h-[42px] rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F9FAFB] text-xs font-semibold text-[#4B5563] cursor-pointer"
                     >
                       Back
                     </button>
@@ -663,7 +683,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       id="btn-dev-send-reset"
                       type="submit"
                       disabled={isSendingReset}
-                      className="flex-1 py-2.5 px-4 min-h-[42px] rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
+                      className="flex-1 py-2.5 px-4 min-h-[42px] rounded-xl bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer shadow-[0_1px_2px_rgba(99,71,245,0.22)]"
                     >
                       {isSendingReset ? (
                         <>
@@ -687,7 +707,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     type="button"
                     onClick={handleGoogleSignIn}
                     disabled={isBusy}
-                    className="w-full py-2.5 px-4 min-h-[44px] rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer whitespace-nowrap"
+                    className="w-full py-2.5 px-4 min-h-[44px] rounded-xl bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer whitespace-nowrap shadow-[0_1px_2px_rgba(99,71,245,0.22)]"
                   >
                     {isBusy ? (
                       <>
@@ -722,21 +742,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   </button>
 
                   <div className="relative flex items-center py-1">
-                    <div className="flex-grow border-t border-[#E2E8F0]" />
-                    <span className="flex-shrink mx-3 text-[11px] font-medium text-[#64748B]">
+                    <div className="flex-grow border-t border-[#E8EBF0]" />
+                    <span className="flex-shrink mx-3 text-[11px] font-medium text-[#9CA3AF]">
                       or Developer Email &amp; Password
                     </span>
-                    <div className="flex-grow border-t border-[#E2E8F0]" />
+                    <div className="flex-grow border-t border-[#E8EBF0]" />
                   </div>
 
                   {/* Developer Email / Password Form */}
-                  <form onSubmit={handleDeveloperEmailSubmit} className="space-y-3.5">
+                  <form onSubmit={handleDeveloperEmailSubmit} className="space-y-4">
                     <div>
-                      <label className="block text-xs font-semibold text-[#0F172A] mb-1">
+                      <label className="block text-xs font-semibold text-[#111827] mb-1.5">
                         Developer Email
                       </label>
                       <div className="relative">
-                        <Mail className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <Mail className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           id="dev-email-input"
                           type="email"
@@ -744,25 +764,25 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="developer@autocraftpro.net"
                           autoComplete="email"
-                          className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg pl-9 pr-3 py-2.5 min-h-[42px] text-sm sm:text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6] focus:bg-white transition"
+                          className="w-full bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl pl-9 pr-3 py-2.5 min-h-[42px] text-sm sm:text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 focus:bg-white transition"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block text-xs font-semibold text-[#0F172A]">Password</label>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-xs font-semibold text-[#111827]">Password</label>
                         <button
                           id="btn-dev-forgot-password"
                           type="button"
                           onClick={handleOpenResetFlow}
-                          className="text-[11px] font-medium text-[#2450e6] hover:text-[#1d42c4] transition cursor-pointer py-0.5"
+                          className="text-[11px] font-semibold text-[#6347F5] hover:text-[#5236E0] transition cursor-pointer py-0.5"
                         >
                           Forgot password?
                         </button>
                       </div>
                       <div className="relative">
-                        <KeyRound className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <KeyRound className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           id="dev-password-input"
                           type={showPassword ? 'text' : 'password'}
@@ -770,13 +790,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder="Enter your password"
                           autoComplete="current-password"
-                          className="w-full bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg pl-9 pr-10 py-2.5 min-h-[42px] text-sm sm:text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2450e6] focus:bg-white transition"
+                          className="w-full bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl pl-9 pr-10 py-2.5 min-h-[42px] text-sm sm:text-xs text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 focus:bg-white transition"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
                           aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#111827] min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
                         >
                           {showPassword ? (
                             <EyeOff className="w-3.5 h-3.5" />
@@ -791,7 +811,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       id="btn-dev-email-signin"
                       type="submit"
                       disabled={isBusy}
-                      className="w-full py-2.5 px-4 min-h-[44px] rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                      className="w-full py-2.5 px-4 min-h-[44px] rounded-xl bg-[#111827] hover:bg-[#1F2937] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span>Sign In to Developer Portal</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -804,9 +824,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     type="button"
                     onClick={onEnterDeveloperDemo}
                     disabled={isBusy}
-                    className="w-full py-2.5 px-4 min-h-[44px] rounded-lg bg-[#F8FAFC] hover:bg-[#EEF2FF] border border-[#CBD5E1] disabled:opacity-60 text-[#2450e6] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                    className="w-full py-2.5 px-4 min-h-[44px] rounded-xl bg-[#F4F2FF] hover:bg-[#EAE5FF] border border-[#E4DEFF] disabled:opacity-60 text-[#6347F5] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Server className="w-3.5 h-3.5 text-[#2450e6]" />
+                    <Server className="w-3.5 h-3.5 text-[#6347F5]" />
                     <span>Open Developer Portal Sandbox</span>
                   </button>
                 </>
@@ -814,8 +834,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
 
             {/* Developer Boundary Notice */}
-            <div className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-5 py-3.5 text-center text-[11px] text-[#64748B] flex items-center justify-center gap-2">
-              <Lock className="w-3.5 h-3.5 text-[#2450e6] shrink-0" />
+            <div className="bg-[#FAFAFB] border-t border-[#E8EBF0] px-5 py-3.5 text-center text-[11px] text-[#6B7280] flex items-center justify-center gap-2">
+              <Lock className="w-3.5 h-3.5 text-[#6347F5] shrink-0" />
               <span>
                 Restricted to authorized AutoCraft Pro platform developers. To enter a client
                 workspace, authenticate on the Workspace Sign-In portal with your developer
@@ -827,7 +847,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       </main>
 
       {/* Pure White Quiet Platform Footer */}
-      <footer className="py-3.5 border-t border-[#E2E8F0] bg-[#FFFFFF] flex items-center justify-center">
+      <footer className="py-3.5 border-t border-[#E8EBF0] bg-[#FFFFFF] flex items-center justify-center">
         <BrandLogo size="xs" />
       </footer>
     </div>

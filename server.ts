@@ -54,6 +54,7 @@ import {
   type TenantAuthenticatedRequest,
 } from './src/server/middleware/tenantAuth.ts';
 import { createFinanceRouter } from './src/server/routes/financeRoutes.ts';
+import { createReportRouter } from './src/server/routes/reportRoutes.ts';
 import {
   createBackupSchema,
   createCustomerSchema,
@@ -841,6 +842,9 @@ async function startServer() {
 
   // Unified Finance, Cash/Bank Accounts, Allocations, Expenses, Supplier Payments & Cashier Day Close APIs
   tenantRouter.use('/finance', createFinanceRouter());
+
+  // Unified Read-Only Reports Engine APIs (tenant-scoped, permission-enforced, audited)
+  tenantRouter.use('/reports', createReportRouter());
 
   app.use('/api', tenantRouter);
 

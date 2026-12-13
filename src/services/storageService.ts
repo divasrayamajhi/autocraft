@@ -2025,9 +2025,56 @@ export class StorageService {
   }
 
   public applyRemoteDatabase(remotePartial: Partial<AppDatabase>): AppDatabase {
-    const merged = {
+    const mergeAppendOnlyById = <T extends { id: string }>(
+      localArr?: T[],
+      remoteArr?: T[]
+    ): T[] | undefined => {
+      if (!remoteArr && !localArr) return undefined;
+      const byId = new Map<string, T>();
+      // Preserve locally posted immutable records that may still be in flight
+      (localArr || []).forEach((item) => {
+        if (item?.id) byId.set(item.id, item);
+      });
+      // Server-confirmed immutable entries take authoritative precedence on duplicate IDs
+      (remoteArr || []).forEach((item) => {
+        if (item?.id) byId.set(item.id, item);
+      });
+      return Array.from(byId.values());
+    };
+
+    const mergedJournalEntries = mergeAppendOnlyById(
+      this.db.journalEntries,
+      remotePartial.journalEntries
+    );
+    const baseGlAccounts = remotePartial.glAccounts ?? this.db.glAccounts;
+    const recomputedGlAccounts =
+      baseGlAccounts && mergedJournalEntries && mergedJournalEntries.length > 0
+        ? recomputeGlBalancesFromJournal(baseGlAccounts, mergedJournalEntries)
+        : baseGlAccounts;
+
+    const merged: AppDatabase = {
       ...this.db,
       ...remotePartial,
+      ...(mergedJournalEntries ? { journalEntries: mergedJournalEntries } : {}),
+      ...(recomputedGlAccounts ? { glAccounts: recomputedGlAccounts } : {}),
+      cashierVouchers:
+        mergeAppendOnlyById(this.db.cashierVouchers, remotePartial.cashierVouchers) ||
+        this.db.cashierVouchers,
+      vatLedger:
+        mergeAppendOnlyById(this.db.vatLedger, remotePartial.vatLedger) ||
+        this.db.vatLedger,
+      manualSalesPayments:
+        mergeAppendOnlyById(this.db.manualSalesPayments, remotePartial.manualSalesPayments) ||
+        this.db.manualSalesPayments,
+      supplierPayments:
+        mergeAppendOnlyById(this.db.supplierPayments, remotePartial.supplierPayments) ||
+        this.db.supplierPayments,
+      cashierDayCloses:
+        mergeAppendOnlyById(this.db.cashierDayCloses, remotePartial.cashierDayCloses) ||
+        this.db.cashierDayCloses,
+      tenantAuditLogs:
+        mergeAppendOnlyById(this.db.tenantAuditLogs, remotePartial.tenantAuditLogs) ||
+        this.db.tenantAuditLogs,
       currentUser: this.db.currentUser,
     };
     this.db = this.normalizeDatabase(merged);

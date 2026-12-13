@@ -1899,630 +1899,673 @@ export const JobCardManagement: React.FC<JobCardManagementProps> = ({
         />
       )}
 
-      {/* MODAL: INTAKE JOB CARD */}
+      {/* MODAL: INTAKE JOB CARD — Vantus/NexaERP Light SaaS Dialog */}
       {isIntakeModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-xl w-full p-6 border border-slate-200 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center space-x-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white">
-                  <Car className="w-4 h-4" />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6"
+          onClick={() => setIsIntakeModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-5xl w-full max-h-[92vh] flex flex-col border border-[#E8EBF0] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Pure White Header */}
+            <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center space-x-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <Car className="w-5 h-5" />
                 </div>
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900">
-                    Vehicle Check-in & Job Card Intake
+                <div className="min-w-0">
+                  <h4 className="text-[16px] font-bold text-[#111827] tracking-tight truncate">
+                    Vehicle Check-in &amp; Job Card Intake
                   </h4>
-                  <p className="text-[11px] text-slate-500">
-                    Record arrival date, entry time, odometer, VIN, engine number & service history.
+                  <p className="text-xs text-[#6B7280] mt-0.5 truncate">
+                    Record arrival date, entry time, odometer, VIN, engine number, bay allocation &amp; service scope
                   </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsIntakeModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
+                aria-label="Close check-in dialog"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateJobCardSubmit} className="mt-4 space-y-3 text-xs">
-              {intakeError && (
-                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-[#DC2626] text-xs font-semibold flex items-center justify-between">
-                  <span>{intakeError}</span>
-                  <button type="button" onClick={() => setIntakeError(null)} className="text-[#DC2626] hover:opacity-75">
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-              {/* Check-in Arrival Date (B.S. & A.D. Synced) & Entry Time */}
-              <div className="p-3 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0] space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-[#64748B] uppercase">Check-in Date (B.S. &amp; A.D. Synced) &amp; Entry Time *</span>
-                  <span className="text-[10px] text-[#0284C7] font-semibold bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
-                    B.S. {adToBs(intakeArrivalDate).formatted}
-                  </span>
-                </div>
-                <DualCalendarPicker
-                  label="Arrival Date *"
-                  valueAd={intakeArrivalDate}
-                  onChangeAd={(ad) => setIntakeArrivalDate(ad)}
-                  compact
-                />
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Arrival / Entry Time *</label>
-                  <input
-                    type="text"
-                    value={intakeEntryTime}
-                    onChange={e => setIntakeEntryTime(e.target.value)}
-                    placeholder="e.g. 09:30 AM"
-                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none bg-white font-medium font-mono focus:ring-2 focus:ring-[#2450e6]"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Free Service / Paid Service Selection */}
-              <div className="p-3 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0] space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-[#0F172A] uppercase tracking-wide">
-                    Service Billing Mode *
-                  </label>
-                  <span className="text-[10px] text-[#64748B]">
-                    No labor charges are added automatically
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIntakeServiceBillingType('Paid Service')}
-                    className={`py-2 px-3 rounded-lg border text-xs font-bold transition text-center ${
-                      intakeServiceBillingType === 'Paid Service'
-                        ? 'bg-[#2450e6] text-white border-[#2450e6]'
-                        : 'bg-white text-[#64748B] border-[#E2E8F0] hover:bg-[#F1F5F9]'
-                    }`}
-                  >
-                    Paid Service (Standard Billing)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIntakeServiceBillingType('Free Service')}
-                    className={`py-2 px-3 rounded-lg border text-xs font-bold transition text-center ${
-                      intakeServiceBillingType === 'Free Service'
-                        ? 'bg-[#16A34A] text-white border-[#16A34A]'
-                        : 'bg-white text-[#64748B] border-[#E2E8F0] hover:bg-[#F1F5F9]'
-                    }`}
-                  >
-                    Free Service (Warranty / Coupon)
-                  </button>
-                </div>
-                {intakeServiceBillingType === 'Free Service' && (
-                  <p className="text-[10px] text-[#16A34A] font-medium">
-                    Free Service waives labor only for Periodic Maintenance Service (PMS) - 45-Point Checkup. Other labor tasks &amp; spare parts remain billable.
-                  </p>
-                )}
-              </div>
-
-              {/* Quick Lookup by Passenger UID (auto-fills personal & primary vehicle info) */}
-              <div className="p-3 rounded-xl bg-[#EEF2FF]/60 border border-[#C7D2FE] space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-[11px] font-bold text-[#2450e6] uppercase tracking-wide flex items-center gap-1.5">
-                    <Fingerprint className="w-3.5 h-3.5" />
-                    <span>Lookup Existing Passenger / Customer by UID</span>
-                  </label>
-                  <span className="text-[10px] text-[#475569]">
-                    New customers automatically receive a unique UID on save
-                  </span>
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={intakeCustomerUidQuery}
-                    onChange={(e) => {
-                      setIntakeCustomerUidQuery(e.target.value);
-                      if (intakeUidLookupMsg) setIntakeUidLookupMsg(null);
-                    }}
-                    placeholder="Enter Passenger UID (e.g. ACP-UID-482910)"
-                    className="flex-1 font-mono uppercase text-xs border border-[#C7D2FE] bg-white rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-[#2450e6]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const q = intakeCustomerUidQuery.trim().toUpperCase();
-                      if (!q) {
-                        setIntakeUidLookupMsg({ type: 'warn', text: 'Enter a Passenger UID to fetch details.' });
-                        return;
-                      }
-                      const found = safeCustomers.find(
-                        (c) =>
-                          (c.customerUid || '').toUpperCase() === q ||
-                          (c.customerUid || '').toUpperCase().includes(q)
-                      );
-                      if (!found) {
-                        setIntakeUidLookupMsg({
-                          type: 'warn',
-                          text: `No customer found for UID "${q}". Complete the form below to generate a new UID.`,
-                        });
-                        return;
-                      }
-                      setIntakeCustName(found.name || '');
-                      setIntakeCustPhone(found.phone || '');
-                      const primaryVeh = Array.isArray(found.vehicles) ? found.vehicles[0] : undefined;
-                      if (primaryVeh && typeof primaryVeh === 'object') {
-                        setIntakeReg(primaryVeh.registrationNumber || '');
-                        setIntakeBrand(primaryVeh.brand || primaryVeh.make || '');
-                        setIntakeModel(primaryVeh.model || '');
-                        if (primaryVeh.vinNumber || primaryVeh.chassisNumber) {
-                          setIntakeVin(primaryVeh.vinNumber || primaryVeh.chassisNumber || '');
-                        }
-                        if (primaryVeh.engineNumber) {
-                          setIntakeEngineNo(primaryVeh.engineNumber);
-                        }
-                        if (primaryVeh.odometerReading) {
-                          setIntakeOdo(Number(primaryVeh.odometerReading) || 0);
-                        }
-                      }
-                      setIntakeUidLookupMsg({
-                        type: 'success',
-                        text: `Auto-filled personal & vehicle details from ${found.customerUid} (${found.name}).`,
-                      });
-                    }}
-                    className="px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer"
-                  >
-                    Fetch UID
-                  </button>
-                </div>
-                {intakeUidLookupMsg && (
-                  <p
-                    className={`text-[11px] font-medium ${
-                      intakeUidLookupMsg.type === 'success' ? 'text-emerald-700' : 'text-amber-700'
-                    }`}
-                  >
-                    {intakeUidLookupMsg.text}
-                  </p>
-                )}
-              </div>
-
-              {/* Vehicle Registration with Search Button */}
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Vehicle Registration Number *
-                </label>
-                <div className="flex space-x-2">
-                  <div className="relative flex-1">
-                    <input
-                      value={intakeReg}
-                      onChange={e => {
-                        setIntakeReg(e.target.value);
-                        if (regSearchResult) setRegSearchResult(null);
-                      }}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleSearchRegistration();
-                        }
-                      }}
-                      placeholder="e.g. BA 02 CHA 8892"
-                      className="w-full font-mono font-bold uppercase border border-slate-300 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-                      required
-                    />
+            <form onSubmit={handleCreateJobCardSubmit} className="flex flex-col flex-1 min-h-0 text-xs">
+              <div className="p-6 bg-[#F8F9FB] space-y-5 overflow-y-auto flex-1">
+                {intakeError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[#DC2626] text-xs font-semibold flex items-center justify-between gap-3">
+                    <span>{intakeError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setIntakeError(null)}
+                      className="text-[#DC2626] hover:opacity-75 p-1 cursor-pointer shrink-0"
+                      aria-label="Dismiss error"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleSearchRegistration()}
-                    className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition whitespace-nowrap"
-                  >
-                    <Search className="w-3.5 h-3.5" />
-                    <span>Search Vehicle</span>
-                  </button>
-                </div>
+                )}
 
-                {/* Search Match Result Display */}
-                {regSearchResult && regSearchResult.found && (
-                  <div className="mt-2 p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg text-xs space-y-1">
+                {/* Row 1: Check-in Date & Service Billing Mode side-by-side */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {/* Check-in Arrival Date (B.S. & A.D. Synced) & Entry Time */}
+                  <div className="p-4 bg-white rounded-xl border border-[#E8EBF0] space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center space-x-1.5 text-[#14532D] font-bold">
-                        <CheckCircle2 className="w-4 h-4 text-[#16A34A] flex-shrink-0" />
-                        <span>Exact Match Found: {regSearchResult.customerName} ({regSearchResult.customerPhone})</span>
-                      </div>
-                      {regSearchResult.source && (
-                        <span className="text-[10px] font-semibold text-[#16A34A] bg-white px-2 py-0.5 rounded border border-[#BBF7D0] whitespace-nowrap">
-                          {regSearchResult.source}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-[#166534]">
-                      Vehicle: <strong>{regSearchResult.brand} {regSearchResult.model}</strong>
-                      {regSearchResult.lastOdometer ? ` • Last Odometer: ${regSearchResult.lastOdometer.toLocaleString()} km` : ''}
-                      {regSearchResult.lastServiceDate ? ` • Last Service: ${regSearchResult.lastServiceDate}` : ''}
-                      {regSearchResult.visitCount ? ` • Visits: ${regSearchResult.visitCount}` : ''}
-                    </p>
-                    <span className="inline-block text-[10px] font-semibold text-[#16A34A] bg-white px-2 py-0.5 rounded border border-[#BBF7D0]">
-                      All matching customer &amp; vehicle sections auto-filled
-                    </span>
-                  </div>
-                )}
-
-                {regSearchResult && !regSearchResult.found && (
-                  <div className="mt-2 p-3 bg-[#FFFBEB] border border-[#FDE68A] rounded-lg text-xs space-y-1">
-                    <div className="flex items-center space-x-1.5 text-[#92400E] font-bold">
-                      <AlertCircle className="w-4 h-4 text-[#F59E0B] flex-shrink-0" />
-                      <span>
-                        {regSearchResult.errorMsg || `No Exact Match Found for "${regSearchResult.query}"`}
+                      <span className="text-xs font-semibold text-[#374151]">
+                        Check-in Date &amp; Entry Time *
+                      </span>
+                      <span className="text-[11px] text-[#6347F5] font-mono font-semibold bg-[#F4F2FF] px-2 py-0.5 rounded-lg border border-[#E4DEFF]">
+                        B.S. {adToBs(intakeArrivalDate).formatted}
                       </span>
                     </div>
-                    {!regSearchResult.errorMsg && (
-                      <p className="text-[11px] text-[#B45309]">
-                        Not found in Customer Garage or Job Card History. No fields were auto-filled — enter the details below to register a new customer and vehicle.
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                      <DualCalendarPicker
+                        label="Arrival Date *"
+                        valueAd={intakeArrivalDate}
+                        onChangeAd={(ad) => setIntakeArrivalDate(ad)}
+                        compact
+                      />
+                      <div>
+                        <label className="block font-semibold text-[#374151] mb-1">Arrival / Entry Time *</label>
+                        <input
+                          type="text"
+                          value={intakeEntryTime}
+                          onChange={e => setIntakeEntryTime(e.target.value)}
+                          placeholder="e.g. 09:30 AM"
+                          className="w-full h-[38px] border border-[#E5E7EB] rounded-xl px-3 outline-none bg-white font-medium font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                          required
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Free Service / Paid Service Selection */}
+                  <div className="p-4 bg-white rounded-xl border border-[#E8EBF0] flex flex-col justify-between space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-[#374151]">
+                        Service Billing Mode *
+                      </label>
+                      <span className="text-[11px] text-[#6B7280]">
+                        No labor charges added automatically
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setIntakeServiceBillingType('Paid Service')}
+                        className={`py-2.5 px-3 rounded-xl border text-xs font-semibold transition text-center cursor-pointer ${
+                          intakeServiceBillingType === 'Paid Service'
+                            ? 'bg-[#6347F5] text-white border-[#6347F5] shadow-xs'
+                            : 'bg-white text-[#374151] border-[#E5E7EB] hover:bg-[#F8F9FB]'
+                        }`}
+                      >
+                        Paid Service (Standard)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIntakeServiceBillingType('Free Service')}
+                        className={`py-2.5 px-3 rounded-xl border text-xs font-semibold transition text-center cursor-pointer ${
+                          intakeServiceBillingType === 'Free Service'
+                            ? 'bg-[#16A34A] text-white border-[#16A34A] shadow-xs'
+                            : 'bg-white text-[#374151] border-[#E5E7EB] hover:bg-[#F8F9FB]'
+                        }`}
+                      >
+                        Free Service (Warranty / Coupon)
+                      </button>
+                    </div>
+                    {intakeServiceBillingType === 'Free Service' ? (
+                      <p className="text-[11px] text-[#15803D] font-medium">
+                        Free Service waives labor only for Periodic Maintenance Service (PMS) - 45-Point Checkup. Other labor tasks &amp; spare parts remain billable.
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-[#6B7280]">
+                        Standard taxable service job card with full labor and spare parts billing.
                       </p>
                     )}
                   </div>
-                )}
-              </div>
+                </div>
 
-              {/* Vehicle Make and Model (Separated and Fully Editable) */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Vehicle Make / Brand *</label>
-                  <input
-                    value={intakeBrand}
-                    onChange={e => setIntakeBrand(e.target.value)}
-                    placeholder="e.g. Hyundai, Toyota, Suzuki"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-medium"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Vehicle Model *</label>
-                  <input
-                    value={intakeModel}
-                    onChange={e => setIntakeModel(e.target.value)}
-                    placeholder="e.g. Creta SX, RAV4, Swift"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-medium"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* VIN/Chassis and Engine Number (Mandatory & Editable) */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">VIN / Chassis Number *</label>
-                  <input
-                    value={intakeVin}
-                    onChange={e => setIntakeVin(e.target.value.toUpperCase())}
-                    placeholder="e.g. MALBB51BLMM123456"
-                    className="w-full font-mono uppercase border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Engine Number *</label>
-                  <input
-                    value={intakeEngineNo}
-                    onChange={e => setIntakeEngineNo(e.target.value.toUpperCase())}
-                    placeholder="e.g. G4LA-KM99812"
-                    className="w-full font-mono uppercase border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Odometer & Fuel */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Odometer (KM Reading) *</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={intakeOdo}
-                    onChange={e => setIntakeOdo(parseInt(e.target.value) || 0)}
-                    className="w-full font-mono font-bold border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Intake Fuel Level (%)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={intakeFuel}
-                    onChange={e => setIntakeFuel(parseInt(e.target.value) || 0)}
-                    className="w-full font-mono border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Customer Info (Mandatory & Editable) */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Customer Full Name *</label>
-                  <input
-                    value={intakeCustName}
-                    onChange={e => setIntakeCustName(e.target.value)}
-                    placeholder="e.g. Ram Chandra Shrestha"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-medium"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Phone Number *</label>
-                  <input
-                    value={intakeCustPhone}
-                    onChange={e => setIntakeCustPhone(e.target.value)}
-                    placeholder="+977-9841234567"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-mono font-medium"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Bay Allocation & Tech */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Assign Workshop Bay *</label>
-                  <select
-                    value={intakeBay}
-                    onChange={e => {
-                      setIntakeBay(e.target.value);
-                      if (intakeError) setIntakeError(null);
-                    }}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
-                    required
-                  >
-                    {!firstAvailableBayLabel && (
-                      <option value="">No vacant bay available</option>
+                {/* Row 2: Quick Lookup (UID + Vehicle Registration side-by-side) */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {/* Quick Lookup by Passenger UID */}
+                  <div className="p-4 rounded-xl bg-white border border-[#E4DEFF] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-[#6347F5] flex items-center gap-1.5">
+                        <Fingerprint className="w-3.5 h-3.5" />
+                        <span>Lookup Passenger / Customer by UID</span>
+                      </label>
+                      <span className="text-[10px] text-[#6B7280]">Auto-generated if new</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={intakeCustomerUidQuery}
+                        onChange={(e) => {
+                          setIntakeCustomerUidQuery(e.target.value);
+                          if (intakeUidLookupMsg) setIntakeUidLookupMsg(null);
+                        }}
+                        placeholder="e.g. ACP-UID-482910"
+                        className="flex-1 font-mono uppercase text-xs border border-[#DCD5FE] bg-white rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const q = intakeCustomerUidQuery.trim().toUpperCase();
+                          if (!q) {
+                            setIntakeUidLookupMsg({ type: 'warn', text: 'Enter a Passenger UID to fetch details.' });
+                            return;
+                          }
+                          const found = safeCustomers.find(
+                            (c) =>
+                              (c.customerUid || '').toUpperCase() === q ||
+                              (c.customerUid || '').toUpperCase().includes(q)
+                          );
+                          if (!found) {
+                            setIntakeUidLookupMsg({
+                              type: 'warn',
+                              text: `No customer found for UID "${q}". Complete the form below to generate a new UID.`,
+                            });
+                            return;
+                          }
+                          setIntakeCustName(found.name || '');
+                          setIntakeCustPhone(found.phone || '');
+                          const primaryVeh = Array.isArray(found.vehicles) ? found.vehicles[0] : undefined;
+                          if (primaryVeh && typeof primaryVeh === 'object') {
+                            setIntakeReg(primaryVeh.registrationNumber || '');
+                            setIntakeBrand(primaryVeh.brand || primaryVeh.make || '');
+                            setIntakeModel(primaryVeh.model || '');
+                            if (primaryVeh.vinNumber || primaryVeh.chassisNumber) {
+                              setIntakeVin(primaryVeh.vinNumber || primaryVeh.chassisNumber || '');
+                            }
+                            if (primaryVeh.engineNumber) {
+                              setIntakeEngineNo(primaryVeh.engineNumber);
+                            }
+                            if (primaryVeh.odometerReading) {
+                              setIntakeOdo(Number(primaryVeh.odometerReading) || 0);
+                            }
+                          }
+                          setIntakeUidLookupMsg({
+                            type: 'success',
+                            text: `Auto-filled personal & vehicle details from ${found.customerUid} (${found.name}).`,
+                          });
+                        }}
+                        className="px-4 py-2 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer"
+                      >
+                        Fetch UID
+                      </button>
+                    </div>
+                    {intakeUidLookupMsg && (
+                      <p
+                        className={`text-[11px] font-medium ${
+                          intakeUidLookupMsg.type === 'success' ? 'text-emerald-700' : 'text-amber-700'
+                        }`}
+                      >
+                        {intakeUidLookupMsg.text}
+                      </p>
                     )}
-                    {liveBayAvailability.map(({ bay, label, effectiveStatus, occupantReg }) => {
-                      const isDisabled = effectiveStatus !== 'Available';
-                      const suffix =
-                        effectiveStatus === 'Maintenance'
-                          ? ' — Under Maintenance (Unavailable)'
-                          : effectiveStatus === 'Occupied'
-                          ? ` — Occupied${occupantReg ? ` (${occupantReg})` : ''} (Unavailable)`
-                          : ' — Available';
-                      return (
-                        <option key={bay.id} value={label} disabled={isDisabled}>
-                          {label}{suffix}
-                        </option>
-                      );
-                    })}
-                  </select>
-                  {!firstAvailableBayLabel && (
-                    <p className="text-[11px] text-rose-600 font-medium mt-1">
-                      All bays are currently occupied or under maintenance. Update bay status in Master Settings or complete an active job.
+                  </div>
+
+                  {/* Vehicle Registration with Search Button */}
+                  <div className="p-4 rounded-xl bg-white border border-[#E8EBF0] space-y-2.5">
+                    <label className="block text-xs font-semibold text-[#374151]">
+                      Vehicle Registration Number *
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        value={intakeReg}
+                        onChange={e => {
+                          setIntakeReg(e.target.value);
+                          if (regSearchResult) setRegSearchResult(null);
+                        }}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSearchRegistration();
+                          }
+                        }}
+                        placeholder="e.g. BA 02 CHA 8892"
+                        className="flex-1 font-mono font-bold uppercase border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 bg-white"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSearchRegistration()}
+                        className="px-4 py-2 bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold rounded-xl text-xs inline-flex items-center space-x-1.5 transition whitespace-nowrap cursor-pointer"
+                      >
+                        <Search className="w-3.5 h-3.5" />
+                        <span>Search Vehicle</span>
+                      </button>
+                    </div>
+
+                    {/* Search Match Result Display */}
+                    {regSearchResult && regSearchResult.found && (
+                      <div className="p-2.5 bg-[#ECFDF3] border border-[#BBF7D0] rounded-lg text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center space-x-1.5 text-[#14532D] font-bold">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+                            <span>Match: {regSearchResult.customerName} ({regSearchResult.customerPhone})</span>
+                          </div>
+                          {regSearchResult.source && (
+                            <span className="text-[10px] font-semibold text-[#15803D] bg-white px-2 py-0.5 rounded border border-[#BBF7D0] whitespace-nowrap">
+                              {regSearchResult.source}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#166534]">
+                          <strong>{regSearchResult.brand} {regSearchResult.model}</strong>
+                          {regSearchResult.lastOdometer ? ` · ${regSearchResult.lastOdometer.toLocaleString()} km` : ''}
+                          {regSearchResult.visitCount ? ` · ${regSearchResult.visitCount} visit(s)` : ''}
+                        </p>
+                      </div>
+                    )}
+
+                    {regSearchResult && !regSearchResult.found && (
+                      <div className="p-2.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-lg text-xs space-y-0.5">
+                        <div className="flex items-center space-x-1.5 text-[#92400E] font-bold">
+                          <AlertCircle className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
+                          <span>
+                            {regSearchResult.errorMsg || `No Exact Match Found for "${regSearchResult.query}"`}
+                          </span>
+                        </div>
+                        {!regSearchResult.errorMsg && (
+                          <p className="text-[11px] text-[#B45309]">
+                            Enter details below to register a new customer and vehicle.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Row 3: Vehicle & Customer Core Details (Structured 2-to-4 Column Grid) */}
+                <div className="p-5 bg-white rounded-xl border border-[#E8EBF0] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Vehicle Make / Brand *</label>
+                    <input
+                      value={intakeBrand}
+                      onChange={e => setIntakeBrand(e.target.value)}
+                      placeholder="e.g. Hyundai, Toyota"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Vehicle Model *</label>
+                    <input
+                      value={intakeModel}
+                      onChange={e => setIntakeModel(e.target.value)}
+                      placeholder="e.g. Creta SX, RAV4"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">VIN / Chassis Number *</label>
+                    <input
+                      value={intakeVin}
+                      onChange={e => setIntakeVin(e.target.value.toUpperCase())}
+                      placeholder="MALBB51BLMM123456"
+                      className="w-full font-mono uppercase border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Engine Number *</label>
+                    <input
+                      value={intakeEngineNo}
+                      onChange={e => setIntakeEngineNo(e.target.value.toUpperCase())}
+                      placeholder="G4LA-KM99812"
+                      className="w-full font-mono uppercase border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Customer Full Name *</label>
+                    <input
+                      value={intakeCustName}
+                      onChange={e => setIntakeCustName(e.target.value)}
+                      placeholder="e.g. Ram Chandra Shrestha"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Phone Number *</label>
+                    <input
+                      value={intakeCustPhone}
+                      onChange={e => setIntakeCustPhone(e.target.value)}
+                      placeholder="+977-9841234567"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none font-mono font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Odometer (KM) *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={intakeOdo}
+                      onChange={e => setIntakeOdo(parseInt(e.target.value) || 0)}
+                      className="w-full font-mono font-bold border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Intake Fuel Level (%)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={intakeFuel}
+                      onChange={e => setIntakeFuel(parseInt(e.target.value) || 0)}
+                      className="w-full font-mono border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Row 4: Workshop Dispatch Allocation (3 Columns) */}
+                <div className="p-5 bg-white rounded-xl border border-[#E8EBF0] grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Assign Workshop Bay *</label>
+                    <select
+                      value={intakeBay}
+                      onChange={e => {
+                        setIntakeBay(e.target.value);
+                        if (intakeError) setIntakeError(null);
+                      }}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white font-medium"
+                      required
+                    >
+                      {!firstAvailableBayLabel && (
+                        <option value="">No vacant bay available</option>
+                      )}
+                      {liveBayAvailability.map(({ bay, label, effectiveStatus, occupantReg }) => {
+                        const isDisabled = effectiveStatus !== 'Available';
+                        const suffix =
+                          effectiveStatus === 'Maintenance'
+                            ? ' — Under Maintenance (Unavailable)'
+                            : effectiveStatus === 'Occupied'
+                            ? ` — Occupied${occupantReg ? ` (${occupantReg})` : ''} (Unavailable)`
+                            : ' — Available';
+                        return (
+                          <option key={bay.id} value={label} disabled={isDisabled}>
+                            {label}{suffix}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    {!firstAvailableBayLabel && (
+                      <p className="text-[11px] text-rose-600 font-medium mt-1">
+                        All bays are currently occupied or under maintenance. Update bay status in Master Settings or complete an active job.
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Lead Technician</label>
+                    <select
+                      value={intakeTechId}
+                      onChange={e => setIntakeTechId(e.target.value)}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white font-medium"
+                    >
+                      {safeTechnicians.map(t => (
+                        <option key={t.id} value={t.id}>{t.name} ({t.specialization})</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Service Type</label>
+                    <select
+                      value={intakeServiceType}
+                      onChange={e => setIntakeServiceType(e.target.value as any)}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2.5 outline-none bg-white font-medium"
+                    >
+                      <option value="Periodic Maintenance Service">Periodic Maintenance Service</option>
+                      <option value="Running Repair">Running Repair</option>
+                      <option value="Brake & Suspension Overhaul">Brake & Suspension Overhaul</option>
+                      <option value="Engine Diagnostics & Tuning">Engine Diagnostics & Tuning</option>
+                      <option value="Accidental Repair">Accidental Repair</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Row 5: Customer Complaints + Promotional Voucher side-by-side */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="p-4 bg-white rounded-xl border border-[#E8EBF0]">
+                    <label className="block font-semibold text-[#374151] mb-1.5">
+                      Customer Reported Complaints / Scope *
+                    </label>
+                    <textarea
+                      value={intakeComplaints}
+                      onChange={e => setIntakeComplaints(e.target.value)}
+                      rows={3}
+                      placeholder="Describe reported issues, periodic service items, or customer instructions..."
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+
+                  {/* Coupon Number / Voucher Code */}
+                  <div className="p-4 bg-white rounded-xl border border-[#FDE68A] space-y-1.5">
+                    <label className="block font-semibold text-[#92400E] flex items-center space-x-1.5">
+                      <Tag className="w-3.5 h-3.5 text-[#D97706]" />
+                      <span>Coupon Number / Promotional Voucher</span>
+                    </label>
+                    <textarea
+                      value={intakeCouponNumber}
+                      onChange={e => setIntakeCouponNumber(e.target.value)}
+                      placeholder="Enter coupon code (e.g., FESTIVE10, DASH-2025-VOUCHER, VIP-SERVICE)"
+                      rows={2}
+                      className="w-full border border-[#FDE68A] rounded-xl px-3 py-2 outline-none font-mono text-xs bg-[#FFFBEB]/40 text-[#111827] focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/15"
+                    />
+                    <p className="text-[11px] text-[#B45309]">
+                      Attached permanently to this Job Card and applied automatically upon invoice billing.
                     </p>
-                  )}
+                  </div>
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Lead Technician</label>
-                  <select
-                    value={intakeTechId}
-                    onChange={e => setIntakeTechId(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
+              </div>
+
+              {/* Pinned Bottom Footer */}
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex items-center justify-between gap-3 shrink-0">
+                <span className="text-[11px] text-[#6B7280] hidden sm:inline">
+                  All fields marked with * are required for job card issuance.
+                </span>
+                <div className="flex items-center space-x-2.5 ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => setIsIntakeModalOpen(false)}
+                    className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] rounded-xl font-semibold transition cursor-pointer"
                   >
-                    {safeTechnicians.map(t => (
-                      <option key={t.id} value={t.id}>{t.name} ({t.specialization})</option>
-                    ))}
-                  </select>
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold inline-flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Generate Job Card</span>
+                  </button>
                 </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Service Type</label>
-                <select
-                  value={intakeServiceType}
-                  onChange={e => setIntakeServiceType(e.target.value as any)}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
-                >
-                  <option value="Periodic Maintenance Service">Periodic Maintenance Service</option>
-                  <option value="Running Repair">Running Repair</option>
-                  <option value="Brake & Suspension Overhaul">Brake & Suspension Overhaul</option>
-                  <option value="Engine Diagnostics & Tuning">Engine Diagnostics & Tuning</option>
-                  <option value="Accidental Repair">Accidental Repair</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Customer Reported Complaints / Scope</label>
-                <textarea
-                  value={intakeComplaints}
-                  onChange={e => setIntakeComplaints(e.target.value)}
-                  rows={2}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                  required
-                />
-              </div>
-
-              {/* Coupon Number / Voucher Code Textarea in bottom */}
-              <div className="p-3 bg-amber-50/60 rounded-xl border border-amber-200 space-y-1.5">
-                <label className="block font-bold text-amber-900 flex items-center space-x-1.5">
-                  <Tag className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Coupon Number / Promotional Voucher</span>
-                </label>
-                <textarea
-                  value={intakeCouponNumber}
-                  onChange={e => setIntakeCouponNumber(e.target.value)}
-                  placeholder="Enter promotional coupon number or discount code (e.g., FESTIVE10, DASH-2025-VOUCHER, VIP-SERVICE)"
-                  rows={2}
-                  className="w-full border border-amber-300 rounded-xl px-3 py-1.5 outline-none font-mono text-xs bg-white focus:ring-2 focus:ring-amber-500"
-                />
-                <p className="text-[10px] text-amber-700">
-                  Coupons entered will be permanently attached to this Job Card and will be applied to the invoice upon billing.
-                </p>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex justify-end space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setIsIntakeModalOpen(false)}
-                  className="px-4 py-2 border border-slate-300 rounded-xl font-semibold hover:bg-slate-50 transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold flex items-center space-x-1.5 shadow-sm transition"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Generate Job Card</span>
-                </button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* MODAL: BOOK APPOINTMENT */}
+      {/* MODAL: BOOK APPOINTMENT — Vantus/NexaERP Light SaaS Dialog */}
       {isNewAptModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center space-x-2.5">
-                <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6"
+          onClick={() => setIsNewAptModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-3xl w-full max-h-[92vh] flex flex-col border border-[#E8EBF0] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
                   <Calendar className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base text-slate-900 leading-tight">Book Service Appointment</h3>
-                  <p className="text-xs text-slate-500">Schedule customer arrival slot & share booking confirmation</p>
+                  <h3 className="font-bold text-[16px] text-[#111827] tracking-tight leading-tight">
+                    Book Service Appointment
+                  </h3>
+                  <p className="text-xs text-[#6B7280] mt-0.5">
+                    Schedule customer arrival slot &amp; share booking confirmation
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsNewAptModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
+                aria-label="Close appointment dialog"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={(e) => handleCreateAppointmentSubmit(e, 'save')} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-2.5">
+            <form
+              onSubmit={(e) => handleCreateAppointmentSubmit(e, 'save')}
+              className="flex flex-col flex-1 min-h-0 text-xs"
+            >
+              <div className="p-6 bg-[#F8F9FB] space-y-4 overflow-y-auto flex-1">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Customer Full Name *</label>
+                    <input
+                      value={aptName}
+                      onChange={e => setAptName(e.target.value)}
+                      placeholder="e.g. Ramesh Thapa"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Phone Number *</label>
+                    <input
+                      value={aptPhone}
+                      onChange={e => setAptPhone(e.target.value)}
+                      placeholder="+977-9841234567"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-mono font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Vehicle Reg # *</label>
+                    <input
+                      value={aptReg}
+                      onChange={e => setAptReg(e.target.value.toUpperCase())}
+                      placeholder="BA 02 CHA 8892"
+                      className="w-full font-mono uppercase font-bold border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Make / Brand *</label>
+                    <input
+                      value={aptMake}
+                      onChange={e => setAptMake(e.target.value)}
+                      placeholder="e.g. Toyota, Hyundai"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Model *</label>
+                    <input
+                      value={aptModel}
+                      onChange={e => setAptModel(e.target.value)}
+                      placeholder="e.g. RAV4, Creta"
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Scheduled Date &amp; Time *</label>
+                    <input
+                      type="datetime-local"
+                      value={aptDate}
+                      onChange={e => setAptDate(e.target.value)}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none font-medium bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#111827] mb-1.5">Service Type *</label>
+                    <select
+                      value={aptService}
+                      onChange={e => setAptService(e.target.value)}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white font-medium"
+                    >
+                      <option value="Periodic Maintenance Service">Periodic Maintenance Service</option>
+                      <option value="Running Repair">Running Repair</option>
+                      <option value="Brake & Suspension Overhaul">Brake & Suspension Overhaul</option>
+                      <option value="Engine Diagnostics & Tuning">Engine Diagnostics & Tuning</option>
+                      <option value="Accidental Repair">Accidental Repair</option>
+                      <option value="Wash & Detailing">Wash & Detailing</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Customer Full Name *</label>
-                  <input
-                    value={aptName}
-                    onChange={e => setAptName(e.target.value)}
-                    placeholder="e.g. Ramesh Thapa"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-medium focus:ring-2 focus:ring-indigo-500"
-                    required
+                  <label className="block font-semibold text-[#111827] mb-1.5">
+                    Customer Reported Complaints / Scope
+                  </label>
+                  <textarea
+                    value={aptComplaints}
+                    onChange={e => setAptComplaints(e.target.value)}
+                    placeholder="e.g. 40,000 km general service, check front suspension rattle, AC cooling inspection..."
+                    rows={3}
+                    className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   />
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Phone Number *</label>
-                  <input
-                    value={aptPhone}
-                    onChange={e => setAptPhone(e.target.value)}
-                    placeholder="+977-9841234567"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-mono font-medium focus:ring-2 focus:ring-indigo-500"
-                    required
-                  />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Vehicle Reg # *</label>
-                  <input
-                    value={aptReg}
-                    onChange={e => setAptReg(e.target.value.toUpperCase())}
-                    placeholder="BA 02 CHA 8892"
-                    className="w-full font-mono uppercase font-bold border border-slate-300 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Make / Brand *</label>
-                  <input
-                    value={aptMake}
-                    onChange={e => setAptMake(e.target.value)}
-                    placeholder="e.g. Toyota, Hyundai"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-medium focus:ring-2 focus:ring-indigo-500"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Model *</label>
-                  <input
-                    value={aptModel}
-                    onChange={e => setAptModel(e.target.value)}
-                    placeholder="e.g. RAV4, Creta"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-medium focus:ring-2 focus:ring-indigo-500"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Scheduled Date & Time *</label>
-                  <input
-                    type="datetime-local"
-                    value={aptDate}
-                    onChange={e => setAptDate(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-medium bg-white focus:ring-2 focus:ring-indigo-500"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Service Type *</label>
-                  <select
-                    value={aptService}
-                    onChange={e => setAptService(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="Periodic Maintenance Service">Periodic Maintenance Service</option>
-                    <option value="Running Repair">Running Repair</option>
-                    <option value="Brake & Suspension Overhaul">Brake & Suspension Overhaul</option>
-                    <option value="Engine Diagnostics & Tuning">Engine Diagnostics & Tuning</option>
-                    <option value="Accidental Repair">Accidental Repair</option>
-                    <option value="Wash & Detailing">Wash & Detailing</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Customer Reported Complaints / Scope</label>
-                <textarea
-                  value={aptComplaints}
-                  onChange={e => setAptComplaints(e.target.value)}
-                  placeholder="e.g. 40,000 km general service, check front suspension rattle, AC cooling inspection..."
-                  rows={2}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsNewAptModalOpen(false)}
-                  className="px-3.5 py-2 text-slate-600 hover:text-slate-800 text-xs font-semibold hover:bg-slate-100 rounded-xl transition"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] text-xs font-semibold rounded-xl transition cursor-pointer"
                 >
                   Cancel
                 </button>
-                <div className="flex items-center space-x-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={(e) => handleCreateAppointmentSubmit(e, 'whatsapp')}
-                    className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition"
+                    className="h-9 px-3.5 bg-white hover:bg-[#ECFDF3] text-[#15803D] border border-[#BBF7D0] rounded-xl text-xs font-semibold inline-flex items-center space-x-1.5 transition cursor-pointer"
                     title="Save and open prefilled WhatsApp message"
                   >
                     <Share2 className="w-3.5 h-3.5" />
-                    <span>Book & Share WhatsApp</span>
+                    <span>Book &amp; WhatsApp</span>
                   </button>
                   <button
                     type="button"
                     onClick={(e) => handleCreateAppointmentSubmit(e, 'copy')}
-                    className="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition"
+                    className="h-9 px-3.5 bg-white hover:bg-[#F8F9FB] text-[#111827] border border-[#E5E7EB] rounded-xl text-xs font-semibold inline-flex items-center space-x-1.5 transition cursor-pointer"
                     title="Save and copy SMS message to clipboard"
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    <span>Book & Copy Text</span>
+                    <span>Book &amp; Copy SMS</span>
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition"
+                    className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold shadow-xs transition cursor-pointer"
                   >
                     Book Appointment
                   </button>

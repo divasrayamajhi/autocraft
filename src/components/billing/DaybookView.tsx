@@ -13,6 +13,8 @@ import {
   WorkshopProfile,
 } from '../../types';
 import { FinancialAccountSelector } from '../common/FinancialAccountSelector';
+import { RecordLockBanner } from '../common/RecordLockBanner';
+import { useWorkspaceRecordLock } from '../../context/ConcurrencyContext';
 import {
   Calendar,
   Download,
@@ -182,6 +184,13 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
     );
   }, [cashierDayCloses, selectedDate, selectedCashAccount]);
   const isDayClosed = Boolean(existingDayClose);
+
+  const dayCloseLock = useWorkspaceRecordLock({
+    recordType: 'cashier_day_close',
+    recordId: selectedCashAccount ? `${selectedDate}_${selectedCashAccount.id}` : selectedDate,
+    recordLabel: `Cashier Day Close (${selectedDate}${selectedCashAccount ? ` · ${selectedCashAccount.displayName}` : ''})`,
+    enabled: showDayClosePanel && !isDayClosed,
+  });
 
   // Cash In / Cash Out Entry Modal State (all 12 required fields)
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
@@ -889,6 +898,12 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
+          <RecordLockBanner
+            isLockedByOther={dayCloseLock.isLockedByOther}
+            lockHolder={dayCloseLock.lockHolder}
+            canTakeOver={dayCloseLock.canTakeOver}
+            onTakeOver={dayCloseLock.takeOverLock}
+          />
           {dayCloseError && (
             <div className="bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 rounded-lg text-xs font-medium">
               {dayCloseError}
@@ -1000,7 +1015,8 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
                   }`
                 );
               }}
-              className="px-4 py-2 text-xs font-semibold text-white bg-[#2450e6] hover:bg-blue-700 rounded-lg"
+              disabled={dayCloseLock.isLockedByOther}
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#2450e6] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-lg"
             >
               Confirm Close &amp; Lock Business Day
             </button>
@@ -1381,40 +1397,38 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
 
       {/* MODAL: CASH IN (RECEIPT) / CASH OUT (PAYMENT) VOUCHER ENTRY */}
       {isVoucherModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-2xl w-full border border-[#E2E8F0] overflow-hidden my-auto max-h-[94vh] flex flex-col">
-            <div
-              className={`px-5 py-4 text-white flex items-center justify-between shrink-0 ${
-                vType === 'Cash In' ? 'bg-[#2450e6]' : 'bg-[#2450e6]'
-              }`}
-            >
-              <div className="flex items-center space-x-2.5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-3xl w-full border border-[#E8EBF0] overflow-hidden my-auto max-h-[92vh] flex flex-col">
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center space-x-3.5">
                 <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                    vType === 'Cash In' ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                  className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                    vType === 'Cash In'
+                      ? 'bg-[#ECFDF3] border-[#BBF7D0] text-[#15803D]'
+                      : 'bg-[#FEF2F2] border-[#FECACA] text-[#DC2626]'
                   }`}
                 >
                   {vType === 'Cash In' ? (
-                    <ArrowDownLeft className="w-4 h-4 text-white" />
+                    <ArrowDownLeft className="w-5 h-5" />
                   ) : (
-                    <ArrowUpRight className="w-4 h-4 text-white" />
+                    <ArrowUpRight className="w-5 h-5" />
                   )}
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold">
+                  <h3 className="text-[16px] font-bold text-[#111827]">
                     {vType === 'Cash In'
-                      ? 'Cash In (Receipt Voucher) — Money Received by Cashier'
-                      : 'Cash Out (Payment Voucher) — Money Paid Out by Cashier'}
+                      ? 'Cash In (Receipt Voucher)'
+                      : 'Cash Out (Payment Voucher)'}
                   </h3>
-                  <p className="text-[11px] text-sky-200">
-                    Automatically updates Cashier Drawer balance &amp; posts balanced Double-Entry Journal to GL
+                  <p className="text-xs text-[#6B7280] mt-0.5">
+                    Updates Cashier Drawer balance &amp; posts balanced Double-Entry Journal to GL
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsVoucherModalOpen(false)}
-                className="p-1.5 text-sky-200 hover:text-white rounded-lg"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1422,7 +1436,7 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
 
             <form
               onSubmit={handleSaveCashierVoucher}
-              className="p-5 space-y-4 text-xs overflow-y-auto flex-1"
+              className="p-6 space-y-4 bg-[#F8F9FB] text-xs overflow-y-auto flex-1"
             >
               {/* Field 3: Transaction Type Toggle */}
               <div>
@@ -1671,38 +1685,40 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
 
       {/* MODAL: PRINT INDIVIDUAL CASH RECEIPT / PAYMENT VOUCHER (A4) */}
       {printVoucher && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[#FFFFFF] w-full max-w-3xl rounded-xl shadow-2xl border border-[#E2E8F0] overflow-hidden flex flex-col max-h-[92vh]">
-            <div className="bg-[#2450e6] text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-4xl rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] border border-[#E8EBF0] overflow-hidden flex flex-col max-h-[92vh]">
+            <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold">
+                <h3 className="text-[15px] font-bold text-[#111827]">
                   {printVoucher.transactionType === 'Cash In'
                     ? 'Cash Receipt Voucher (CRV)'
                     : 'Cash Payment Voucher (CPV)'}{' '}
-                  · <span className="font-mono">{printVoucher.voucherNumber}</span>
+                  · <span className="font-mono text-[#6347F5]">{printVoucher.voucherNumber}</span>
                 </h3>
-                <p className="text-[11px] text-sky-200">
-                  {printVoucher.transactionDate} • {printVoucher.bsDate || toNepalBsDate(printVoucher.transactionDate)} BS
+                <p className="text-xs text-[#6B7280] mt-0.5">
+                  {printVoucher.transactionDate} · {printVoucher.bsDate || toNepalBsDate(printVoucher.transactionDate)} BS
                 </p>
               </div>
               <div className="flex items-center space-x-2">
                 <button
+                  type="button"
                   onClick={() =>
                     printElement(
                       printVoucherRef.current,
                       `${printVoucher.transactionType === 'Cash In' ? 'CRV' : 'CPV'}-${printVoucher.voucherNumber}`
                     )
                   }
-                  className="px-4 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5"
+                  className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print A4 / Save PDF</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setPrintVoucher(null)}
-                  className="p-1.5 text-sky-200 hover:text-white rounded-lg"
+                  className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -1834,28 +1850,30 @@ export const DaybookView: React.FC<DaybookViewProps> = ({
 
       {/* A4 Printable Daybook Modal */}
       {isPrintModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-[#FFFFFF] w-full max-w-4xl rounded-xl shadow-2xl border border-[#E2E8F0] overflow-hidden flex flex-col max-h-[92vh]">
-            <div className="bg-[#2450e6] text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-5xl rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] border border-[#E8EBF0] overflow-hidden flex flex-col max-h-[92vh]">
+            <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold">Daily Cashier Daybook &amp; Tax Summary (A4)</h3>
-                <p className="text-[11px] text-sky-200">
-                  {selectedDate} • {selectedBsDateLabel}
+                <h3 className="text-[15px] font-bold text-[#111827]">Daily Cashier Daybook &amp; Tax Summary (A4)</h3>
+                <p className="text-xs text-[#6B7280] mt-0.5">
+                  {selectedDate} · {selectedBsDateLabel}
                 </p>
               </div>
               <div className="flex items-center space-x-2">
                 <button
+                  type="button"
                   onClick={() => printElement(printDaybookRef.current, `Daybook-${selectedDate}`)}
-                  className="px-4 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5"
+                  className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print A4 / Save PDF</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setIsPrintModalOpen(false)}
-                  className="p-1.5 text-sky-200 hover:text-white rounded-lg"
+                  className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>

@@ -303,20 +303,20 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-2xl w-full p-6 border border-[#E2E8F0] text-xs my-8 max-h-[90vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-4xl w-full border border-[#E8EBF0] text-xs my-6 max-h-[92vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3.5 border-b border-[#E2E8F0] shrink-0">
-          <div className="flex items-center space-x-2.5">
-            <div className="p-2 rounded-lg bg-[#2450e6] text-white">
-              <ShoppingBag className="w-4 h-4 text-[#0EA5E9]" />
+        <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2] shrink-0">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+              <ShoppingBag className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-[#0F172A]">
+              <h3 className="text-[16px] font-bold text-[#111827] tracking-tight">
                 New OTC Spares Sales Order &amp; Dispatch
               </h3>
-              <p className="text-[11px] text-[#64748B]">
-                Over-the-counter direct spare parts sale with part-number search, live stock verification, immediate inventory deduction &amp; 13% Nepal VAT.
+              <p className="text-xs text-[#6B7280] mt-0.5">
+                Over-the-counter direct spare parts sale with live stock verification, immediate inventory deduction &amp; 13% Nepal VAT.
               </p>
             </div>
           </div>
@@ -324,29 +324,29 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close OTC Sales Order dialog"
-            className="text-[#64748B] hover:text-[#0F172A] p-1.5 rounded-lg hover:bg-[#F1F5F9] transition"
+            className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Scrollable Form Content */}
-        <div className="overflow-y-auto pr-1 py-4 space-y-4 shrink grow">
+        <div className="overflow-y-auto p-6 bg-[#F8F9FB] space-y-5 shrink grow">
           {formError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-[#DC2626] flex items-start space-x-2 text-xs font-semibold">
+            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl text-[#DC2626] flex items-start gap-2 text-xs font-semibold">
               <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
               <span>{formError}</span>
             </div>
           )}
 
           {/* Customer & Discount Option (% or Amount) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-5 bg-white rounded-xl border border-[#E8EBF0]">
             <div>
-              <label className="block font-semibold text-[#0F172A] mb-1">Customer Selection</label>
+              <label className="block text-xs font-semibold text-[#374151] mb-1">Customer Selection</label>
               <select
                 value={selectedCustomerId}
                 onChange={(e) => handleCustomerChange(e.target.value)}
-                className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] font-medium focus:ring-2 focus:ring-[#2450e6]"
+                className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
               >
                 <option value="walkin">Walk-in Retail Buyer (Cash / Fonepay)</option>
                 {customers.map((c) => (
@@ -358,22 +358,22 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-[#0F172A] mb-1 flex items-center space-x-1">
-                <Percent className="w-3.5 h-3.5 text-[#0284C7]" />
+              <label className="block text-xs font-semibold text-[#374151] mb-1 flex items-center gap-1">
+                <Percent className="w-3.5 h-3.5 text-[#6347F5]" />
                 <span>Discount Option (Percent or Amount)</span>
               </label>
-              <div className="flex items-stretch space-x-1.5">
-                <div className="inline-flex rounded-lg border border-[#CBD5E1] bg-white p-0.5 shrink-0">
+              <div className="flex items-stretch gap-2">
+                <div className="inline-flex rounded-xl border border-[#E5E7EB] bg-[#F8F9FB] p-0.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => {
                       setDiscountType('percent');
                       setDiscountValue((v) => Math.min(100, Math.max(0, v)));
                     }}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                    className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
                       discountType === 'percent'
-                        ? 'bg-[#2450e6] text-white'
-                        : 'text-[#64748B] hover:text-[#0F172A]'
+                        ? 'bg-[#6347F5] text-white'
+                        : 'text-[#6B7280] hover:text-[#111827]'
                     }`}
                   >
                     %
@@ -381,10 +381,10 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setDiscountType('amount')}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                    className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
                       discountType === 'amount'
-                        ? 'bg-[#2450e6] text-white'
-                        : 'text-[#64748B] hover:text-[#0F172A]'
+                        ? 'bg-[#6347F5] text-white'
+                        : 'text-[#6B7280] hover:text-[#111827]'
                     }`}
                   >
                     NPR
@@ -405,7 +405,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                     }
                   }}
                   placeholder={discountType === 'percent' ? '0% discount' : '0 NPR discount'}
-                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none bg-[#FFFFFF] font-mono font-bold text-[#0F172A] focus:ring-2 focus:ring-[#2450e6]"
+                  className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-mono font-bold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                 />
               </div>
             </div>
@@ -413,34 +413,34 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
             {selectedCustomerId === 'walkin' && (
               <>
                 <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Walk-in Customer Name</label>
+                  <label className="block text-xs font-semibold text-[#374151] mb-1">Walk-in Customer Name</label>
                   <input
                     value={walkinName}
                     onChange={(e) => setWalkinName(e.target.value)}
                     placeholder="Customer Name"
-                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] focus:ring-2 focus:ring-[#2450e6]"
+                    className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Customer Mobile #</label>
+                  <label className="block text-xs font-semibold text-[#374151] mb-1">Customer Mobile #</label>
                   <input
                     value={walkinPhone}
                     onChange={(e) => setWalkinPhone(e.target.value)}
                     placeholder="+977-98XXXXXXXX"
-                    className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] font-mono focus:ring-2 focus:ring-[#2450e6]"
+                    className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   />
                 </div>
               </>
             )}
 
             <div className="md:col-span-2">
-              <label className="block font-semibold text-[#0F172A] mb-1">
+              <label className="block text-xs font-semibold text-[#374151] mb-1">
                 {isIrdMode ? 'Tax Invoice Settlement / Payment Mode' : 'Counter Settlement / Payment Mode'}
               </label>
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value as NepalPaymentMethod | 'Credit')}
-                className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] font-semibold text-[#0F172A] focus:ring-2 focus:ring-[#2450e6]"
+                className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-semibold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
               >
                 <option value="Cash">Cash at Counter (Paid Immediately)</option>
                 <option value="Fonepay">Fonepay Dynamic QR (Paid Immediately)</option>
@@ -452,16 +452,16 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
               </select>
             </div>
 
-            <div className="md:col-span-2 pt-2 border-t border-[#E2E8F0] space-y-2.5">
-              <label className="flex items-center space-x-2 cursor-pointer select-none">
+            <div className="md:col-span-2 pt-3 border-t border-[#ECEEF2] space-y-3">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={billToCompany}
                   onChange={(e) => setBillToCompany(e.target.checked)}
-                  className="w-4 h-4 rounded border-[#CBD5E1] text-[#0EA5E9] focus:ring-[#2450e6]"
+                  className="w-4 h-4 rounded border-[#D1D5DB] text-[#6347F5] focus:ring-[#6347F5]"
                 />
-                <Building2 className="w-4 h-4 text-[#2450e6]" />
-                <span className="font-bold text-[#0F172A]">
+                <Building2 className="w-4 h-4 text-[#6347F5]" />
+                <span className="font-semibold text-[#111827]">
                   {isIrdMode
                     ? 'Bill Tax Invoice in Company Name (Corporate VAT / PAN Bill)'
                     : 'Prepare Estimate in Company Name (Corporate Details)'}
@@ -469,41 +469,41 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
               </label>
 
               {billToCompany && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-[#FFFFFF] p-3 rounded-lg border border-[#CBD5E1]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#F8F9FB] p-4 rounded-xl border border-[#E8EBF0]">
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold text-[#0F172A] mb-1">Company Name *</label>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Company Name *</label>
                     <input
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
                       placeholder="e.g. Himalayan Traders Pvt. Ltd."
-                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-[#2450e6]"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#0F172A] mb-1">VAT / PAN Number *</label>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">VAT / PAN Number *</label>
                     <input
                       value={companyPanVat}
                       onChange={(e) => setCompanyPanVat(e.target.value)}
                       placeholder="e.g. 601234567"
-                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 font-mono outline-none focus:ring-2 focus:ring-[#2450e6]"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 font-mono outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#0F172A] mb-1">Company Phone *</label>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Company Phone *</label>
                     <input
                       value={companyPhone}
                       onChange={(e) => setCompanyPhone(e.target.value)}
                       placeholder="+977-1-4220192"
-                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 font-mono outline-none focus:ring-2 focus:ring-[#2450e6]"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 font-mono outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold text-[#0F172A] mb-1">Company Address *</label>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Company Address *</label>
                     <input
                       value={companyAddress}
                       onChange={(e) => setCompanyAddress(e.target.value)}
                       placeholder="e.g. Durbar Marg, Kathmandu"
-                      className="w-full border border-[#E2E8F0] rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-[#2450e6]"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                     />
                   </div>
                 </div>
@@ -512,17 +512,17 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
           </div>
 
           {/* Search-First Spare Part Selection by Part Number / SKU */}
-          <div className="p-3.5 bg-[#F0F9FF] rounded-xl border border-[#BAE6FD] space-y-3">
+          <div className="p-5 bg-white rounded-xl border border-[#E8EBF0] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold text-[#2450e6]">Select Spares &amp; Add to OTC Dispatch</span>
-              <span className="text-[11px] text-[#0284C7] font-medium">
+              <span className="font-bold text-[#111827]">Select Spares &amp; Add to OTC Dispatch</span>
+              <span className="text-[11px] text-[#6B7280] font-medium">
                 Search by Part Number or SKU, then click Add
               </span>
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={partSearchInput}
@@ -534,14 +534,14 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                     }
                   }}
                   placeholder="Enter Part Number, SKU, OEM #, or Part Name..."
-                  className="w-full border border-[#CBD5E1] rounded-lg pl-9 pr-3 py-2 outline-none bg-[#FFFFFF] font-mono text-xs text-[#0F172A] placeholder:font-sans focus:ring-2 focus:ring-[#2450e6]"
+                  className="w-full border border-[#E5E7EB] rounded-xl pl-9 pr-3 py-2 outline-none bg-white font-mono text-xs text-[#111827] placeholder:font-sans focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                 />
               </div>
-              <div className="flex items-center space-x-1.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={handleSearchParts}
-                  className="px-4 py-2 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg font-bold flex items-center space-x-1.5 transition whitespace-nowrap"
+                  className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer"
                 >
                   <Search className="w-3.5 h-3.5" />
                   <span>Search</span>
@@ -550,7 +550,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                   <button
                     type="button"
                     onClick={handleClearSearch}
-                    className="px-3 py-2 bg-white border border-[#CBD5E1] text-[#64748B] hover:text-[#0F172A] hover:bg-[#F8FAFC] rounded-lg font-semibold transition whitespace-nowrap"
+                    className="h-9 px-3.5 bg-white border border-[#E5E7EB] text-[#6B7280] hover:text-[#111827] hover:bg-[#F8F9FB] rounded-xl font-semibold transition whitespace-nowrap cursor-pointer"
                   >
                     Clear
                   </button>
@@ -560,30 +560,30 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
 
             {/* Search Results Displayed Below with Add Button on Right */}
             {!hasSearchedParts ? (
-              <div className="p-3 bg-white/80 border border-dashed border-[#BAE6FD] rounded-lg text-[11px] text-[#64748B] text-center">
+              <div className="p-3.5 bg-[#F8F9FB] border border-dashed border-[#D1D5DB] rounded-xl text-[11px] text-[#6B7280] text-center">
                 Enter a Part Number or SKU above and click <strong>Search</strong> to view matching spares and add them to this OTC dispatch.
               </div>
             ) : searchResults.length === 0 ? (
-              <div className="p-3 bg-white border border-amber-200 rounded-lg text-[11px] text-[#B45309] flex items-center space-x-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-[#F59E0B]" />
+              <div className="p-3.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl text-[11px] text-[#B45309] flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-[#D97706]" />
                 <span>
                   No spare parts found matching <strong>&ldquo;{partSearchTerm}&rdquo;</strong>. Verify the Part Number or SKU and try again.
                 </span>
               </div>
             ) : (
-              <div className="bg-white border border-[#CBD5E1] rounded-lg overflow-hidden">
-                <div className="px-3 py-1.5 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between text-[11px] text-[#64748B]">
+              <div className="bg-white border border-[#E8EBF0] rounded-xl overflow-hidden">
+                <div className="px-3.5 py-2 bg-[#F8F9FB] border-b border-[#ECEEF2] flex items-center justify-between text-[11px] text-[#6B7280]">
                   <span>
-                    Showing <strong className="text-[#0F172A]">{searchResults.length}</strong> matching spare part{searchResults.length !== 1 ? 's' : ''}
+                    Showing <strong className="text-[#111827]">{searchResults.length}</strong> matching spare part{searchResults.length !== 1 ? 's' : ''}
                     {partSearchTerm ? ` for "${partSearchTerm}"` : ' (all stock)'}
                   </span>
                   {discountAmount > 0 && (
-                    <span className="font-semibold text-[#16A34A]">
+                    <span className="font-semibold text-[#15803D]">
                       Discount: {discountType === 'percent' ? `${clampedDiscountVal}%` : `NPR ${discountAmount.toLocaleString()}`} at Checkout
                     </span>
                   )}
                 </div>
-                <div className="divide-y divide-[#E2E8F0] max-h-56 overflow-y-auto scrollbar-clean">
+                <div className="divide-y divide-[#ECEEF2] max-h-56 overflow-y-auto scrollbar-clean">
                   {searchResults.map((part) => {
                     const rowQty = rowQtyById[part.id] ?? 1;
                     const inCartQty = getInCartQty(part.id);
@@ -599,45 +599,45 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                     return (
                       <div
                         key={part.id}
-                        className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-[#F8FAFC] transition"
+                        className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-[#F8F9FB] transition"
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono font-bold text-[#2450e6] bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded text-[10px]">
+                            <span className="font-mono font-semibold text-[#6347F5] bg-[#F4F2FF] border border-[#E4DEFF] px-1.5 py-0.5 rounded-md text-[10px]">
                               Part #: {part.partNumber || part.sku}
                             </span>
                             {part.sku && part.sku !== part.partNumber && (
-                              <span className="font-mono text-[10px] text-[#64748B]">
+                              <span className="font-mono text-[10px] text-[#6B7280]">
                                 SKU: {part.sku}
                               </span>
                             )}
-                            <span className="font-bold text-[#0F172A] text-xs truncate">
+                            <span className="font-bold text-[#111827] text-xs truncate">
                               {part.name}
                             </span>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                            <span className="font-mono font-bold text-[#0F172A]">
+                            <span className="font-mono font-bold text-[#111827]">
                               NPR {part.sellingPrice.toLocaleString()} / {part.unit}
                             </span>
-                            <span>·</span>
+                            <span className="text-[#9CA3AF]">·</span>
                             {isOut ? (
-                              <span className="text-[#DC2626] font-bold inline-flex items-center space-x-1">
+                              <span className="text-[#DC2626] font-semibold inline-flex items-center gap-1">
                                 <AlertCircle className="w-3 h-3" />
                                 <span>Out of Stock (0 {part.unit})</span>
                               </span>
                             ) : isInsufficient ? (
-                              <span className="text-[#DC2626] font-bold inline-flex items-center space-x-1">
+                              <span className="text-[#DC2626] font-semibold inline-flex items-center gap-1">
                                 <AlertCircle className="w-3 h-3" />
                                 <span>Low in Stock — Only {availableStock} {part.unit} avail</span>
                               </span>
                             ) : isLowWarn ? (
-                              <span className="text-[#B45309] font-semibold inline-flex items-center space-x-1">
-                                <AlertTriangle className="w-3 h-3 text-[#F59E0B]" />
+                              <span className="text-[#B45309] font-semibold inline-flex items-center gap-1">
+                                <AlertTriangle className="w-3 h-3 text-[#D97706]" />
                                 <span>Low Stock ({availableStock} {part.unit} avail · {Math.max(0, remainingAfter)} left)</span>
                               </span>
                             ) : (
-                              <span className="text-[#16A34A] font-semibold inline-flex items-center space-x-1">
+                              <span className="text-[#15803D] font-semibold inline-flex items-center gap-1">
                                 <PackageCheck className="w-3 h-3" />
                                 <span>In Stock ({availableStock} {part.unit} avail)</span>
                               </span>
@@ -646,9 +646,9 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                         </div>
 
                         {/* Right Side: Quantity + Add Button */}
-                        <div className="flex items-center space-x-2 shrink-0">
-                          <div className="flex items-center space-x-1">
-                            <span className="text-[10px] font-semibold text-[#64748B]">Qty</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-semibold text-[#6B7280]">Qty</span>
                             <input
                               type="number"
                               min={1}
@@ -661,12 +661,12 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                                 }));
                                 setFormError(null);
                               }}
-                              className={`w-16 font-mono border rounded-lg px-2 py-1.5 outline-none bg-[#FFFFFF] text-center font-bold focus:ring-2 ${
+                              className={`w-16 font-mono border rounded-xl px-2 py-1.5 outline-none bg-white text-center font-bold focus:ring-2 ${
                                 isOut || isInsufficient
-                                  ? 'border-[#DC2626] text-[#DC2626] focus:ring-[#DC2626]'
+                                  ? 'border-[#DC2626] text-[#DC2626] focus:ring-[#DC2626]/20'
                                   : isLowWarn
-                                    ? 'border-[#F59E0B] text-[#B45309] focus:ring-[#F59E0B]'
-                                    : 'border-[#CBD5E1] text-[#0F172A] focus:ring-[#2450e6]'
+                                    ? 'border-[#F59E0B] text-[#B45309] focus:ring-[#F59E0B]/20'
+                                    : 'border-[#E5E7EB] text-[#111827] focus:border-[#6347F5] focus:ring-[#6347F5]/15'
                               }`}
                             />
                           </div>
@@ -674,10 +674,10 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                             type="button"
                             onClick={() => handleAddPartToCart(part)}
                             disabled={!canAdd}
-                            className={`px-3.5 py-1.5 rounded-lg font-bold flex items-center space-x-1 transition whitespace-nowrap ${
+                            className={`h-8 px-3.5 rounded-xl font-semibold flex items-center gap-1 transition whitespace-nowrap ${
                               canAdd
-                                ? 'bg-[#2450e6] hover:bg-[#1d42c4] text-white'
-                                : 'bg-[#CBD5E1] text-[#64748B] cursor-not-allowed'
+                                ? 'bg-[#6347F5] hover:bg-[#5236E0] text-white cursor-pointer'
+                                : 'bg-[#E5E7EB] text-[#9CA3AF] cursor-not-allowed'
                             }`}
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -693,20 +693,20 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
           </div>
 
           {/* Cart Items Table */}
-          <div>
-            <div className="flex justify-between items-center mb-1.5">
-              <span className="font-bold text-[#0F172A]">Order Items ({cartItems.length})</span>
-              <span className="text-[#64748B] text-[11px]">Nepal VAT 13% Calculated at Checkout</span>
+          <div className="bg-white rounded-xl border border-[#E8EBF0] p-5 space-y-3">
+            <div className="flex justify-between items-center">
+              <span className="font-bold text-[#111827]">Order Items ({cartItems.length})</span>
+              <span className="text-[#6B7280] text-[11px]">Nepal VAT 13% Calculated at Checkout</span>
             </div>
 
             {cartItems.length === 0 ? (
-              <div className="p-6 text-center border-2 border-dashed border-[#E2E8F0] rounded-xl text-[#64748B]">
+              <div className="p-6 text-center border border-dashed border-[#D1D5DB] bg-[#F8F9FB] rounded-xl text-[#6B7280]">
                 No spare parts added to this OTC order yet. Search by Part Number above and click &ldquo;Add&rdquo;.
               </div>
             ) : (
-              <div className="border border-[#E2E8F0] rounded-xl overflow-hidden">
+              <div className="border border-[#E8EBF0] rounded-xl overflow-hidden">
                 <table className="w-full text-left">
-                  <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] font-semibold text-[#64748B]">
+                  <thead className="bg-[#F8F9FB] border-b border-[#ECEEF2] font-semibold text-[#6B7280]">
                     <tr>
                       <th className="p-2.5">Item / Part #</th>
                       <th className="p-2.5 text-center">Qty</th>
@@ -716,7 +716,7 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                       <th className="p-2.5 text-center">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]">
+                  <tbody className="divide-y divide-[#ECEEF2]">
                     {cartItems.map((item, idx) => {
                       const livePart = parts.find((p) => p.id === item.partId);
                       const stockAfter = (livePart?.currentStock ?? 0) - item.quantity;
@@ -724,36 +724,36 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                       const hitsReorder = !exceeds && stockAfter <= (livePart?.minReorderLevel ?? 5);
 
                       return (
-                        <tr key={idx} className="hover:bg-[#F8FAFC]">
+                        <tr key={idx} className="hover:bg-[#F8F9FB]">
                           <td className="p-2.5">
-                            <span className="font-bold text-[#0F172A] block">{item.partName}</span>
-                            <span className="text-[#64748B] font-mono text-[10px]">{item.sku}</span>
+                            <span className="font-semibold text-[#111827] block">{item.partName}</span>
+                            <span className="text-[#6B7280] font-mono text-[10px]">{item.sku}</span>
                           </td>
-                          <td className="p-2.5 text-center font-mono font-bold">{item.quantity}</td>
+                          <td className="p-2.5 text-center font-mono font-bold text-[#111827]">{item.quantity}</td>
                           <td className="p-2.5 text-center">
                             {exceeds ? (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-50 text-[#DC2626] border border-red-200">
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]">
                                 Low in Stock ({livePart?.currentStock ?? 0})
                               </span>
                             ) : hitsReorder ? (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-[#B45309] border border-amber-200">
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
                                 Low After Sale ({stockAfter} left)
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-[#16A34A] border border-emerald-200">
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#ECFDF3] text-[#15803D] border border-[#BBF7D0]">
                                 In Stock ({stockAfter} left)
                               </span>
                             )}
                           </td>
-                          <td className="p-2.5 text-right font-mono">NPR {item.unitPrice.toLocaleString()}</td>
-                          <td className="p-2.5 text-right font-mono font-bold text-[#0F172A]">
+                          <td className="p-2.5 text-right font-mono text-[#374151]">NPR {item.unitPrice.toLocaleString()}</td>
+                          <td className="p-2.5 text-right font-mono font-bold text-[#111827]">
                             NPR {item.total.toLocaleString()}
                           </td>
                           <td className="p-2.5 text-center">
                             <button
                               type="button"
                               onClick={() => handleRemoveFromCart(idx)}
-                              className="text-[#64748B] hover:text-[#DC2626] p-1 transition-colors"
+                              className="text-[#9CA3AF] hover:text-[#DC2626] p-1 transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -769,10 +769,10 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
 
           {/* Pricing Totals */}
           {cartItems.length > 0 && (
-            <div className="p-3.5 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0] space-y-1.5 font-medium">
-              <div className="flex justify-between text-[#64748B]">
+            <div className="p-5 bg-white rounded-xl border border-[#E8EBF0] space-y-1.5 font-medium">
+              <div className="flex justify-between text-[#6B7280]">
                 <span>Gross Subtotal:</span>
-                <span className="font-mono">NPR {grossSubtotal.toLocaleString()}</span>
+                <span className="font-mono text-[#111827]">NPR {grossSubtotal.toLocaleString()}</span>
               </div>
               {discountAmount > 0 && (
                 <div className="flex justify-between text-[#DC2626] font-semibold">
@@ -782,28 +782,28 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
                   <span className="font-mono">- NPR {discountAmount.toLocaleString()}</span>
                 </div>
               )}
-              <div className="flex justify-between text-[#64748B]">
+              <div className="flex justify-between text-[#6B7280]">
                 <span>Taxable Subtotal:</span>
-                <span className="font-mono text-[#0F172A] font-semibold">NPR {subtotal.toLocaleString()}</span>
+                <span className="font-mono text-[#111827] font-semibold">NPR {subtotal.toLocaleString()}</span>
               </div>
-              <div className="flex justify-between text-[#64748B]">
+              <div className="flex justify-between text-[#6B7280]">
                 <span>Nepal VAT (13%):</span>
-                <span className="font-mono text-[#0284C7] font-semibold">+ NPR {vatAmount.toLocaleString()}</span>
+                <span className="font-mono text-[#6347F5] font-semibold">+ NPR {vatAmount.toLocaleString()}</span>
               </div>
-              <div className="flex justify-between text-[#0F172A] font-bold text-sm pt-2 border-t border-[#E2E8F0]">
+              <div className="flex justify-between text-[#111827] font-bold text-sm pt-2.5 border-t border-[#ECEEF2]">
                 <span>Grand Total:</span>
-                <span className="font-mono text-[#2450e6]">NPR {grandTotal.toLocaleString()}</span>
+                <span className="font-mono text-[#6347F5]">NPR {grandTotal.toLocaleString()}</span>
               </div>
             </div>
           )}
         </div>
 
         {/* Modal Footer */}
-        <div className="pt-3.5 border-t border-[#E2E8F0] flex items-center justify-between shrink-0">
+        <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex items-center justify-between shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-white border border-[#E2E8F0] rounded-lg font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+            className="h-9 px-4 bg-white border border-[#E5E7EB] rounded-xl font-semibold text-[#374151] hover:bg-[#F8F9FB] transition cursor-pointer"
           >
             Cancel
           </button>
@@ -811,10 +811,10 @@ export const OtcOrderModal: React.FC<OtcOrderModalProps> = ({
             type="button"
             onClick={handleSubmit}
             disabled={cartItems.length === 0 || cartStockViolations.length > 0}
-            className={`px-5 py-2 rounded-lg font-bold text-white flex items-center space-x-1.5 transition-all whitespace-nowrap ${
+            className={`h-9 px-5 rounded-xl font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap shadow-xs ${
               cartItems.length === 0 || cartStockViolations.length > 0
-                ? 'bg-[#CBD5E1] text-[#64748B] cursor-not-allowed'
-                : 'bg-[#2450e6] hover:bg-[#1d42c4]'
+                ? 'bg-[#E5E7EB] text-[#9CA3AF] cursor-not-allowed'
+                : 'bg-[#6347F5] hover:bg-[#5236E0] text-white cursor-pointer'
             }`}
           >
             <CheckCircle2 className="w-4 h-4" />

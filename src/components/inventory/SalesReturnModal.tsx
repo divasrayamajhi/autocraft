@@ -258,355 +258,358 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-6 border border-slate-200 text-xs my-6 flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-4xl w-full border border-[#E8EBF0] text-xs my-6 flex flex-col max-h-[92vh] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
-          <div className="flex items-center space-x-2.5">
-            <div className="p-2.5 rounded-xl bg-rose-100 text-rose-700">
+        <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2] shrink-0">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] flex items-center justify-center shrink-0">
               <RotateCcw className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900 flex items-center space-x-2">
+              <h3 className="text-[16px] font-bold text-[#111827] tracking-tight flex items-center gap-2.5">
                 <span>Process Spare Parts Sales Return</span>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]">
                   {isIrdMode ? 'IRD Credit Note' : 'Manual Credit Note'}
                 </span>
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-[#6B7280] mt-0.5">
                 {isIrdMode
                   ? 'Authorize customer return, reverse 13% VAT, restock physical inventory, and issue official Nepal IRD Credit Note.'
                   : 'Authorize customer return, restock physical inventory, and log audited Non-IRD return adjustment in Sales & Billing.'}
               </p>
             </div>
           </div>
-          <button 
+          <button
             type="button"
-            onClick={onClose} 
-            className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition"
+            onClick={onClose}
+            aria-label="Close sales return modal"
+            className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit} className="overflow-y-auto pr-1 py-3 space-y-4 shrink grow">
-          {/* Source Selection Segment */}
-          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-slate-800 flex items-center space-x-1.5">
-                <FileText className="w-4 h-4 text-indigo-600" />
-                <span>Reference Invoice / Sales Order</span>
-              </span>
-              <div className="flex space-x-1 bg-slate-200/80 p-0.5 rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => setReturnSource('existing_order')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
-                    returnSource === 'existing_order' 
-                      ? 'bg-white text-indigo-900 shadow-xs' 
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Link Existing Order / Bill
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReturnSource('manual')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
-                    returnSource === 'manual' 
-                      ? 'bg-white text-indigo-900 shadow-xs' 
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Manual / Walk-in Receipt
-                </button>
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="overflow-y-auto p-6 bg-[#F8F9FB] space-y-5 flex-1">
+            {/* Source Selection Segment */}
+            <div className="p-5 bg-white rounded-xl border border-[#E8EBF0] space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#F1F3F7]">
+                <span className="font-bold text-[#111827] flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-[#6347F5]" />
+                  <span>Reference Invoice / Sales Order</span>
+                </span>
+                <div className="flex gap-1 bg-[#F8F9FB] border border-[#E5E7EB] p-0.5 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setReturnSource('existing_order')}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                      returnSource === 'existing_order'
+                        ? 'bg-white text-[#111827] shadow-2xs border border-[#E8EBF0]'
+                        : 'text-[#6B7280] hover:text-[#111827]'
+                    }`}
+                  >
+                    Link Existing Order / Bill
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReturnSource('manual')}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                      returnSource === 'manual'
+                        ? 'bg-white text-[#111827] shadow-2xs border border-[#E8EBF0]'
+                        : 'text-[#6B7280] hover:text-[#111827]'
+                    }`}
+                  >
+                    Manual / Walk-in Receipt
+                  </button>
+                </div>
               </div>
-            </div>
 
-            {returnSource === 'existing_order' ? (
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Select Order or Invoice to Return Against:
-                </label>
-                <select
-                  value={selectedOrderId}
-                  onChange={(e) => handleSelectOrder(e.target.value)}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-mono text-xs focus:ring-2 focus:ring-indigo-500 font-medium"
-                  required
-                >
-                  <option value="">-- Choose Sales Order or Tax Invoice --</option>
-                  <optgroup label="OTC Sales Orders">
-                    {salesOrders.map(o => (
-                      <option key={o.id} value={o.id}>
-                        {o.orderNumber} • {o.customerName} • NPR {o.grandTotal.toLocaleString()} ({o.items?.length || 0} items)
-                      </option>
-                    ))}
-                  </optgroup>
-                  {invoices.length > 0 && (
-                    <optgroup label="Workshop Tax Invoices">
-                      {invoices.filter(i => i.type !== 'Credit Note').map(i => (
-                        <option key={i.id} value={i.id}>
-                          {i.invoiceNumber} • {i.customerName} ({i.vehicleReg}) • NPR {i.grandTotal.toLocaleString()}
+              {returnSource === 'existing_order' ? (
+                <div>
+                  <label className="block text-xs font-semibold text-[#374151] mb-1">
+                    Select Order or Invoice to Return Against
+                  </label>
+                  <select
+                    value={selectedOrderId}
+                    onChange={(e) => handleSelectOrder(e.target.value)}
+                    className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-mono text-xs text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-medium"
+                    required
+                  >
+                    <option value="">-- Choose Sales Order or Tax Invoice --</option>
+                    <optgroup label="OTC Sales Orders">
+                      {salesOrders.map(o => (
+                        <option key={o.id} value={o.id}>
+                          {o.orderNumber} • {o.customerName} • NPR {o.grandTotal.toLocaleString()} ({o.items?.length || 0} items)
                         </option>
                       ))}
                     </optgroup>
-                  )}
-                </select>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {invoices.length > 0 && (
+                      <optgroup label="Workshop Tax Invoices">
+                        {invoices.filter(i => i.type !== 'Credit Note').map(i => (
+                          <option key={i.id} value={i.id}>
+                            {i.invoiceNumber} • {i.customerName} ({i.vehicleReg}) • NPR {i.grandTotal.toLocaleString()}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Original Invoice #</label>
+                    <input
+                      value={originalInvoiceNumber}
+                      onChange={(e) => setOriginalInvoiceNumber(e.target.value)}
+                      placeholder="e.g. INV-81-OTC-1092"
+                      className="w-full font-mono border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-bold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Customer Selection</label>
+                    <select
+                      value={selectedCustomerId}
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        setSelectedCustomerId(id);
+                        if (id !== 'walkin') {
+                          const found = customers.find(c => c.id === id);
+                          if (found) {
+                            setCustomerName(found.name);
+                            setCustomerPhone(found.phone);
+                          }
+                        } else {
+                          setCustomerName('Walk-in Customer (Kathmandu)');
+                          setCustomerPhone('');
+                        }
+                      }}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    >
+                      <option value="walkin">Walk-in Customer</option>
+                      {customers.map(c => (
+                        <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {/* Customer Summary Card */}
+              <div className="p-3 bg-[#F8F9FB] rounded-xl border border-[#ECEEF2] grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Original Invoice #</label>
+                  <span className="text-[#6B7280] block text-[11px] font-semibold mb-1">Customer Name</span>
                   <input
-                    value={originalInvoiceNumber}
-                    onChange={(e) => setOriginalInvoiceNumber(e.target.value)}
-                    placeholder="e.g. INV-81-OTC-1092"
-                    className="w-full font-mono border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-bold"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    className="w-full bg-white border border-[#E5E7EB] rounded-lg px-2.5 py-1.5 font-semibold text-[#111827] outline-none focus:border-[#6347F5]"
+                    placeholder="Customer Full Name"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Customer Selection</label>
-                  <select
-                    value={selectedCustomerId}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      setSelectedCustomerId(id);
-                      if (id !== 'walkin') {
-                        const found = customers.find(c => c.id === id);
-                        if (found) {
-                          setCustomerName(found.name);
-                          setCustomerPhone(found.phone);
-                        }
-                      } else {
-                        setCustomerName('Walk-in Customer (Kathmandu)');
-                        setCustomerPhone('');
-                      }
-                    }}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
-                  >
-                    <option value="walkin">Walk-in Customer</option>
-                    {customers.map(c => (
-                      <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>
-                    ))}
-                  </select>
+                  <span className="text-[#6B7280] block text-[11px] font-semibold mb-1">Contact Phone</span>
+                  <input
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    className="w-full bg-white border border-[#E5E7EB] rounded-lg px-2.5 py-1.5 font-mono text-[#374151] outline-none focus:border-[#6347F5]"
+                    placeholder="+977-98..."
+                  />
                 </div>
               </div>
-            )}
+            </div>
 
-            {/* Customer Summary Card */}
-            <div className="p-2.5 bg-white rounded-lg border border-slate-200 grid grid-cols-2 gap-2 text-[11px]">
+            {/* Returned Items Table */}
+            <div className="p-5 bg-white rounded-xl border border-[#E8EBF0] space-y-3.5">
+              <div className="flex items-center justify-between pb-2.5 border-b border-[#F1F3F7]">
+                <div>
+                  <span className="font-bold text-[#111827] block">Items Being Returned for Restock &amp; Refund</span>
+                  <span className="text-[11px] text-[#6B7280]">
+                    Select parts to return, verify quantities, and specify restocking shelf locations.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddItem}
+                  className="h-8 px-3 bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA] rounded-xl text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Item</span>
+                </button>
+              </div>
+
+              <div className="space-y-2.5">
+                {returnItems.map((item, index) => (
+                  <div key={index} className="p-3.5 bg-[#F8F9FB] rounded-xl border border-[#E8EBF0] space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-[#111827] text-xs">Item #{index + 1}</span>
+                      {returnItems.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveItem(index)}
+                          className="text-[#9CA3AF] hover:text-[#DC2626] p-1 cursor-pointer"
+                          title="Remove item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                      <div className="sm:col-span-6">
+                        <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">Part Catalog</label>
+                        <select
+                          value={item.partId}
+                          onChange={(e) => handleItemChange(index, 'partId', e.target.value)}
+                          className="w-full border border-[#E5E7EB] rounded-xl px-2.5 py-1.5 outline-none bg-white font-mono text-xs text-[#111827] focus:border-[#6347F5]"
+                        >
+                          {parts.map(p => (
+                            <option key={p.id} value={p.id}>
+                              {p.sku} - {p.name} (Stock: {p.currentStock} {p.unit})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">
+                          Return Qty {item.maxQuantity ? `(Max ${item.maxQuantity})` : ''}
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max={item.maxQuantity || 999}
+                          value={item.quantity}
+                          onChange={(e) => handleItemChange(index, 'quantity', parseInt(e.target.value, 10) || 1)}
+                          className="w-full border border-[#E5E7EB] rounded-xl px-2 py-1.5 outline-none bg-white text-center font-bold font-mono text-[#111827] focus:border-[#6347F5]"
+                          required
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">Rate (NPR)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={item.unitPrice}
+                          onChange={(e) => handleItemChange(index, 'unitPrice', parseFloat(e.target.value) || 0)}
+                          className="w-full border border-[#E5E7EB] rounded-xl px-2 py-1.5 outline-none bg-white text-right font-mono text-[#111827] focus:border-[#6347F5]"
+                          required
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2 text-right">
+                        <label className="block text-[11px] font-semibold text-[#6B7280] mb-1">Total Refund</label>
+                        <span className="font-mono font-bold text-[#DC2626] text-xs block py-1.5">
+                          Rs. {item.refundAmount.toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-[#6B7280]">
+                      <span>Restock Target Shelf:</span>
+                      <input
+                        value={item.restockBin || ''}
+                        onChange={(e) => handleItemChange(index, 'restockBin', e.target.value)}
+                        placeholder="e.g. Bin-A1-04"
+                        className="bg-white border border-[#E5E7EB] rounded-lg px-2 py-0.5 font-mono text-[11px] w-28 uppercase text-[#111827] focus:border-[#6347F5] outline-none"
+                      />
+                      <span className="text-[#9CA3AF]">• Includes 13% VAT: Rs. {item.vatAmount.toLocaleString()}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Reason & Refund Method */}
+            <div className="p-5 bg-white rounded-xl border border-[#E8EBF0] grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">Customer Name</span>
-                <input
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  className="font-bold text-slate-800 bg-transparent outline-none w-full border-b border-transparent focus:border-indigo-400"
-                  placeholder="Customer Full Name"
+                <label className="block text-xs font-semibold text-[#374151] mb-1">Return Reason Category</label>
+                <select
+                  value={reasonCategory}
+                  onChange={(e) => setReasonCategory(e.target.value)}
+                  className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                >
+                  <option value="Wrong SKU purchased / customer exchange">Wrong SKU purchased / customer exchange</option>
+                  <option value="Customer cancelled repair / change of mind">Customer cancelled repair / change of mind</option>
+                  <option value="Excess unneeded quantity returned from job">Excess unneeded quantity returned from job</option>
+                  <option value="Defective on unboxing (supplier claim / RMA)">Defective on unboxing (supplier claim / RMA)</option>
+                  <option value="Part compatibility mismatch with vehicle">Part compatibility mismatch with vehicle</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#374151] mb-1">Refund Settlement Mode</label>
+                <select
+                  value={refundPaymentMode}
+                  onChange={(e) => setRefundPaymentMode(e.target.value as any)}
+                  className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                >
+                  <option value="Cash">Cash Payout from Workshop Till</option>
+                  <option value="Bank Transfer / FonePay">Bank Transfer / FonePay</option>
+                  <option value="Customer Account Credit">Customer Account Credit Note Ledger</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-[#374151] mb-1">Inspection &amp; Quality Assessment Notes</label>
+                <textarea
+                  value={specificReason}
+                  onChange={(e) => setSpecificReason(e.target.value)}
+                  rows={2}
+                  placeholder="Physical condition details, seal status, engineer inspection report..."
+                  className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   required
                 />
               </div>
-              <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">Contact Phone</span>
-                <input
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  className="font-mono text-slate-600 bg-transparent outline-none w-full border-b border-transparent focus:border-indigo-400"
-                  placeholder="+977-98..."
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Returned Items Table */}
-          <div className="p-3.5 bg-rose-50/40 rounded-xl border border-rose-200 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="font-bold text-slate-900 block">Items Being Returned for Restock & Refund</span>
-                <span className="text-[10px] text-slate-500">
-                  Select parts to return, verify quantities, and specify restocking shelf locations.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleAddItem}
-                className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-bold flex items-center space-x-1 shadow-xs transition"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Item</span>
-              </button>
             </div>
 
-            <div className="space-y-2.5">
-              {returnItems.map((item, index) => (
-                <div key={index} className="p-3 bg-white rounded-xl border border-rose-100 shadow-xs space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-700 text-xs">Item #{index + 1}</span>
-                    {returnItems.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(index)}
-                        className="text-slate-400 hover:text-rose-600 p-1"
-                        title="Remove item"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                    <div className="sm:col-span-6">
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Part Catalog</label>
-                      <select
-                        value={item.partId}
-                        onChange={(e) => handleItemChange(index, 'partId', e.target.value)}
-                        className="w-full border border-slate-300 rounded-lg px-2 py-1.5 outline-none bg-white font-mono text-xs focus:ring-1 focus:ring-rose-500"
-                      >
-                        {parts.map(p => (
-                          <option key={p.id} value={p.id}>
-                            {p.sku} - {p.name} (Stock: {p.currentStock} {p.unit})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
-                        Return Qty {item.maxQuantity ? `(Max ${item.maxQuantity})` : ''}
-                      </label>
-                      <input
-                        type="number"
-                        min="1"
-                        max={item.maxQuantity || 999}
-                        value={item.quantity}
-                        onChange={(e) => handleItemChange(index, 'quantity', parseInt(e.target.value, 10) || 1)}
-                        className="w-full border border-slate-300 rounded-lg px-2 py-1.5 outline-none text-center font-bold font-mono"
-                        required
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Rate (NPR)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={item.unitPrice}
-                        onChange={(e) => handleItemChange(index, 'unitPrice', parseFloat(e.target.value) || 0)}
-                        className="w-full border border-slate-300 rounded-lg px-2 py-1.5 outline-none text-right font-mono"
-                        required
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2 text-right">
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Total Refund</label>
-                      <span className="font-mono font-bold text-rose-700 text-xs block py-1.5">
-                        Rs. {item.refundAmount.toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center space-x-2 pt-1 text-[11px] text-slate-500">
-                    <span>Restock Target Shelf:</span>
-                    <input
-                      value={item.restockBin || ''}
-                      onChange={(e) => handleItemChange(index, 'restockBin', e.target.value)}
-                      placeholder="e.g. Bin-A1-04"
-                      className="border border-slate-200 rounded px-1.5 py-0.5 font-mono text-[10px] w-24 uppercase"
-                    />
-                    <span className="text-slate-400">• Includes 13% VAT: Rs. {item.vatAmount.toLocaleString()}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Reason & Refund Method */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Return Reason Category</label>
-              <select
-                value={reasonCategory}
-                onChange={(e) => setReasonCategory(e.target.value)}
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
-              >
-                <option value="Wrong SKU purchased / customer exchange">Wrong SKU purchased / customer exchange</option>
-                <option value="Customer cancelled repair / change of mind">Customer cancelled repair / change of mind</option>
-                <option value="Excess unneeded quantity returned from job">Excess unneeded quantity returned from job</option>
-                <option value="Defective on unboxing (supplier claim / RMA)">Defective on unboxing (supplier claim / RMA)</option>
-                <option value="Part compatibility mismatch with vehicle">Part compatibility mismatch with vehicle</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Refund Settlement Mode</label>
-              <select
-                value={refundPaymentMode}
-                onChange={(e) => setRefundPaymentMode(e.target.value as any)}
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
-              >
-                <option value="Cash">Cash Payout from Workshop Till</option>
-                <option value="Bank Transfer / FonePay">Bank Transfer / FonePay</option>
-                <option value="Customer Account Credit">Customer Account Credit Note Ledger</option>
-              </select>
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block font-semibold text-slate-700 mb-1">Inspection & Quality Assessment Notes</label>
-              <textarea
-                value={specificReason}
-                onChange={(e) => setSpecificReason(e.target.value)}
-                rows={2}
-                placeholder="Physical condition details, seal status, engineer inspection report..."
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white"
-                required
+            {/* Restock Verification Toggle */}
+            <div className="p-3.5 bg-[#ECFDF3] border border-[#BBF7D0] rounded-xl flex items-start gap-2.5">
+              <input
+                type="checkbox"
+                id="restockCheck"
+                checked={isRestockVerified}
+                onChange={(e) => setIsRestockVerified(e.target.checked)}
+                className="mt-0.5 rounded text-[#16A34A] focus:ring-[#16A34A] w-4 h-4 cursor-pointer"
               />
+              <label htmlFor="restockCheck" className="text-[11px] text-[#14532D] cursor-pointer font-medium">
+                <span className="font-bold block">Verified Physical Packaging &amp; Immediate Restocking</span>
+                Part packaging is intact, tamper seals verified, and shelf inventory count will be immediately increased by {returnItems.reduce((s, it) => s + it.quantity, 0)} total pcs.
+              </label>
             </div>
-          </div>
 
-          {/* Restock Verification Toggle */}
-          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start space-x-2.5">
-            <input
-              type="checkbox"
-              id="restockCheck"
-              checked={isRestockVerified}
-              onChange={(e) => setIsRestockVerified(e.target.checked)}
-              className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer"
-            />
-            <label htmlFor="restockCheck" className="text-[11px] text-emerald-900 cursor-pointer font-medium">
-              <span className="font-bold block">Verified Physical Packaging & Immediate Restocking</span>
-              Part packaging is intact, tamper seals verified, and shelf inventory count will be immediately increased by {returnItems.reduce((s, it) => s + it.quantity, 0)} total pcs.
-            </label>
-          </div>
-
-          {/* Financial Breakdown Card */}
-          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5 font-medium">
-            <div className="flex justify-between text-slate-600">
-              <span>Return Taxable Subtotal:</span>
-              <span className="font-mono">Rs. {subtotalRefund.toLocaleString()}</span>
-            </div>
-            <div className="flex justify-between text-slate-600">
-              <span>Nepal 13% VAT Reversal:</span>
-              <span className="font-mono text-rose-600 font-semibold">+ Rs. {totalVatRefund.toLocaleString()}</span>
-            </div>
-            <div className="flex justify-between text-slate-900 font-bold text-sm pt-2 border-t border-slate-200">
-              <span>{isIrdMode ? 'Total IRD Credit Note Value:' : 'Total Return / Credit Value:'}</span>
-              <span className="font-mono text-rose-700 font-black text-base">Rs. {totalRefundAmount.toLocaleString()}</span>
+            {/* Financial Breakdown Card */}
+            <div className="p-5 bg-white rounded-xl border border-[#E8EBF0] space-y-1.5 font-medium">
+              <div className="flex justify-between text-[#6B7280]">
+                <span>Return Taxable Subtotal:</span>
+                <span className="font-mono text-[#111827]">Rs. {subtotalRefund.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between text-[#6B7280]">
+                <span>Nepal 13% VAT Reversal:</span>
+                <span className="font-mono text-[#DC2626] font-semibold">+ Rs. {totalVatRefund.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between text-[#111827] font-bold text-sm pt-2.5 border-t border-[#ECEEF2]">
+                <span>{isIrdMode ? 'Total IRD Credit Note Value:' : 'Total Return / Credit Value:'}</span>
+                <span className="font-mono text-[#DC2626] font-bold text-base">Rs. {totalRefundAmount.toLocaleString()}</span>
+              </div>
             </div>
           </div>
 
           {/* Actions */}
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-end space-x-2 shrink-0">
+          <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-slate-300 rounded-xl font-semibold text-slate-700 hover:bg-slate-50"
+              className="h-9 px-4 border border-[#E5E7EB] bg-white rounded-xl font-semibold text-[#374151] hover:bg-[#F8F9FB] transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold flex items-center space-x-1.5 shadow-sm transition"
+              className="h-9 px-5 bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-xl font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
             >
               <PackageCheck className="w-4 h-4" />
               <span>{isIrdMode ? 'Authorize Return & Generate Credit Note' : 'Authorize Return & Record Adjustment'}</span>

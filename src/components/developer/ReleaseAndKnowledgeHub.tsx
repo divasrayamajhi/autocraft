@@ -719,103 +719,126 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
       {/* Add KB Article Modal */}
       {isAddOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={() => setIsAddOpen(false)}
         >
           <div
-            className="bg-white rounded-xl border border-[#E2E8F0] w-full max-w-lg overflow-hidden shadow-xl"
+            className="bg-white rounded-2xl border border-[#E8EBF0] w-full max-w-2xl overflow-hidden shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] flex flex-col max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#0F172A]">Publish Knowledge Base Article</h3>
+            <div className="bg-white px-6 py-4 border-b border-[#ECEEF2] flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[16px] font-bold text-[#111827] tracking-tight leading-tight">
+                    Publish Knowledge Base Article
+                  </h3>
+                  <p className="text-xs text-[#6B7280] mt-0.5">
+                    Add technical runbooks, schema rules, or release guides for platform teams
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsAddOpen(false)}
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleAddArticle} className="p-5 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#0F172A] mb-1">Category</label>
-                  <select
-                    value={draftCategory}
-                    onChange={(e) => setDraftCategory(e.target.value as KnowledgeBaseArticle['category'])}
-                    className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white text-xs"
-                  >
-                    {KB_CATEGORIES.filter((c) => c !== 'All').map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+            <form onSubmit={handleAddArticle} className="flex flex-col flex-1 overflow-hidden">
+              <div className="p-6 overflow-y-auto flex-1 bg-[#F8F9FB]">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1.5">Category</label>
+                      <select
+                        value={draftCategory}
+                        onChange={(e) => setDraftCategory(e.target.value as KnowledgeBaseArticle['category'])}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      >
+                        {KB_CATEGORIES.filter((c) => c !== 'All').map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1.5">Tags (comma-separated)</label>
+                      <input
+                        type="text"
+                        value={draftTags}
+                        onChange={(e) => setDraftTags(e.target.value)}
+                        placeholder="ird, billing, migration"
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Article Title <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={draftTitle}
+                      onChange={(e) => setDraftTitle(e.target.value)}
+                      placeholder="e.g. Configuring Multi-Branch Spare Part Requisitions"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">Short Summary</label>
+                    <input
+                      type="text"
+                      value={draftSummary}
+                      onChange={(e) => setDraftSummary(e.target.value)}
+                      placeholder="1-sentence overview shown in search results"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Documentation Body <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <textarea
+                      rows={4}
+                      required
+                      value={draftBody}
+                      onChange={(e) => setDraftBody(e.target.value)}
+                      placeholder="Write clear steps, schema rules, or troubleshooting guidance..."
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Code / Schema Snippet (Optional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={draftCode}
+                      onChange={(e) => setDraftCode(e.target.value)}
+                      placeholder="Optional curl, SQL, or TypeScript snippet"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white font-mono text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#0F172A] mb-1">Tags (comma-separated)</label>
-                  <input
-                    type="text"
-                    value={draftTags}
-                    onChange={(e) => setDraftTags(e.target.value)}
-                    placeholder="ird, billing, migration"
-                    className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs"
-                  />
-                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">Article Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={draftTitle}
-                  onChange={(e) => setDraftTitle(e.target.value)}
-                  placeholder="e.g. Configuring Multi-Branch Spare Part Requisitions"
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">Short Summary</label>
-                <input
-                  type="text"
-                  value={draftSummary}
-                  onChange={(e) => setDraftSummary(e.target.value)}
-                  placeholder="1-sentence overview shown in search results"
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">Documentation Body *</label>
-                <textarea
-                  rows={4}
-                  required
-                  value={draftBody}
-                  onChange={(e) => setDraftBody(e.target.value)}
-                  placeholder="Write clear steps, schema rules, or troubleshooting guidance..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">Code / Schema Snippet (Optional)</label>
-                <textarea
-                  rows={2}
-                  value={draftCode}
-                  onChange={(e) => setDraftCode(e.target.value)}
-                  placeholder="Optional curl, SQL, or TypeScript snippet"
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] font-mono text-xs"
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+              <div className="bg-white border-t border-[#ECEEF2] px-6 py-4 flex items-center justify-end gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsAddOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-[#CBD5E1] text-xs font-semibold text-[#475569] cursor-pointer"
+                  className="h-9 px-4 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-xs font-semibold text-[#374151] transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#2450e6] text-white text-xs font-semibold cursor-pointer"
+                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
                 >
                   Publish Article
                 </button>

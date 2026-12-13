@@ -106,3 +106,68 @@ export const exportTableToHtml = (payload: ExportTablePayload, baseFileName: str
   const html = buildExportHtmlDocument(payload, 'html');
   triggerBlobDownload(html, 'text/html;charset=utf-8', `${baseFileName}.html`);
 };
+
+/**
+ * RFC 4180 CSV serialization with spreadsheet formula-injection neutralization
+ * (prefixes cells starting with =, +, -, @, \t, \r with a single quote).
+ */
+export const serializeCsvCell = (raw: unknown): string => {
+  let str = String(raw ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+};
+
+export const buildCsvString = (headers: string[], rows: Array<Array<string | number>>): string => {
+  const lines = [
+    headers.map(serializeCsvCell).join(','),
+    ...rows.map((r) => r.map(serializeCsvCell).join(',')),
+  ];
+  return '\uFEFF' + lines.join('\r\n');
+};
+
+export const exportTableToCsv = (payload: ExportTablePayload, baseFileName: string): void => {
+  const csv = buildCsvString(payload.headers, payload.rows);
+  triggerBlobDownload(csv, 'text/csv;charset=utf-8', `${baseFileName}.csv`);
+};
+
+/**
+ * Opens the browser Print/Save-as-PDF dialog using a hidden iframe (no window.open / popups)
+ * with tenant header, PAN/VAT, filters applied, generated timestamp, and user attribution.
+ */
+export const exportTableToPrintPdf = (payload: ExportTablePayload): void => {
+  if (typeof document === 'undefined') return;
+  const html = buildExportHtmlDocument(payload, 'html');
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentWindow?.document;
+  if (!doc) {
+    document.body.removeChild(iframe);
+    return;
+  }
+  doc.open();
+  doc.write(html);
+  doc.close();
+  setTimeout(() => {
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+    } finally {
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 1500);
+    }
+  }, 200);
+};
+

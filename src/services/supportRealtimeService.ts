@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
@@ -412,7 +413,7 @@ export function subscribeSupportCloudForDeveloper(
   try {
     unsubs.push(
       onSnapshot(
-        collection(db, SUPPORT_COLLECTIONS.tickets),
+        query(collection(db, SUPPORT_COLLECTIONS.tickets), limit(100)),
         (snap) => {
           onStatusChange?.(true);
           const tickets: SupportTicket[] = [];
@@ -435,7 +436,7 @@ export function subscribeSupportCloudForDeveloper(
 
     unsubs.push(
       onSnapshot(
-        collection(db, SUPPORT_COLLECTIONS.remoteLogs),
+        query(collection(db, SUPPORT_COLLECTIONS.remoteLogs), limit(100)),
         (snap) => {
           const logs: RemoteSessionAuditEntry[] = [];
           snap.forEach((docSnap) => {
@@ -456,7 +457,7 @@ export function subscribeSupportCloudForDeveloper(
 
     unsubs.push(
       onSnapshot(
-        collection(db, SUPPORT_COLLECTIONS.appointments),
+        query(collection(db, SUPPORT_COLLECTIONS.appointments), limit(100)),
         (snap) => {
           const apts: SupportAppointment[] = [];
           snap.forEach((docSnap) => {
@@ -529,7 +530,7 @@ export function subscribeSupportCloudForWorkshop(
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, colName), where('ownerUid', '==', uid)),
+        query(collection(db, colName), where('ownerUid', '==', uid), limit(100)),
         (snap) => {
           if (markConnected) onStatusChange?.(true);
           byOwner.clear();
@@ -549,7 +550,7 @@ export function subscribeSupportCloudForWorkshop(
     if (email) {
       unsubs.push(
         onSnapshot(
-          query(collection(db, colName), where('tenantAdminEmail', '==', email)),
+          query(collection(db, colName), where('tenantAdminEmail', '==', email), limit(100)),
           (snap) => {
             if (markConnected) onStatusChange?.(true);
             byEmail.clear();

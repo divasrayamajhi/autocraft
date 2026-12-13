@@ -16,6 +16,7 @@ import {
 import {
   ALL_TENANT_MODULES,
   APP_ROOT_DOMAIN,
+  CORE_TENANT_MODULES,
   CreateTenantPayload,
   DEFAULT_ENABLED_MODULES,
   enforceModuleDependencies,
@@ -291,18 +292,25 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-50 bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
+      onClick={() => { if (!isSaving) onClose(); }}
+    >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-[#E2E8F0] overflow-hidden max-h-[92vh] flex flex-col"
+        className="w-full max-w-5xl bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] border border-[#E8EBF0] overflow-hidden max-h-[92vh] flex flex-col"
       >
         {/* Header */}
-        <div className="bg-[#2450e6] text-white px-5 py-4 flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-2.5">
-            <Building2 className="w-4 h-4 text-[#0EA5E9]" />
-            <div>
-              <h3 className="text-sm font-bold">New Workshop Onboarding &amp; Tenant Provisioning</h3>
-              <p className="text-[11px] text-sky-200/90">
+        <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-[16px] font-bold text-[#111827] tracking-tight leading-tight">
+                New Workshop Onboarding &amp; Tenant Provisioning
+              </h3>
+              <p className="text-xs text-[#6B7280] mt-0.5">
                 End-to-end launch wizard — subdomain, brands, staff roles, financial rules &amp; module flags
               </p>
             </div>
@@ -311,7 +319,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
             type="button"
             onClick={onClose}
             disabled={isSaving}
-            className="text-sky-200 hover:text-white p-1 cursor-pointer disabled:opacity-40"
+            className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer disabled:opacity-40 shrink-0"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -319,24 +327,24 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
         </div>
 
         {/* Step Navigation Bar */}
-        <div className="px-5 py-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between gap-2 overflow-x-auto shrink-0">
+        <div className="px-6 py-3 bg-[#F8F9FB] border-b border-[#ECEEF2] flex items-center justify-between gap-3 overflow-x-auto shrink-0">
           <div className="flex items-center gap-1.5">
             {WIZARD_STEPS.map((s) => (
               <button
                 key={s.id}
                 type="button"
                 onClick={() => setStep(s.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
                   step === s.id
-                    ? 'bg-[#2450e6] text-white'
-                    : 'bg-white border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A]'
+                    ? 'bg-[#6347F5] text-white shadow-xs'
+                    : 'bg-white border border-[#E5E7EB] text-[#4B5563] hover:text-[#111827] hover:bg-[#F9FAFB]'
                 }`}
               >
                 {s.label}
               </button>
             ))}
           </div>
-          <span className="text-[11px] font-mono font-semibold text-[#0284C7] whitespace-nowrap tabular-nums">
+          <span className="text-[11px] font-mono font-semibold text-[#6347F5] bg-[#F4F2FF] border border-[#E4DEFF] px-2.5 py-1 rounded-lg whitespace-nowrap tabular-nums">
             {readinessPct}% ready
           </span>
         </div>
@@ -353,8 +361,9 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
               }
             }
           }}
-          className="p-5 space-y-5 text-xs overflow-y-auto flex-1"
+          className="flex flex-col flex-1 overflow-hidden text-xs"
         >
+          <div className="p-6 space-y-5 overflow-y-auto flex-1 bg-[#F8F9FB]">
           {/* STEP 1: REGISTER NEW WORKSHOP & CREATE TENANT */}
           {step === 1 && (
             <div className="space-y-4">
@@ -830,6 +839,13 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                       onClick={() => setEnabledModules([...ONBOARDING_DEFAULT_MODULES])}
                       className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] hover:underline cursor-pointer"
                     >
+                      Workshop Only (3)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEnabledModules([...CORE_TENANT_MODULES])}
+                      className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] hover:underline cursor-pointer"
+                    >
                       Non-IRD Full Core (9)
                     </button>
                     <button
@@ -850,11 +866,20 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                       Includes all selected Core Business &amp; Shared Financial Accounting modules PLUS the separate <strong>Invoicing &amp; IRD Tax</strong> module (Electronic Tax Invoices, IRD Credit Notes &amp; CBMS Submission/Verification/Sync).
                     </p>
                   </div>
-                ) : (
+                ) : enabledModules.some((m) =>
+                    ['sales_billing', 'accounting', 'security_audit_vat', 'trade_reports'].includes(m)
+                  ) ? (
                   <div className="p-3 rounded-lg border border-blue-200 bg-blue-50/70 text-[11px] text-slate-800">
-                    <p className="font-bold text-[#2450e6]">Non-IRD Tenant Configuration (Complete ERP + Shared Accounting)</p>
+                    <p className="font-bold text-[#2450e6]">Non-IRD Tenant Configuration (Selected ERP + Finance Modules)</p>
                     <p className="mt-0.5">
-                      Not CBMS/IRD linked. Tenant gets full <strong>Sales &amp; Purchase</strong> (Estimates, Challans, Manual Invoice Register), <strong>Financial Accounting</strong> (CoA, Vouchers, Ledgers, Trial Balance, P&amp;L, Balance Sheet, Cash Flow), <strong>Security, Audit &amp; VAT</strong>, and <strong>Trade &amp; Reports</strong> without generating unapproved electronic IRD tax invoices. Can upgrade to IRD later with zero data loss.
+                      Not CBMS/IRD linked. Only the selected <strong>Sales &amp; Purchase</strong>, <strong>Financial Accounting</strong>, <strong>Security, Audit &amp; VAT</strong>, or <strong>Trade &amp; Reports</strong> modules will be active without generating unapproved electronic IRD tax invoices. Can upgrade to IRD later with zero data loss.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 text-[11px] text-slate-700">
+                    <p className="font-bold text-[#0F172A]">Workshop Operations Only Configuration</p>
+                    <p className="mt-0.5">
+                      Finance, billing, purchase accounting, and IRD tax modules are disabled. Tenant operates strictly with its enabled workshop modules (Job Cards &amp; Bays, Customer Garages, Spare Parts &amp; Inventory).
                     </p>
                   </div>
                 )}
@@ -997,14 +1022,16 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
             </div>
           )}
 
+          </div>
+
           {/* Footer Navigation */}
-          <div className="flex items-center justify-between pt-3 border-t border-[#E2E8F0]">
+          <div className="bg-white border-t border-[#ECEEF2] px-6 py-4 flex items-center justify-between shrink-0">
             <div>
               {step > 1 ? (
                 <button
                   type="button"
                   onClick={() => setStep((s) => Math.max(1, s - 1))}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] font-semibold cursor-pointer"
+                  className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] font-semibold transition cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Previous</span>
@@ -1013,14 +1040,14 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A] font-semibold cursor-pointer"
+                  className="h-9 px-4 rounded-xl border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] font-semibold transition cursor-pointer"
                 >
                   Cancel
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               {step < 5 ? (
                 <button
                   type="button"
@@ -1028,7 +1055,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                     if (step === 1 && !validateStep1()) return;
                     setStep((s) => Math.min(5, s + 1));
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold cursor-pointer"
+                  className="h-9 inline-flex items-center gap-1.5 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold shadow-xs transition cursor-pointer"
                 >
                   <span>Next Step</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1037,9 +1064,9 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold inline-flex items-center space-x-2 disabled:opacity-60 cursor-pointer"
+                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold shadow-xs inline-flex items-center gap-2 disabled:opacity-60 transition cursor-pointer"
                 >
-                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0EA5E9]" />}
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />}
                   <span>Provision Tenant &amp; Send Verification</span>
                 </button>
               )}

@@ -1881,169 +1881,189 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
 
       {/* NEW CUSTOMER MODAL */}
       {isAddCustomerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h4 className="text-sm font-bold text-slate-900">Add New Customer & Vehicle</h4>
-              <button onClick={() => setIsAddCustomerOpen(false)} className="text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-2xl w-full border border-[#E8EBF0] overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2] shrink-0">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-[16px] font-bold text-[#111827] tracking-tight">Add New Customer &amp; Vehicle</h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5">Register customer profile, primary vehicle &amp; unified Passenger UID</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddCustomerOpen(false)}
+                aria-label="Close add customer modal"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveCustomer} className="mt-4 space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Customer Full Name</label>
-                  <input
-                    value={newCustName}
-                    onChange={e => setNewCustName(e.target.value)}
-                    placeholder="e.g. Ramesh Shrestha"
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Mobile Phone Number</label>
-                  <input
-                    value={newCustPhone}
-                    onChange={e => setNewCustPhone(e.target.value)}
-                    placeholder="+977-9841..."
-                    className="w-full font-mono border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Customer Type</label>
-                  <select
-                    value={newCustType}
-                    onChange={e => setNewCustType(e.target.value as any)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
-                  >
-                    <option value="Individual">Individual Vehicle Owner</option>
-                    <option value="Corporate">Fleet / Corporate Company</option>
-                    <option value="Insurance Partner">Insurance Co. Partner</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Nepal PAN / VAT (Optional)</label>
-                  <input
-                    value={newCustPan}
-                    onChange={e => setNewCustPan(e.target.value)}
-                    placeholder="9-digit PAN (e.g. 601928491)"
-                    className="w-full font-mono border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Address in Nepal</label>
-                <input
-                  value={newCustAddress}
-                  onChange={e => setNewCustAddress(e.target.value)}
-                  placeholder="e.g. Baluwatar, Kathmandu"
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                />
-              </div>
-
-              {/* Vehicle Initial Info */}
-              <div className="pt-2 border-t border-slate-100">
-                <span className="font-bold text-slate-800 text-xs block mb-2">Primary Vehicle Details:</span>
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Vehicle Reg #</label>
-                    <input
-                      value={newVehReg}
-                      onChange={e => setNewVehReg(e.target.value)}
-                      placeholder="BA 02 CHA 9912"
-                      className="w-full font-mono uppercase font-bold border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Make / Brand</label>
-                    <input
-                      value={newVehBrand}
-                      onChange={e => setNewVehBrand(e.target.value)}
-                      placeholder="Hyundai"
-                      className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">Model & Year</label>
-                    <input
-                      value={newVehModel}
-                      onChange={e => setNewVehModel(e.target.value)}
-                      placeholder="Creta 2022"
-                      className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none"
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="mt-3">
-                  <label className="block text-[10px] font-semibold text-slate-600 mb-1">
-                    Upload Car Picture (Optional)
-                  </label>
-                  <div className="flex items-center gap-3 p-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70">
-                    {newVehPhotoUrl ? (
-                      <img
-                        src={newVehPhotoUrl}
-                        alt="Vehicle preview"
-                        className="w-16 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
+            <form onSubmit={handleSaveCustomer} className="flex flex-col flex-1 min-h-0">
+              <div className="p-6 bg-[#F8F9FB] overflow-y-auto space-y-4 text-xs flex-1">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-5 space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Customer Full Name *</label>
+                      <input
+                        value={newCustName}
+                        onChange={e => setNewCustName(e.target.value)}
+                        placeholder="e.g. Ramesh Shrestha"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
                       />
-                    ) : (
-                      <div className="w-16 h-11 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                        <Camera className="w-4 h-4" />
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-[#2450e6] font-semibold text-[11px] cursor-pointer">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>{newVehPhotoUrl ? 'Replace Car Picture' : 'Choose Car Picture'}</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            setNewVehPhotoError(null);
-                            try {
-                              const compressed = await compressVehicleImageFile(file);
-                              setNewVehPhotoUrl(compressed);
-                            } catch (err) {
-                              setNewVehPhotoError(
-                                err instanceof Error ? err.message : 'Unable to process image.'
-                              );
-                            }
-                            e.target.value = '';
-                          }}
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Mobile Phone Number *</label>
+                      <input
+                        value={newCustPhone}
+                        onChange={e => setNewCustPhone(e.target.value)}
+                        placeholder="+977-9841..."
+                        className="w-full bg-white font-mono border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Customer Type</label>
+                      <select
+                        value={newCustType}
+                        onChange={e => setNewCustType(e.target.value as any)}
+                        className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      >
+                        <option value="Individual">Individual Vehicle Owner</option>
+                        <option value="Corporate">Fleet / Corporate Company</option>
+                        <option value="Insurance Partner">Insurance Co. Partner</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Nepal PAN / VAT (Optional)</label>
+                      <input
+                        value={newCustPan}
+                        onChange={e => setNewCustPan(e.target.value)}
+                        placeholder="9-digit PAN (e.g. 601928491)"
+                        className="w-full bg-white font-mono border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Address in Nepal</label>
+                    <input
+                      value={newCustAddress}
+                      onChange={e => setNewCustAddress(e.target.value)}
+                      placeholder="e.g. Baluwatar, Kathmandu"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    />
+                  </div>
+                </div>
+
+                {/* Vehicle Initial Info */}
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-5 space-y-3.5">
+                  <span className="font-bold text-[#111827] text-xs flex items-center gap-1.5">
+                    <Car className="w-4 h-4 text-[#6347F5]" />
+                    <span>Primary Vehicle Details</span>
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Vehicle Reg # *</label>
+                      <input
+                        value={newVehReg}
+                        onChange={e => setNewVehReg(e.target.value)}
+                        placeholder="BA 02 CHA 9912"
+                        className="w-full bg-white font-mono uppercase font-bold border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Make / Brand *</label>
+                      <input
+                        value={newVehBrand}
+                        onChange={e => setNewVehBrand(e.target.value)}
+                        placeholder="Hyundai"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Model &amp; Year *</label>
+                      <input
+                        value={newVehModel}
+                        onChange={e => setNewVehModel(e.target.value)}
+                        placeholder="Creta 2022"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Upload Car Picture (Optional)
+                    </label>
+                    <div className="flex items-center gap-3 p-3 rounded-xl border border-dashed border-[#D1D5DB] bg-[#F8F9FB]">
+                      {newVehPhotoUrl ? (
+                        <img
+                          src={newVehPhotoUrl}
+                          alt="Vehicle preview"
+                          className="w-16 h-11 rounded-lg object-cover border border-[#E5E7EB] shrink-0"
                         />
-                      </label>
-                      {newVehPhotoUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setNewVehPhotoUrl('')}
-                          className="ml-2 text-[11px] text-red-600 hover:underline cursor-pointer"
-                        >
-                          Remove
-                        </button>
+                      ) : (
+                        <div className="w-16 h-11 rounded-lg bg-white border border-[#E5E7EB] flex items-center justify-center text-[#9CA3AF] shrink-0">
+                          <Camera className="w-4 h-4" />
+                        </div>
                       )}
-                      <p className="text-[10px] text-slate-500 mt-1">
-                        Optional photo stored under this customer&apos;s unified Passenger UID.
-                      </p>
-                      {newVehPhotoError && (
-                        <p className="text-[10px] text-red-600 mt-0.5">{newVehPhotoError}</p>
-                      )}
+                      <div className="flex-1 min-w-0">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#E5E7EB] hover:bg-[#F4F2FF] hover:border-[#E4DEFF] text-[#6347F5] font-semibold text-[11px] cursor-pointer transition">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>{newVehPhotoUrl ? 'Replace Car Picture' : 'Choose Car Picture'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              setNewVehPhotoError(null);
+                              try {
+                                const compressed = await compressVehicleImageFile(file);
+                                setNewVehPhotoUrl(compressed);
+                              } catch (err) {
+                                setNewVehPhotoError(
+                                  err instanceof Error ? err.message : 'Unable to process image.'
+                                );
+                              }
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        {newVehPhotoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setNewVehPhotoUrl('')}
+                            className="ml-2 text-[11px] text-[#DC2626] hover:underline cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        )}
+                        <p className="text-[11px] text-[#6B7280] mt-1">
+                          Optional photo stored under this customer&apos;s unified Passenger UID.
+                        </p>
+                        {newVehPhotoError && (
+                          <p className="text-[11px] text-[#DC2626] mt-0.5">{newVehPhotoError}</p>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex justify-end space-x-2">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -2051,13 +2071,13 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     setNewVehPhotoUrl('');
                     setNewVehPhotoError(null);
                   }}
-                  className="px-4 py-2 border border-slate-300 text-slate-600 rounded-xl font-semibold cursor-pointer"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] rounded-xl font-semibold transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-bold cursor-pointer"
+                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   Save Customer &amp; Generate UID
                 </button>

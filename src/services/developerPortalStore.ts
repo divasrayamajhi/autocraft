@@ -468,6 +468,12 @@ export const FEATURE_FLAG_PRESETS: Array<{
   modules: TenantModuleKey[];
 }> = [
   {
+    id: 'workshop_operations_only',
+    name: 'Workshop Operations Only (3 Modules)',
+    description: 'Job Cards & Bays, Customer Garages, and Spare Parts Master & Inventory — no finance or accounting modules enabled',
+    modules: ['jobcards', 'customers', 'inventory'],
+  },
+  {
     id: 'non_ird_starter',
     name: 'Non-IRD Workshop + Accounting Starter',
     description: 'Job Cards, Customers, Inventory, Sales & Purchase (Manual Invoices) & Shared Financial Accounting — no CBMS/IRD',

@@ -120,17 +120,25 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
   const gatePassTime = gatePass?.issueTime || new Date(invoice.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto">
-      <div className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-4xl w-full max-h-[94vh] flex flex-col overflow-hidden border border-[#E2E8F0]">
+    <div className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-5 overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-4xl w-full max-h-[94vh] flex flex-col overflow-hidden border border-[#E8EBF0]">
         {/* Modal Action Toolbar (hidden during print) */}
-        <div className="print:hidden flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-[#E2E8F0] bg-[#FFFFFF]">
-          <div className="flex items-center space-x-2.5 min-w-0">
-            <span className="px-2.5 py-1 text-[11px] font-bold rounded-md bg-sky-50 text-[#2450e6] border border-sky-200 uppercase tracking-wide">
-              IRD 13% VAT
-            </span>
-            <h2 className="text-sm font-bold text-[#0F172A] truncate">
-              {docTitle} · <span className="font-mono">{invoice.invoiceNumber}</span>
-            </h2>
+        <div className="print:hidden flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-[#ECEEF2] bg-white">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+              <Printer className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-[15px] font-bold text-[#111827] tracking-tight truncate">
+                  {docTitle} · <span className="font-mono text-[#6347F5]">{invoice.invoiceNumber}</span>
+                </h2>
+                <span className="px-2 py-0.5 text-[10px] font-semibold rounded-md bg-[#F4F2FF] text-[#6347F5] border border-[#E4DEFF] shrink-0">
+                  IRD 13% VAT
+                </span>
+              </div>
+              <p className="text-xs text-[#6B7280] mt-0.5">A4 tax invoice &amp; detachable gate pass preview</p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -142,7 +150,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
                   setCnReason('Customer billing adjustment / service or part return');
                   setIsCnOpen(true);
                 }}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-[#DC2626] border border-red-200 text-xs font-semibold rounded-lg transition"
+                className="inline-flex items-center space-x-1.5 h-9 px-3.5 bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#DC2626] border border-[#FECACA] text-xs font-semibold rounded-xl transition cursor-pointer"
                 title="Add Sales Invoice Credit Note (separate from Purchase Orders)"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -152,7 +160,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center space-x-1.5 px-4 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-lg transition"
+              className="inline-flex items-center space-x-1.5 h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / Save PDF</span>
@@ -160,25 +168,25 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-[#64748B] hover:text-[#0F172A] rounded-lg hover:bg-[#F1F5F9] transition"
+              className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
               aria-label="Close invoice modal"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {cnSubmittedMsg && (
-          <div className="print:hidden px-5 py-2.5 bg-emerald-50 border-b border-emerald-200 text-[#16A34A] text-xs font-semibold flex items-center justify-between">
+          <div className="print:hidden px-6 py-2.5 bg-[#ECFDF3] border-b border-[#BBF7D0] text-[#15803D] text-xs font-semibold flex items-center justify-between">
             <span>{cnSubmittedMsg}</span>
-            <button type="button" onClick={() => setCnSubmittedMsg(null)} className="text-[#16A34A] hover:underline text-[11px]">
+            <button type="button" onClick={() => setCnSubmittedMsg(null)} className="text-[#15803D] hover:underline text-[11px] cursor-pointer">
               Dismiss
             </button>
           </div>
         )}
 
         {/* Scrollable Preview Wrapper */}
-        <div className="overflow-y-auto flex-1 bg-[#F1F5F9] p-4 sm:p-6">
+        <div className="overflow-y-auto flex-1 bg-[#F8F9FB] p-4 sm:p-6">
           {/* Single-Page A4 Printable Sheet (Tax Invoice + Detachable Vehicle Exit Gate Pass) */}
           <div
             ref={printAreaRef}
@@ -704,16 +712,34 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
 
       {/* Inline Sales Invoice Credit Note Modal */}
       {isCnOpen && onCreateCreditNote && (
-        <div className="print:hidden fixed inset-0 z-[70] flex items-center justify-center bg-[#0F172A]/65 backdrop-blur-xs p-4">
-          <div className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-md w-full border border-[#E2E8F0] overflow-hidden">
-            <div className="p-4 bg-[#DC2626] text-white flex items-center justify-between">
-              <div>
-                <h4 className="font-bold text-sm">Add Credit Note on Invoice {invoice.invoiceNumber}</h4>
-                <p className="text-[11px] text-red-100">
-                  Sales Invoice Credit Note (separate from Purchase Orders)
-                </p>
+        <div
+          className="print:hidden fixed inset-0 z-[70] flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4"
+          onClick={() => setIsCnOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-md w-full border border-[#E8EBF0] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
+              <div className="flex items-center space-x-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] flex items-center justify-center shrink-0">
+                  <RotateCcw className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-bold text-[15px] text-[#111827] tracking-tight truncate">
+                    Credit Note · {invoice.invoiceNumber}
+                  </h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5 truncate">
+                    Sales Invoice Credit Note (separate from Purchase Orders)
+                  </p>
+                </div>
               </div>
-              <button type="button" onClick={() => setIsCnOpen(false)} className="text-red-100 hover:text-white">
+              <button
+                type="button"
+                onClick={() => setIsCnOpen(false)}
+                aria-label="Close credit note dialog"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition shrink-0 cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -729,65 +755,68 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
                   `Credit Note issued against ${invoice.invoiceNumber} for ${formatAccountingNPR(round2(applied * 1.13))} (incl. 13% VAT).`
                 );
               }}
-              className="p-5 space-y-3.5 text-xs"
             >
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">
-                  Credit Note Taxable Amount (Excl. 13% VAT) *
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min={1}
-                  max={Math.abs(taxableAmount)}
-                  value={cnTaxable}
-                  onChange={(e) => setCnTaxable(parseFloat(e.target.value) || 0)}
-                  className="w-full font-mono font-bold border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
-                  required
-                />
-                <div className="mt-1.5 flex justify-between text-[11px] text-[#64748B] font-mono bg-[#F8FAFC] p-2 rounded border border-[#E2E8F0]">
-                  <span>13% VAT Reversal: {formatAccountingNPR(round2(cnTaxable * 0.13))}</span>
-                  <span className="font-bold text-[#DC2626]">
-                    Total Credit: {formatAccountingNPR(round2(cnTaxable * 1.13))}
-                  </span>
+              <div className="p-6 bg-[#F8F9FB] space-y-4 text-xs">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 space-y-3.5">
+                  <div>
+                    <label className="block font-semibold text-[#374151] mb-1.5">
+                      Credit Note Taxable Amount (Excl. 13% VAT) *
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={1}
+                      max={Math.abs(taxableAmount)}
+                      value={cnTaxable}
+                      onChange={(e) => setCnTaxable(parseFloat(e.target.value) || 0)}
+                      className="w-full font-mono font-bold border border-[#E5E7EB] bg-white rounded-xl px-3 py-2 text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                    <div className="mt-2 flex justify-between text-[11px] text-[#6B7280] font-mono bg-[#F8F9FB] px-3 py-2 rounded-xl border border-[#E8EBF0]">
+                      <span>13% VAT Reversal: {formatAccountingNPR(round2(cnTaxable * 0.13))}</span>
+                      <span className="font-bold text-[#DC2626]">
+                        Total Credit: {formatAccountingNPR(round2(cnTaxable * 1.13))}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#374151] mb-1.5">Refund / Adjustment Mode</label>
+                    <select
+                      value={cnMethod}
+                      onChange={(e) => setCnMethod(e.target.value as NepalPaymentMethod)}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    >
+                      <option value="Cash">Cash Refund (GL 1010)</option>
+                      <option value="Bank Transfer">Bank Transfer Refund (GL 1020)</option>
+                      <option value="Fonepay">Fonepay Refund (GL 1030)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#374151] mb-1.5">Reason for Credit Note *</label>
+                    <textarea
+                      rows={2}
+                      value={cnReason}
+                      onChange={(e) => setCnReason(e.target.value)}
+                      className="w-full border border-[#E5E7EB] bg-white rounded-xl px-3 py-2 text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Refund / Adjustment Mode</label>
-                <select
-                  value={cnMethod}
-                  onChange={(e) => setCnMethod(e.target.value as NepalPaymentMethod)}
-                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF]"
-                >
-                  <option value="Cash">Cash Refund (GL 1010)</option>
-                  <option value="Bank Transfer">Bank Transfer Refund (GL 1020)</option>
-                  <option value="Fonepay">Fonepay Refund (GL 1030)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Reason for Credit Note *</label>
-                <textarea
-                  rows={2}
-                  value={cnReason}
-                  onChange={(e) => setCnReason(e.target.value)}
-                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
-                  required
-                />
-              </div>
-
-              <div className="pt-3 border-t border-[#E2E8F0] flex justify-end space-x-2">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end space-x-2.5">
                 <button
                   type="button"
                   onClick={() => setIsCnOpen(false)}
-                  className="px-4 py-2 border border-[#E2E8F0] rounded-lg font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white rounded-xl text-xs font-semibold text-[#374151] hover:bg-[#F8F9FB] transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#DC2626] hover:bg-red-700 text-white rounded-lg font-semibold"
+                  className="h-9 px-5 bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-xl text-xs font-semibold shadow-xs transition cursor-pointer"
                 >
                   Issue Invoice Credit Note
                 </button>

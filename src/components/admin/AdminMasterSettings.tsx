@@ -14,7 +14,11 @@ import {
   Save, 
   X,
   ShieldAlert,
-  Clock
+  Clock,
+  Search,
+  BadgeCheck,
+  UserCog,
+  Power,
 } from 'lucide-react';
 import { DraggableTabBar } from '../common/DraggableTabBar';
 import { 
@@ -106,11 +110,14 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
     }
   }, [profile]);
 
-  // Staff edit modal state
+  // Staff edit modal & Vantus-style directory state
   const [editingUser, setEditingUser] = useState<UserAccount | null>(null);
   const [isNewUserModal, setIsNewUserModal] = useState(false);
   const [selectedModalRole, setSelectedModalRole] = useState<UserRole>('Service Advisor');
   const [staffFormError, setStaffFormError] = useState<string | null>(null);
+  const [staffSearch, setStaffSearch] = useState('');
+  const [staffRoleTab, setStaffRoleTab] = useState<'All' | UserRole>('All');
+  const [staffSortBy, setStaffSortBy] = useState<'name' | 'role' | 'status'>('name');
 
   // Service item edit modal state
   const [editingService, setEditingService] = useState<ServicePriceItem | null>(null);
@@ -298,161 +305,385 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
         )}
       </div>
 
-      {/* SUBTAB 1: STAFF & USER ROLES (RBAC) */}
-      {activeSubTab === 'staff' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-[#0F172A]">Workshop Users &amp; Role-Based Access Control (RBAC)</h3>
-              <p className="text-xs text-[#64748B]">
-                Only the Main Administrator can create extra staff user accounts and assign defined operational roles.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingUser(null);
-                setSelectedModalRole('Service Advisor');
-                setStaffFormError(null);
-                setIsNewUserModal(true);
-              }}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl text-xs font-bold shadow-sm transition"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Create Extra User</span>
-            </button>
-          </div>
+      {/* SUBTAB 1: STAFF & USER ROLES (RBAC) — Modeled on Reference Image 1 */}
+      {activeSubTab === 'staff' && (() => {
+        const avatarPalette = [
+          'from-[#6347F5] to-[#8B74F9]',
+          'from-[#0EA5E9] to-[#38BDF8]',
+          'from-[#10B981] to-[#34D399]',
+          'from-[#F59E0B] to-[#FBBF24]',
+          'from-[#EC4899] to-[#F472B6]',
+        ];
+        const getInitials = (name: string) =>
+          (name || 'U')
+            .split(' ')
+            .map((p) => p[0])
+            .join('')
+            .slice(0, 2)
+            .toUpperCase();
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {safeUsers.map((u) => {
-              const isPrimaryAdmin = u.id === 'USR-01';
-              const verificationStatus = u.verificationStatus || 'Verified';
-              const isPendingApproval = verificationStatus === 'Pending Developer Approval';
-              const isRejected = verificationStatus === 'Rejected';
-              return (
-                <div key={u.id} className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-sm hover:shadow transition flex flex-col justify-between">
+        const getUserStatusMeta = (u: UserAccount) => {
+          const vs = u.verificationStatus || 'Verified';
+          if (vs === 'Pending Developer Approval') {
+            return { label: 'Pending', cls: 'bg-[#FFF7ED] text-[#C2410C]', verified: false };
+          }
+          if (vs === 'Rejected') {
+            return { label: 'Rejected', cls: 'bg-[#FEF2F2] text-[#DC2626]', verified: false };
+          }
+          if (u.isActive) {
+            return { label: 'Enabled', cls: 'bg-[#ECFDF3] text-[#15803D]', verified: true };
+          }
+          return { label: 'Disabled', cls: 'bg-[#F3F4F6] text-[#6B7280]', verified: true };
+        };
+
+        const getAccessSummary = (u: UserAccount) => {
+          const p = u.permissions;
+          if (p.canEditMasters && p.canViewFinancials && p.canIssueBill) return 'Full Access';
+          if (p.canViewFinancials || p.canIssueBill) return 'Billing & Finance';
+          if (p.canManageInventory) return 'Inventory & Spares';
+          if (p.canCreateJobCard) return 'Operations & Intake';
+          return 'Read-Only';
+        };
+
+        const roleCards: Array<{
+          title: string;
+          filterRole: 'All' | UserRole;
+          members: UserAccount[];
+        }> = [
+          {
+            title: 'Admin & Advisors',
+            filterRole: 'Service Advisor',
+            members: safeUsers.filter((u) => u.role === 'Admin' || u.role === 'Service Advisor'),
+          },
+          {
+            title: 'Technicians',
+            filterRole: 'Technician',
+            members: safeUsers.filter((u) => u.role === 'Technician'),
+          },
+          {
+            title: 'Cashier & Inventory',
+            filterRole: 'Cashier',
+            members: safeUsers.filter((u) => u.role === 'Cashier' || u.role === 'Inventory Manager'),
+          },
+        ];
+
+        const roleTabs: Array<'All' | UserRole> = [
+          'All',
+          'Admin',
+          'Service Advisor',
+          'Technician',
+          'Inventory Manager',
+          'Cashier',
+        ];
+
+        const q = staffSearch.trim().toLowerCase();
+        const filteredUsers = safeUsers
+          .filter((u) => (staffRoleTab === 'All' ? true : u.role === staffRoleTab))
+          .filter((u) => {
+            if (!q) return true;
+            return (
+              (u.name || '').toLowerCase().includes(q) ||
+              (u.email || '').toLowerCase().includes(q) ||
+              (u.username || '').toLowerCase().includes(q) ||
+              (u.role || '').toLowerCase().includes(q)
+            );
+          })
+          .sort((a, b) => {
+            if (staffSortBy === 'role') return (a.role || '').localeCompare(b.role || '');
+            if (staffSortBy === 'status') {
+              return Number(b.isActive) - Number(a.isActive);
+            }
+            return (a.name || '').localeCompare(b.name || '');
+          });
+
+        return (
+          <div className="space-y-5">
+            {/* Top Role Summary Card Container (Reference Image 1) */}
+            <div className="bg-[#FFFFFF] rounded-2xl border border-[#E8EBF0] p-5 space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start space-x-2.5">
+                  <UserCog className="w-5 h-5 text-[#111827] mt-0.5 shrink-0" />
                   <div>
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                            u.role === 'Admin' ? 'bg-sky-100 text-[#2450e6]' :
-                            u.role === 'Service Advisor' ? 'bg-blue-100 text-blue-800' :
-                            u.role === 'Technician' ? 'bg-amber-100 text-amber-800' :
-                            u.role === 'Inventory Manager' ? 'bg-teal-100 text-teal-800' : 'bg-rose-100 text-rose-800'
-                          }`}>
-                            {u.role}
-                          </span>
-                          {isPrimaryAdmin && (
-                            <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-[#2450e6] text-white uppercase">
-                              Main Account
-                            </span>
-                          )}
-                          {isPendingApproval && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200 uppercase">
-                              <Clock className="w-2.5 h-2.5" />
-                              Unverified
-                            </span>
-                          )}
-                          {isRejected && (
-                            <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-red-50 text-red-700 border border-red-200 uppercase">
-                              Rejected
-                            </span>
-                          )}
-                          {!isPrimaryAdmin && !isPendingApproval && !isRejected && (
-                            <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase">
-                              Verified
-                            </span>
-                          )}
-                        </div>
-                        <h4 className="text-sm font-bold text-[#0F172A] mt-1.5">{u.name}</h4>
-                        <p className="text-xs text-[#64748B] font-mono">@{u.username}</p>
-                      </div>
-                      <div className="flex items-center space-x-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingUser(u);
-                            setSelectedModalRole(u.role);
-                            setStaffFormError(null);
-                            setIsNewUserModal(true);
-                          }}
-                          className="p-1.5 text-[#64748B] hover:text-[#0284C7] hover:bg-sky-50 rounded-lg transition cursor-pointer"
-                          title="Edit Staff Account"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        {!isPrimaryAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteUser(u)}
-                            className="p-1.5 text-[#64748B] hover:text-[#DC2626] hover:bg-red-50 rounded-lg transition cursor-pointer"
-                            title="Remove Staff Account"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="mt-4 space-y-1 text-xs text-[#475569]">
-                      <p><span className="font-semibold text-[#64748B]">Email:</span> {u.email}</p>
-                      <p><span className="font-semibold text-[#64748B]">Phone:</span> {u.phone}</p>
-                      <p>
-                        <span className="font-semibold text-[#64748B]">Verification:</span>{' '}
-                        {isPendingApproval ? (
-                          <span className="text-amber-700 font-semibold">Pending Developer Approval</span>
-                        ) : isRejected ? (
-                          <span className="text-[#DC2626] font-semibold">Rejected by Developer</span>
-                        ) : (
-                          <span className="text-[#16A34A] font-semibold">Verified</span>
-                        )}
-                      </p>
-                      <p>
-                        <span className="font-semibold text-[#64748B]">Status:</span>{' '}
-                        <span className={u.isActive && !isPendingApproval && !isRejected ? 'text-[#16A34A] font-semibold' : 'text-[#DC2626] font-semibold'}>
-                          {isPendingApproval ? 'Locked (Unverified)' : isRejected ? 'Disabled' : u.isActive ? 'Active' : 'Disabled'}
-                        </span>
-                      </p>
-                    </div>
-
-                    <div className="mt-4 pt-3 border-t border-[#E2E8F0]">
-                      <p className="text-[11px] font-bold text-[#0F172A] uppercase tracking-wide mb-1.5">Effective Permissions:</p>
-                      <div className="grid grid-cols-2 gap-1 text-[11px]">
-                        <span className={u.permissions.canEditMasters ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• Edit Masters</span>
-                        <span className={u.permissions.canCreateJobCard ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• Intake &amp; Job Card</span>
-                        <span className={u.permissions.canIssueBill ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• Issue Tax Bills</span>
-                        <span className={u.permissions.canManageInventory ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• Manage Spares</span>
-                        <span className={u.permissions.canViewFinancials ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• View Financials</span>
-                        <span className={u.permissions.canManageWarranty ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• Warranty Claims</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-[#E2E8F0] flex items-center justify-between text-[11px] text-[#64748B]">
-                    <span className="font-mono">ID: {u.id}</span>
-                    {isPrimaryAdmin ? (
-                      <span className="font-semibold text-[#2450e6]">Master Governance</span>
-                    ) : isPendingApproval ? (
-                      <span className="font-semibold text-amber-700">Awaiting Developer Approval</span>
-                    ) : isRejected ? (
-                      <span className="font-semibold text-[#DC2626]">Approval Rejected</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleToggleUserActive(u)}
-                        className="font-semibold text-[#0284C7] hover:underline cursor-pointer"
-                      >
-                        {u.isActive ? 'Disable Account' : 'Enable Account'}
-                      </button>
-                    )}
+                    <h3 className="text-[15px] font-bold text-[#111827]">
+                      Administrators &amp; Workshop Staff
+                    </h3>
+                    <p className="text-xs text-[#6B7280] mt-0.5">
+                      Access is based on role: Admin, Service Advisor, Technician, Inventory Manager, or Cashier. Each role unlocks specific menus and features.
+                    </p>
                   </div>
                 </div>
-              );
-            })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingUser(null);
+                    setSelectedModalRole('Service Advisor');
+                    setStaffFormError(null);
+                    setIsNewUserModal(true);
+                  }}
+                  className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Add Member</span>
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* 3-Column Role Group Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {roleCards.map((card, cardIdx) => (
+                  <div
+                    key={card.title}
+                    className="rounded-xl border border-[#ECEEF2] bg-white p-4 flex flex-col justify-between space-y-4"
+                  >
+                    <div className="space-y-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-sm font-semibold text-[#111827]">{card.title}</h4>
+                        <button
+                          type="button"
+                          onClick={() => setStaffRoleTab(card.filterRole)}
+                          className="px-2.5 py-1 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[11px] font-medium text-[#374151] transition cursor-pointer"
+                        >
+                          See All
+                        </button>
+                      </div>
+
+                      <div className="space-y-3">
+                        {card.members.length === 0 ? (
+                          <div className="py-6 text-center text-xs text-[#9CA3AF]">
+                            No members assigned yet
+                          </div>
+                        ) : (
+                          card.members.slice(0, 3).map((u, idx) => {
+                            const statusMeta = getUserStatusMeta(u);
+                            const grad = avatarPalette[(cardIdx * 2 + idx) % avatarPalette.length];
+                            return (
+                              <div key={u.id} className="flex items-center justify-between gap-2.5">
+                                <div className="flex items-center space-x-2.5 min-w-0">
+                                  <div className="relative shrink-0">
+                                    <div
+                                      className={`w-9 h-9 rounded-full bg-gradient-to-br ${grad} text-white flex items-center justify-center font-bold text-xs`}
+                                    >
+                                      {getInitials(u.name)}
+                                    </div>
+                                    {statusMeta.verified && (
+                                      <BadgeCheck className="w-3.5 h-3.5 text-[#3B82F6] fill-white absolute -top-0.5 -right-0.5" />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-[13px] font-semibold text-[#111827] truncate leading-tight">
+                                      {u.name}
+                                    </p>
+                                    <p className="text-[11px] text-[#6B7280] truncate mt-0.5">
+                                      {u.email || `@${u.username}`}
+                                    </p>
+                                  </div>
+                                </div>
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 ${statusMeta.cls}`}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setStaffRoleTab(card.filterRole)}
+                      className="w-full py-2 rounded-lg bg-[#F8F9FB] hover:bg-[#F1F3F7] text-[#374151] text-xs font-medium inline-flex items-center justify-center space-x-1.5 transition cursor-pointer"
+                    >
+                      <Settings className="w-3.5 h-3.5 text-[#6B7280]" />
+                      <span>Manage</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Bottom Staff Accounts Directory Card (Reference Image 1) */}
+            <div className="bg-[#FFFFFF] rounded-2xl border border-[#E8EBF0] overflow-hidden">
+              <div className="px-5 pt-5 pb-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center space-x-2">
+                  <Users className="w-4 h-4 text-[#111827]" />
+                  <h3 className="text-sm font-bold text-[#111827]">Staff Accounts</h3>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={staffSearch}
+                      onChange={(e) => setStaffSearch(e.target.value)}
+                      placeholder="Search..."
+                      className="h-9 w-52 sm:w-64 pl-8 pr-3 rounded-lg bg-white border border-[#E5E7EB] text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#6347F5]"
+                    />
+                  </div>
+                  <select
+                    value={staffSortBy}
+                    onChange={(e) => setStaffSortBy(e.target.value as 'name' | 'role' | 'status')}
+                    aria-label="Sort staff accounts"
+                    className="h-9 px-3 rounded-lg bg-white border border-[#E5E7EB] text-xs font-medium text-[#374151] focus:outline-none focus:border-[#6347F5]"
+                  >
+                    <option value="name">Sort by Name</option>
+                    <option value="role">Sort by Role</option>
+                    <option value="status">Sort by Status</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Underline Role Filter Tabs */}
+              <div className="px-5 border-b border-[#ECEEF2] flex items-center gap-6 overflow-x-auto no-scrollbar">
+                {roleTabs.map((roleKey) => {
+                  const count =
+                    roleKey === 'All'
+                      ? safeUsers.length
+                      : safeUsers.filter((u) => u.role === roleKey).length;
+                  const isActiveTab = staffRoleTab === roleKey;
+                  return (
+                    <button
+                      key={roleKey}
+                      type="button"
+                      onClick={() => setStaffRoleTab(roleKey)}
+                      className={`pb-3 pt-1 text-xs font-medium whitespace-nowrap border-b-2 transition cursor-pointer ${
+                        isActiveTab
+                          ? 'border-[#6347F5] text-[#111827] font-semibold'
+                          : 'border-transparent text-[#6B7280] hover:text-[#111827]'
+                      }`}
+                    >
+                      {roleKey} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Accounts Table */}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr>
+                      <th className="px-5 py-3">Account</th>
+                      <th className="px-4 py-3">Email Address</th>
+                      <th className="px-4 py-3">Role</th>
+                      <th className="px-4 py-3">Access</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-5 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1F3F7]">
+                    {filteredUsers.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-5 py-8 text-center text-xs text-[#6B7280]">
+                          No staff accounts match your current filter.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredUsers.map((u, idx) => {
+                        const isPrimaryAdmin = u.id === 'USR-01';
+                        const statusMeta = getUserStatusMeta(u);
+                        const grad = avatarPalette[idx % avatarPalette.length];
+                        const isPendingOrRejected =
+                          u.verificationStatus === 'Pending Developer Approval' ||
+                          u.verificationStatus === 'Rejected';
+
+                        return (
+                          <tr key={u.id} className="hover:bg-[#FAFBFD] transition-colors">
+                            <td className="px-5 py-3.5">
+                              <div className="flex items-center space-x-3">
+                                <div className="relative shrink-0">
+                                  <div
+                                    className={`w-9 h-9 rounded-full bg-gradient-to-br ${grad} text-white flex items-center justify-center font-bold text-xs`}
+                                  >
+                                    {getInitials(u.name)}
+                                  </div>
+                                  {statusMeta.verified && (
+                                    <BadgeCheck className="w-3.5 h-3.5 text-[#3B82F6] fill-white absolute -top-0.5 -right-0.5" />
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-semibold text-[#111827] truncate">
+                                      {u.name}
+                                    </span>
+                                    {isPrimaryAdmin && (
+                                      <span className="text-[10px] font-semibold text-[#6347F5]">
+                                        · Primary
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-[#6B7280] font-mono">
+                                    @{u.username}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 text-[#4B5563]">{u.email}</td>
+                            <td className="px-4 py-3.5 text-[#374151] font-medium whitespace-nowrap">
+                              {u.role}
+                            </td>
+                            <td className="px-4 py-3.5 text-[#4B5563] whitespace-nowrap">
+                              {getAccessSummary(u)}
+                            </td>
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium ${statusMeta.cls}`}
+                              >
+                                {u.verificationStatus === 'Pending Developer Approval' && (
+                                  <Clock className="w-3 h-3" />
+                                )}
+                                {statusMeta.label}
+                              </span>
+                            </td>
+                            <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center space-x-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingUser(u);
+                                    setSelectedModalRole(u.role);
+                                    setStaffFormError(null);
+                                    setIsNewUserModal(true);
+                                  }}
+                                  className="p-1.5 text-[#6B7280] hover:text-[#6347F5] hover:bg-[#F4F2FF] rounded-lg transition cursor-pointer"
+                                  title="Edit Staff Account"
+                                >
+                                  <Edit3 className="w-4 h-4" />
+                                </button>
+                                {!isPrimaryAdmin && !isPendingOrRejected && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleUserActive(u)}
+                                    className="p-1.5 text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6] rounded-lg transition cursor-pointer"
+                                    title={u.isActive ? 'Disable Account' : 'Enable Account'}
+                                  >
+                                    <Power className="w-4 h-4" />
+                                  </button>
+                                )}
+                                {!isPrimaryAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteUser(u)}
+                                    className="p-1.5 text-[#6B7280] hover:text-[#EF4444] hover:bg-[#FEF2F2] rounded-lg transition cursor-pointer"
+                                    title="Remove Staff Account"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* SUBTAB 2: LABOR PRICE BOOK (FIXED PRICE) */}
       {activeSubTab === 'services' && (
@@ -792,16 +1023,21 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
 
       {/* MODAL: STAFF USER EDIT / CREATE EXTRA USER (ADMIN ONLY) */}
       {isNewUserModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-[#E2E8F0] my-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
-              <div>
-                <h4 className="text-sm font-bold text-[#0F172A]">
-                  {editingUser ? `Edit User: ${editingUser.name}` : 'Create Extra User Account'}
-                </h4>
-                <p className="text-[11px] text-[#64748B]">
-                  Admin-controlled RBAC user provisioning
-                </p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-xl w-full border border-[#E8EBF0] my-auto overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2] shrink-0">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <UserCog className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-[16px] font-bold text-[#111827] tracking-tight">
+                    {editingUser ? `Edit User: ${editingUser.name}` : 'Create Extra User Account'}
+                  </h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5">
+                    Admin-controlled RBAC user provisioning
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
@@ -809,23 +1045,12 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                   setIsNewUserModal(false);
                   setStaffFormError(null);
                 }}
-                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                aria-label="Close staff account modal"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            {!editingUser && (
-              <div className="mt-3 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
-                <strong>Developer Verification Required:</strong> Newly created staff accounts stay <strong>Unverified</strong> on the tenant side until approved by a Platform Developer.
-              </div>
-            )}
-
-            {staffFormError && (
-              <div className="mt-3 p-2.5 rounded-lg bg-red-50 border border-red-200 text-[#DC2626] text-xs font-semibold">
-                {staffFormError}
-              </div>
-            )}
 
             <form
               onSubmit={(e) => {
@@ -860,138 +1085,154 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 };
                 handleSaveUser(updated);
               }}
-              className="mt-4 space-y-3 text-xs"
+              className="flex flex-col flex-1 min-h-0"
             >
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Full Name *</label>
-                <input
-                  name="name"
-                  defaultValue={editingUser?.name || ''}
-                  placeholder="e.g. Aayush Thapa"
-                  className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Username *</label>
-                  <input
-                    name="username"
-                    defaultValue={editingUser?.username || ''}
-                    placeholder="e.g. aayush.advisor"
-                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Password {editingUser ? '(Optional)' : '*'}
-                  </label>
-                  <input
-                    name="password"
-                    type="password"
-                    defaultValue=""
-                    placeholder={editingUser ? 'Leave blank to keep' : 'Min 4 characters'}
-                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6] font-mono"
-                    required={!editingUser}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Defined Role Assignment *</label>
-                <select
-                  name="role"
-                  value={
-                    editingUser?.id === 'USR-01'
-                      ? 'Admin'
-                      : selectedModalRole === 'Admin'
-                      ? 'Service Advisor'
-                      : selectedModalRole
-                  }
-                  disabled={editingUser?.id === 'USR-01'}
-                  onChange={(e) => setSelectedModalRole(e.target.value as UserRole)}
-                  className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6] bg-white font-semibold disabled:bg-slate-100"
-                >
-                  <option value="Service Advisor">Service Advisor (Intake, Job Cards, Garages)</option>
-                  <option value="Technician">Technician (Bay Tasks &amp; Part Requisitions)</option>
-                  <option value="Inventory Manager">Inventory Manager (Stock Master, Barcode, Sales)</option>
-                  <option value="Cashier">Cashier / Accountant (Billing, Payments, VAT)</option>
-                  {editingUser?.id === 'USR-01' && (
-                    <option value="Admin">Admin (Primary Tenant Administrator)</option>
-                  )}
-                </select>
-                {editingUser?.id !== 'USR-01' && (
-                  <p className="text-[11px] text-[#64748B] mt-1">
-                    Each tenant workspace has one primary Admin. Extra accounts can be assigned operational roles only.
-                  </p>
+              <div className="p-6 bg-[#F8F9FB] overflow-y-auto space-y-4 text-xs flex-1">
+                {!editingUser && (
+                  <div className="p-3 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[11px] leading-relaxed">
+                    <strong>Developer Verification Required:</strong> Newly created staff accounts stay <strong>Unverified</strong> on the tenant side until approved by a Platform Developer.
+                  </div>
                 )}
-              </div>
 
-              {/* Live Role Permission Preview */}
-              {(() => {
-                const effectivePreviewRole: UserRole =
-                  editingUser?.id === 'USR-01'
-                    ? 'Admin'
-                    : selectedModalRole === 'Admin'
-                    ? 'Service Advisor'
-                    : selectedModalRole;
-                const previewPerms = getDefaultPermissionsForRole(effectivePreviewRole);
-                return (
-                  <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
-                      Defined Access Rights for {editingUser?.id === 'USR-01' ? 'Admin' : selectedModalRole}
-                    </p>
-                    <div className="grid grid-cols-2 gap-1 text-[11px]">
-                      <span className={previewPerms.canEditMasters ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• Edit Masters &amp; RBAC</span>
-                      <span className={previewPerms.canCreateJobCard ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• Intake &amp; Job Card</span>
-                      <span className={previewPerms.canIssueBill ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• Issue Tax Bills</span>
-                      <span className={previewPerms.canManageInventory ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• Manage Spares</span>
-                      <span className={previewPerms.canViewFinancials ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• View Financials</span>
-                      <span className={previewPerms.canManageWarranty ? 'text-[#16A34A] font-semibold' : 'text-slate-400 line-through'}>• Warranty Claims</span>
+                {staffFormError && (
+                  <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] text-xs font-semibold">
+                    {staffFormError}
+                  </div>
+                )}
+
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-5 space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Full Name *</label>
+                    <input
+                      name="name"
+                      defaultValue={editingUser?.name || ''}
+                      placeholder="e.g. Aayush Thapa"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Username *</label>
+                      <input
+                        name="username"
+                        defaultValue={editingUser?.username || ''}
+                        placeholder="e.g. aayush.advisor"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-mono"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">
+                        Password {editingUser ? '(Optional)' : '*'}
+                      </label>
+                      <input
+                        name="password"
+                        type="password"
+                        defaultValue=""
+                        placeholder={editingUser ? 'Leave blank to keep' : 'Min 4 characters'}
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-mono"
+                        required={!editingUser}
+                      />
                     </div>
                   </div>
-                );
-              })()}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Phone *</label>
-                  <input
-                    name="phone"
-                    defaultValue={editingUser?.phone || '+977-'}
-                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Work Email *</label>
-                  <input
-                    name="email"
-                    type="email"
-                    defaultValue={editingUser?.email || ''}
-                    placeholder="name@workshop.com.np"
-                    className="w-full border border-[#CBD5E1] rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
-                    required
-                  />
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Defined Role Assignment *</label>
+                    <select
+                      name="role"
+                      value={
+                        editingUser?.id === 'USR-01'
+                          ? 'Admin'
+                          : selectedModalRole === 'Admin'
+                          ? 'Service Advisor'
+                          : selectedModalRole
+                      }
+                      disabled={editingUser?.id === 'USR-01'}
+                      onChange={(e) => setSelectedModalRole(e.target.value as UserRole)}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 bg-white font-semibold text-[#111827] disabled:bg-[#F3F4F6]"
+                    >
+                      <option value="Service Advisor">Service Advisor (Intake, Job Cards, Garages)</option>
+                      <option value="Technician">Technician (Bay Tasks &amp; Part Requisitions)</option>
+                      <option value="Inventory Manager">Inventory Manager (Stock Master, Barcode, Sales)</option>
+                      <option value="Cashier">Cashier / Accountant (Billing, Payments, VAT)</option>
+                      {editingUser?.id === 'USR-01' && (
+                        <option value="Admin">Admin (Primary Tenant Administrator)</option>
+                      )}
+                    </select>
+                    {editingUser?.id !== 'USR-01' && (
+                      <p className="text-[11px] text-[#6B7280] mt-1">
+                        Each tenant workspace has one primary Admin. Extra accounts can be assigned operational roles only.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Live Role Permission Preview */}
+                  {(() => {
+                    const effectivePreviewRole: UserRole =
+                      editingUser?.id === 'USR-01'
+                        ? 'Admin'
+                        : selectedModalRole === 'Admin'
+                        ? 'Service Advisor'
+                        : selectedModalRole;
+                    const previewPerms = getDefaultPermissionsForRole(effectivePreviewRole);
+                    return (
+                      <div className="p-3 rounded-xl bg-[#F8F9FB] border border-[#ECEEF2]">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280] mb-1.5">
+                          Defined Access Rights for {editingUser?.id === 'USR-01' ? 'Admin' : selectedModalRole}
+                        </p>
+                        <div className="grid grid-cols-2 gap-1 text-[11px]">
+                          <span className={previewPerms.canEditMasters ? 'text-[#15803D] font-semibold' : 'text-[#9CA3AF] line-through'}>• Edit Masters &amp; RBAC</span>
+                          <span className={previewPerms.canCreateJobCard ? 'text-[#15803D] font-semibold' : 'text-[#9CA3AF] line-through'}>• Intake &amp; Job Card</span>
+                          <span className={previewPerms.canIssueBill ? 'text-[#15803D] font-semibold' : 'text-[#9CA3AF] line-through'}>• Issue Tax Bills</span>
+                          <span className={previewPerms.canManageInventory ? 'text-[#15803D] font-semibold' : 'text-[#9CA3AF] line-through'}>• Manage Spares</span>
+                          <span className={previewPerms.canViewFinancials ? 'text-[#15803D] font-semibold' : 'text-[#9CA3AF] line-through'}>• View Financials</span>
+                          <span className={previewPerms.canManageWarranty ? 'text-[#15803D] font-semibold' : 'text-[#9CA3AF] line-through'}>• Warranty Claims</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Phone *</label>
+                      <input
+                        name="phone"
+                        defaultValue={editingUser?.phone || '+977-'}
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Work Email *</label>
+                      <input
+                        name="email"
+                        type="email"
+                        defaultValue={editingUser?.email || ''}
+                        placeholder="name@workshop.com.np"
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-[#E2E8F0] flex justify-end space-x-2">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setIsNewUserModal(false);
                     setStaffFormError(null);
                   }}
-                  className="px-4 py-2 border border-[#E2E8F0] text-[#0F172A] rounded-xl hover:bg-[#F1F5F9] font-semibold"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] rounded-xl hover:bg-[#F8F9FB] font-semibold transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-bold"
+                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   {editingUser ? 'Save Changes' : 'Create User Account'}
                 </button>
@@ -1003,13 +1244,26 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
 
       {/* MODAL: SERVICE PRICE BOOK ITEM */}
       {isNewServiceModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h4 className="text-sm font-bold text-slate-900">
-                {editingService ? `Edit Service: ${editingService.code}` : 'Add Service Item'}
-              </h4>
-              <button onClick={() => setIsNewServiceModal(false)} className="text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-xl w-full border border-[#E8EBF0] overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2]">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <DollarSign className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-[16px] font-bold text-[#111827] tracking-tight">
+                    {editingService ? `Edit Service: ${editingService.code}` : 'Add Service Item'}
+                  </h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5">Standardized labor catalog task and fixed pricing</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsNewServiceModal(false)}
+                aria-label="Close service item modal"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1037,82 +1291,85 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 };
                 handleSaveService(updated);
               }}
-              className="mt-4 space-y-3 text-xs"
             >
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Task Code *</label>
-                <input
-                  name="code"
-                  defaultValue={editingService?.code || `SRV-${Math.floor(100 + Math.random()*900)}`}
-                  placeholder="e.g. SRV-GEN-01, SRV-BRK-02"
-                  className="w-full font-mono font-bold uppercase border border-slate-300 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500"
-                  required
-                />
-                <p className="text-[10px] text-slate-400 mt-0.5">Typing this code in Job Card labor section will automatically pull this service task and its price.</p>
-              </div>
+              <div className="p-6 bg-[#F8F9FB] text-xs">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-5 space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Task Code *</label>
+                    <input
+                      name="code"
+                      defaultValue={editingService?.code || `SRV-${Math.floor(100 + Math.random()*900)}`}
+                      placeholder="e.g. SRV-GEN-01, SRV-BRK-02"
+                      className="w-full bg-white font-mono font-bold uppercase border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                    <p className="text-[11px] text-[#6B7280] mt-1">Typing this code in Job Card labor section will automatically pull this service task and its price.</p>
+                  </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Labor Task Name *</label>
-                <input
-                  name="name"
-                  defaultValue={editingService?.name || ''}
-                  placeholder="e.g. Periodic Full Maintenance & Oil Inspection"
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500 font-semibold"
-                  required
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Labor Task Name *</label>
+                    <input
+                      name="name"
+                      defaultValue={editingService?.name || ''}
+                      placeholder="e.g. Periodic Full Maintenance & Oil Inspection"
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-semibold text-[#111827]"
+                      required
+                    />
+                  </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Category</label>
-                  <select
-                    name="category"
-                    defaultValue={editingService?.category || 'General Service'}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
-                  >
-                    <option value="General Service">General Service</option>
-                    <option value="Brake & Suspension">Brake & Suspension</option>
-                    <option value="Engine & Transmission">Engine & Transmission</option>
-                    <option value="Electrical & AC">Electrical & AC</option>
-                    <option value="Dent & Paint">Dent & Paint</option>
-                    <option value="Detailing">Detailing</option>
-                  </select>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Category</label>
+                      <select
+                        name="category"
+                        defaultValue={editingService?.category || 'General Service'}
+                        className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      >
+                        <option value="General Service">General Service</option>
+                        <option value="Brake & Suspension">Brake &amp; Suspension</option>
+                        <option value="Engine & Transmission">Engine &amp; Transmission</option>
+                        <option value="Electrical & AC">Electrical &amp; AC</option>
+                        <option value="Dent & Paint">Dent &amp; Paint</option>
+                        <option value="Detailing">Detailing</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Fixed Labor Price (NPR, excl. 13% VAT) *</label>
+                      <input
+                        name="fixedPrice"
+                        type="number"
+                        min="0"
+                        step="50"
+                        defaultValue={editingService?.fixedPrice ?? editingService?.baseLaborRate ?? 1500}
+                        className="w-full bg-white font-mono font-bold text-[#6347F5] border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Service Scope &amp; Description</label>
+                    <textarea
+                      name="desc"
+                      defaultValue={editingService?.description || ''}
+                      rows={2}
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Fixed Labor Price (NPR, excl. 13% VAT) *</label>
-                  <input
-                    name="fixedPrice"
-                    type="number"
-                    min="0"
-                    step="50"
-                    defaultValue={editingService?.fixedPrice ?? editingService?.baseLaborRate ?? 1500}
-                    className="w-full font-mono font-bold text-indigo-700 border border-slate-300 rounded-xl px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-500"
-                    required
-                  />
-                </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Service Scope & Description</label>
-                <textarea
-                  name="desc"
-                  defaultValue={editingService?.description || ''}
-                  rows={2}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex justify-end space-x-2">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsNewServiceModal(false)}
-                  className="px-4 py-2 border border-slate-300 text-slate-600 rounded-xl font-semibold"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] rounded-xl font-semibold transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold"
+                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   Save Service
                 </button>
@@ -1124,11 +1381,24 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
 
       {/* MODAL: BAY EDIT */}
       {editingBay && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h4 className="text-sm font-bold text-slate-900">Edit Bay: {editingBay.bayNumber}</h4>
-              <button onClick={() => setEditingBay(null)} className="text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-xl w-full border border-[#E8EBF0] overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2]">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-[16px] font-bold text-[#111827] tracking-tight">Edit Bay: {editingBay.bayNumber}</h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5">Configure lift equipment, availability status &amp; assigned technician</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingBay(null)}
+                aria-label="Close edit bay modal"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1149,72 +1419,75 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 };
                 handleSaveBay(updated);
               }}
-              className="mt-4 space-y-3 text-xs"
             >
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Bay Description</label>
-                <input
-                  name="name"
-                  defaultValue={editingBay.name}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-semibold"
-                  required
-                />
+              <div className="p-6 bg-[#F8F9FB] text-xs">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-5 space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Bay Description</label>
+                    <input
+                      name="name"
+                      defaultValue={editingBay.name}
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-semibold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Lift / Equipment Type</label>
+                    <select
+                      name="type"
+                      defaultValue={editingBay.type}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    >
+                      <option value="2-Post Electro-Hydraulic Lift">2-Post Electro-Hydraulic Lift</option>
+                      <option value="Scissor Express Lift">Scissor Express Lift</option>
+                      <option value="3D Wheel Alignment Bay">3D Wheel Alignment Bay</option>
+                      <option value="Diagnostics & Electrical">Diagnostics &amp; Electrical</option>
+                      <option value="Paint Booth & Oven">Paint Booth &amp; Oven</option>
+                      <option value="Washing & Detailing Bay">Washing &amp; Detailing Bay</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Operational Status</label>
+                    <select
+                      name="status"
+                      defaultValue={editingBay.status}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    >
+                      <option value="Available">Available (Ready for Inflow)</option>
+                      <option value="Occupied">Occupied</option>
+                      <option value="Maintenance">Under Maintenance</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Assigned Lead Technician</label>
+                    <select
+                      name="tech"
+                      defaultValue={editingBay.assignedTechnicianId || ''}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    >
+                      <option value="">Unassigned</option>
+                      {safeTechnicians.map(t => (
+                        <option key={t.id} value={t.id}>{t.name} ({t.specialization})</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Lift / Equipment Type</label>
-                <select
-                  name="type"
-                  defaultValue={editingBay.type}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
-                >
-                  <option value="2-Post Electro-Hydraulic Lift">2-Post Electro-Hydraulic Lift</option>
-                  <option value="Scissor Express Lift">Scissor Express Lift</option>
-                  <option value="3D Wheel Alignment Bay">3D Wheel Alignment Bay</option>
-                  <option value="Diagnostics & Electrical">Diagnostics & Electrical</option>
-                  <option value="Paint Booth & Oven">Paint Booth & Oven</option>
-                  <option value="Washing & Detailing Bay">Washing & Detailing Bay</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Operational Status</label>
-                <select
-                  name="status"
-                  defaultValue={editingBay.status}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
-                >
-                  <option value="Available">Available (Ready for Inflow)</option>
-                  <option value="Occupied">Occupied</option>
-                  <option value="Maintenance">Under Maintenance</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Assigned Lead Technician</label>
-                <select
-                  name="tech"
-                  defaultValue={editingBay.assignedTechnicianId || ''}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white font-medium"
-                >
-                  <option value="">Unassigned</option>
-                  {safeTechnicians.map(t => (
-                    <option key={t.id} value={t.id}>{t.name} ({t.specialization})</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex justify-end space-x-2">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditingBay(null)}
-                  className="px-4 py-2 border border-slate-300 text-slate-600 rounded-xl font-semibold"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] rounded-xl font-semibold transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold"
+                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   Save Bay
                 </button>
@@ -1226,13 +1499,26 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
 
       {/* MODAL: TECHNICIAN EDIT / NEW */}
       {isNewTechModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h4 className="text-sm font-bold text-slate-900">
-                {editingTech ? `Edit Technician: ${editingTech.name}` : 'Register New Technician'}
-              </h4>
-              <button onClick={() => setIsNewTechModal(false)} className="text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-xl w-full border border-[#E8EBF0] overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2]">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <Wrench className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-[16px] font-bold text-[#111827] tracking-tight">
+                    {editingTech ? `Edit Technician: ${editingTech.name}` : 'Register New Technician'}
+                  </h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5">Workshop mechanic specialization, commission rate &amp; monthly hours target</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsNewTechModal(false)}
+                aria-label="Close technician modal"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1261,84 +1547,89 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
                 };
                 handleSaveTechnician(updated);
               }}
-              className="mt-4 space-y-3 text-xs"
             >
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Technician Name</label>
-                <input
-                  name="name"
-                  defaultValue={editingTech?.name || ''}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-semibold"
-                  required
-                />
-              </div>
+              <div className="p-6 bg-[#F8F9FB] text-xs">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-5 space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Technician Name</label>
+                    <input
+                      name="name"
+                      defaultValue={editingTech?.name || ''}
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-semibold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Specialization</label>
-                <input
-                  name="spec"
-                  defaultValue={editingTech?.specialization || 'Engine & Diagnostics'}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                  required
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Specialization</label>
+                    <input
+                      name="spec"
+                      defaultValue={editingTech?.specialization || 'Engine & Diagnostics'}
+                      className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Experience (Years)</label>
-                  <input
-                    name="exp"
-                    type="number"
-                    defaultValue={editingTech?.experienceYears || 5}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                    required
-                  />
+                  <div className="grid grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Experience (Years)</label>
+                      <input
+                        name="exp"
+                        type="number"
+                        defaultValue={editingTech?.experienceYears || 5}
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Labor Commission (%)</label>
+                      <input
+                        name="comm"
+                        type="number"
+                        step="0.5"
+                        defaultValue={editingTech?.commissionPercentage || 6}
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-bold text-[#15803D] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Monthly Target Hours</label>
+                      <input
+                        name="target"
+                        type="number"
+                        defaultValue={editingTech?.monthlyTargetHours || 160}
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Phone Number</label>
+                      <input
+                        name="phone"
+                        defaultValue={editingTech?.phone || '+977-'}
+                        className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Labor Commission (%)</label>
-                  <input
-                    name="comm"
-                    type="number"
-                    step="0.5"
-                    defaultValue={editingTech?.commissionPercentage || 6}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-bold text-emerald-700"
-                    required
-                  />
-                </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Monthly Target Hours</label>
-                <input
-                  name="target"
-                  type="number"
-                  defaultValue={editingTech?.monthlyTargetHours || 160}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Phone Number</label>
-                <input
-                  name="phone"
-                  defaultValue={editingTech?.phone || '+977-'}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none"
-                  required
-                />
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex justify-end space-x-2">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsNewTechModal(false)}
-                  className="px-4 py-2 border border-slate-300 text-slate-600 rounded-xl font-semibold"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] rounded-xl font-semibold transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold"
+                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   Save Technician
                 </button>

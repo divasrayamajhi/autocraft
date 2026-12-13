@@ -2,9 +2,10 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
-  getDocsFromServer,
+  limit as firestoreLimit,
   query,
   serverTimestamp,
   setDoc,
@@ -18,9 +19,26 @@ import {
   signOut as firebaseSignOut,
   updateProfile,
 } from 'firebase/auth';
-import { auth, db, getProvisioningAuth, handleFirestoreError, OperationType } from '../firebase';
+import {
+  auth,
+  db,
+  getProvisioningAuth,
+  handleFirestoreError,
+  isFirestoreQuotaError,
+  OperationType,
+} from '../firebase';
 import { COLLECTIONS, firestoreSync } from './firestoreSyncService';
 import { AppDatabase, storage } from './storageService';
+
+// Lightweight in-memory TTL caches to avoid repeated redundant Firestore reads on tab switches / remounts
+let cachedTenantsList: { data: TenantRecord[]; expiresAt: number } | null = null;
+let cachedDevelopersList: { data: DeveloperAccount[]; expiresAt: number } | null = null;
+const READ_CACHE_TTL_MS = 60_000;
+
+export function invalidateApiClientReadCaches(): void {
+  cachedTenantsList = null;
+  cachedDevelopersList = null;
+}
 
 export const BOOTSTRAPPED_DEVELOPER_EMAIL = 'divasrayamajhi2@gmail.com';
 export const APP_ROOT_DOMAIN = 'autocraftpro.net';
@@ -132,7 +150,7 @@ export const CORE_TENANT_MODULES: TenantModuleKey[] = ALL_TENANT_MODULES
   .map((m) => m.key);
 
 export const DEFAULT_ENABLED_MODULES: TenantModuleKey[] = ALL_TENANT_MODULES.map((m) => m.key);
-export const ONBOARDING_DEFAULT_MODULES: TenantModuleKey[] = [...CORE_TENANT_MODULES];
+export const ONBOARDING_DEFAULT_MODULES: TenantModuleKey[] = ['jobcards', 'customers', 'inventory'];
 
 const VALID_MODULE_KEY_SET = new Set<string>(DEFAULT_ENABLED_MODULES);
 
@@ -208,8 +226,8 @@ export function getTenantBillingMode(
 
 /**
  * Checks if a tenant is entitled to a given module.
- * Preserves backward compatibility for legacy tenants provisioned before `sales_billing`, `security_audit_vat`,
- * and `trade_reports` were added as explicit entitlement keys.
+ * Strictly honors `tenant.enabledModules` so workshop-only tenants
+ * (e.g. `jobcards`, `customers`, `inventory`) do not activate finance modules by default.
  */
 export function hasTenantModule(
   tenant: Pick<TenantInfo, 'enabledModules'> | null | undefined,
@@ -219,23 +237,27 @@ export function hasTenantModule(
   if (!tenant || !Array.isArray(tenant.enabledModules) || tenant.enabledModules.length === 0) {
     return true;
   }
-  if (tenant.enabledModules.includes(moduleKey)) return true;
+  return tenant.enabledModules.includes(moduleKey);
+}
 
-  // Backward compatibility for existing tenants provisioned with the legacy 7-key set:
-  // if they did not explicitly configure the newly introduced modules, grant them core access cleanly.
-  const hasNewModuleKeysConfigured =
-    tenant.enabledModules.includes('sales_billing') ||
-    tenant.enabledModules.includes('security_audit_vat') ||
-    tenant.enabledModules.includes('trade_reports');
+export type TenantReportCategory = 'finance' | 'sales' | 'purchase' | 'inventory' | 'service';
 
-  if (!hasNewModuleKeysConfigured) {
-    if (moduleKey === 'sales_billing') return true;
-    if (moduleKey === 'accounting') return true;
-    if (moduleKey === 'security_audit_vat') return true;
-    if (moduleKey === 'trade_reports') return true;
+/**
+ * Returns the report categories enabled for a tenant based on its active module entitlements.
+ * Finance, Sales, and Purchase report categories are hidden unless the corresponding finance modules are active.
+ */
+export function getEnabledReportCategories(
+  tenant: Pick<TenantInfo, 'enabledModules'> | null | undefined
+): TenantReportCategory[] {
+  const categories: TenantReportCategory[] = [];
+  if (hasTenantModule(tenant, 'accounting')) categories.push('finance');
+  if (hasTenantModule(tenant, 'sales_billing') || hasTenantModule(tenant, 'billing')) {
+    categories.push('sales');
   }
-
-  return false;
+  if (hasTenantModule(tenant, 'sales_billing')) categories.push('purchase');
+  if (hasTenantModule(tenant, 'inventory')) categories.push('inventory');
+  if (hasTenantModule(tenant, 'jobcards')) categories.push('service');
+  return categories;
 }
 
 export interface AuthProvisionStatus {
@@ -1003,7 +1025,7 @@ export async function checkIsPlatformDeveloper(
     }
     if (normalizedEmail) {
       const byEmail = await getDocs(
-        query(collection(db, 'admins'), where('email', '==', normalizedEmail))
+        query(collection(db, 'admins'), where('email', '==', normalizedEmail), firestoreLimit(5))
       );
       return byEmail.docs.some((d) => d.data().isActive !== false);
     }
@@ -1504,7 +1526,8 @@ export const apiClient = {
     isDeveloper: boolean
   ): Promise<{
     tenant: TenantRecord | null;
-    status: 'ok' | 'not_found' | 'unauthorized' | 'suspended' | 'maintenance';
+    status: 'ok' | 'not_found' | 'unauthorized' | 'suspended' | 'maintenance' | 'quota_exceeded';
+    fromLocalCache?: boolean;
   }> {
     const cleanInput = companyInput.trim().toLowerCase();
     const slug = normalizeCompanySlug(companyInput);
@@ -1539,11 +1562,19 @@ export const apiClient = {
     }
 
     // Live Firestore lookup:
-    // 1. Try direct doc get by normalized subdomain and compact slug (works for Tenant Admin & Developer via rules)
+    // 1. Try direct doc get by normalized subdomain, compact slug, and any locally mirrored canonical subdomain
     let matched: TenantRecord | null = null;
     let sawPermissionDenied = false;
+    let sawQuotaExceeded = false;
+    const mirroredMatch = readLiveTenantsMirror().find((t) =>
+      matchesTenantCompanyInput(t, companyInput)
+    );
     const directCandidates = Array.from(
-      new Set([slug, compactSlug].filter((candidate) => SUBDOMAIN_PATTERN.test(candidate)))
+      new Set(
+        [slug, compactSlug, mirroredMatch?.subdomain || ''].filter((candidate) =>
+          SUBDOMAIN_PATTERN.test(candidate)
+        )
+      )
     );
 
     for (const candidate of directCandidates) {
@@ -1554,6 +1585,10 @@ export const apiClient = {
           matched = normalizeTenantDoc(directSnap.id, directSnap.data() as Record<string, unknown>);
         }
       } catch (err) {
+        if (isFirestoreQuotaError(err)) {
+          sawQuotaExceeded = true;
+          break;
+        }
         const errCode =
           typeof err === 'object' && err !== null && 'code' in err
             ? String((err as { code?: string }).code)
@@ -1567,30 +1602,44 @@ export const apiClient = {
     }
 
     // 2. Fallback: search accessible tenants by company name / compact slug (for Developer or owned tenant)
-    if (!matched && isDeveloper) {
+    if (!matched && !sawQuotaExceeded && isDeveloper) {
       try {
         const allTenants = await this.listAllTenants();
         matched = allTenants.find((t) => matchesTenantCompanyInput(t, companyInput)) || null;
-      } catch {
+      } catch (err) {
+        if (isFirestoreQuotaError(err)) {
+          sawQuotaExceeded = true;
+        }
         // Secondary (non-bootstrapped) developers may not have list permission; fall through to owner/email queries
       }
     }
 
-    if (!matched) {
+    if (!matched && !sawQuotaExceeded) {
+      const safeQuery = async (q: ReturnType<typeof query>) => {
+        try {
+          return await getDocs(q);
+        } catch (err) {
+          if (isFirestoreQuotaError(err)) {
+            sawQuotaExceeded = true;
+          }
+          return null;
+        }
+      };
+
       const queries: Array<Promise<Awaited<ReturnType<typeof getDocs>> | null>> = [
-        getDocs(query(collection(db, 'tenants'), where('ownerUid', '==', uid))).catch(() => null),
+        safeQuery(query(collection(db, 'tenants'), where('ownerUid', '==', uid), firestoreLimit(25))),
       ];
       if (normalizedEmail) {
         queries.push(
-          getDocs(query(collection(db, 'tenants'), where('adminEmail', '==', normalizedEmail))).catch(
-            () => null
+          safeQuery(
+            query(collection(db, 'tenants'), where('adminEmail', '==', normalizedEmail), firestoreLimit(25))
           )
         );
       }
       if (rawEmail && rawEmail !== normalizedEmail) {
         queries.push(
-          getDocs(query(collection(db, 'tenants'), where('adminEmail', '==', rawEmail))).catch(
-            () => null
+          safeQuery(
+            query(collection(db, 'tenants'), where('adminEmail', '==', rawEmail), firestoreLimit(25))
           )
         );
       }
@@ -1604,6 +1653,27 @@ export const apiClient = {
       });
       matched =
         Array.from(unique.values()).find((t) => matchesTenantCompanyInput(t, companyInput)) || null;
+    }
+
+    // 3. Quota-resilient fallback: if Firestore daily read quota is exhausted, NEVER falsely report "not_found".
+    // If we have an authorized cached tenant record in the local live mirror, allow seamless cached sign-in.
+    if (!matched && sawQuotaExceeded) {
+      if (mirroredMatch) {
+        const isAuthorizedCached =
+          isDeveloper ||
+          mirroredMatch.ownerUid === uid ||
+          (Boolean(normalizedEmail) && mirroredMatch.adminEmail?.toLowerCase() === normalizedEmail);
+        if (isAuthorizedCached) {
+          if (!mirroredMatch.isActive && !isDeveloper) {
+            return { tenant: mirroredMatch, status: 'suspended', fromLocalCache: true };
+          }
+          if (mirroredMatch.maintenanceMode && !isDeveloper) {
+            return { tenant: mirroredMatch, status: 'maintenance', fromLocalCache: true };
+          }
+          return { tenant: mirroredMatch, status: 'ok', fromLocalCache: true };
+        }
+      }
+      return { tenant: null, status: 'quota_exceeded' };
     }
 
     if (!matched) {
@@ -1733,16 +1803,35 @@ export const apiClient = {
     }
 
     // Tenant Admin / End User: look up strictly provisioned tenant by ownerUid or verified adminEmail
-    const byOwnerSnap = await getDocs(
-      query(collection(db, 'tenants'), where('ownerUid', '==', uid))
-    );
-    let tenantDoc = byOwnerSnap.docs[0] || null;
-
-    if (!tenantDoc && email) {
-      const byEmailSnap = await getDocs(
-        query(collection(db, 'tenants'), where('adminEmail', '==', email.trim().toLowerCase()))
+    let tenantDoc = null;
+    try {
+      const byOwnerSnap = await getDocs(
+        query(collection(db, 'tenants'), where('ownerUid', '==', uid), firestoreLimit(10))
       );
-      tenantDoc = byEmailSnap.docs[0] || null;
+      tenantDoc = byOwnerSnap.docs[0] || null;
+
+      if (!tenantDoc && email) {
+        const byEmailSnap = await getDocs(
+          query(
+            collection(db, 'tenants'),
+            where('adminEmail', '==', email.trim().toLowerCase()),
+            firestoreLimit(10)
+          )
+        );
+        tenantDoc = byEmailSnap.docs[0] || null;
+      }
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        const normalized = (email || '').trim().toLowerCase();
+        const cached = readLiveTenantsMirror().find(
+          (t) => t.ownerUid === uid || (normalized && t.adminEmail?.toLowerCase() === normalized)
+        );
+        if (cached) {
+          setActiveTenantSubdomain(cached.subdomain);
+          return { tenant: cached, allTenants: [cached], status: cached.isActive ? 'ok' : 'suspended' };
+        }
+      }
+      throw err;
     }
 
     if (!tenantDoc) {
@@ -1773,13 +1862,16 @@ export const apiClient = {
   /**
    * Developer Portal Settings: list authorized platform developer accounts.
    */
-  async listDeveloperAccounts(): Promise<DeveloperAccount[]> {
+  async listDeveloperAccounts(forceRefresh = false): Promise<DeveloperAccount[]> {
     if (isUsingDemoFallback()) {
       return readDemoDevelopers();
     }
     requireVerifiedUid();
+    if (!forceRefresh && cachedDevelopersList && cachedDevelopersList.expiresAt > Date.now()) {
+      return cachedDevelopersList.data;
+    }
     try {
-      const snap = await getDocs(collection(db, 'admins'));
+      const snap = await getDocs(query(collection(db, 'admins'), firestoreLimit(100)));
       const list: DeveloperAccount[] = snap.docs.map((d) => {
         const data = d.data() as Record<string, unknown>;
         const roleRaw = String(data.role || 'Platform Engineer');
@@ -1821,8 +1913,26 @@ export const apiClient = {
           updatedAt: new Date().toISOString(),
         });
       }
+      cachedDevelopersList = { data: list, expiresAt: Date.now() + READ_CACHE_TTL_MS };
       return list;
     } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        if (cachedDevelopersList) return cachedDevelopersList.data;
+        // Return bootstrapped platform owner gracefully while surfacing a friendly notice upstream if needed
+        return [
+          {
+            uid: auth.currentUser?.uid || 'bootstrapped_super_dev',
+            email: auth.currentUser?.email || BOOTSTRAPPED_DEVELOPER_EMAIL,
+            name: auth.currentUser?.displayName || 'Platform Owner (Cached — Daily Read Quota Reached)',
+            role: 'Super Developer',
+            isActive: true,
+            isBootstrapped: true,
+            emailVerified: true,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          },
+        ];
+      }
       handleFirestoreError(err, OperationType.LIST, 'admins');
     }
   },
@@ -1915,6 +2025,7 @@ export const apiClient = {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      cachedDevelopersList = null;
       await this.recordDeveloperAuditLog({
         action: 'DEVELOPER_ADDED',
         targetType: 'developer',
@@ -1982,6 +2093,7 @@ export const apiClient = {
 
     try {
       await updateDoc(ref, patch);
+      cachedDevelopersList = null;
       const snap = await getDoc(ref);
       const data = (snap.data() || {}) as Record<string, unknown>;
       return {
@@ -2025,6 +2137,7 @@ export const apiClient = {
     requireVerifiedUid();
     try {
       await deleteDoc(doc(db, 'admins', uid));
+      cachedDevelopersList = null;
       await this.recordDeveloperAuditLog({
         action: 'DEVELOPER_REVOKED',
         targetType: 'developer',
@@ -2164,9 +2277,13 @@ export const apiClient = {
       const isBootstrapped =
         (auth.currentUser?.email || '').trim().toLowerCase() === BOOTSTRAPPED_DEVELOPER_EMAIL;
       const snap = isBootstrapped
-        ? await getDocs(collection(db, 'developer_audit_logs'))
+        ? await getDocs(query(collection(db, 'developer_audit_logs'), firestoreLimit(100)))
         : await getDocs(
-            query(collection(db, 'developer_audit_logs'), where('actorUid', '==', uid))
+            query(
+              collection(db, 'developer_audit_logs'),
+              where('actorUid', '==', uid),
+              firestoreLimit(100)
+            )
           );
       return snap.docs
         .map((d) => {
@@ -2240,25 +2357,28 @@ export const apiClient = {
   /**
    * Platform Developer Only: list every onboarded tenant across the SaaS platform.
    */
-  async listAllTenants(): Promise<TenantRecord[]> {
+  async listAllTenants(forceRefresh = false): Promise<TenantRecord[]> {
     if (isUsingDemoFallback()) {
       return readDemoTenants();
     }
     requireVerifiedUid();
+    if (!forceRefresh && cachedTenantsList && cachedTenantsList.expiresAt > Date.now()) {
+      return cachedTenantsList.data;
+    }
     try {
-      let snap;
-      try {
-        snap = await getDocsFromServer(collection(db, 'tenants'));
-      } catch {
-        snap = await getDocs(collection(db, 'tenants'));
-      }
+      const snap = await getDocs(query(collection(db, 'tenants'), firestoreLimit(200)));
       const list = snap.docs.map((d) =>
         normalizeTenantDoc(d.id, d.data() as Record<string, unknown>)
       );
       const sorted = list.sort((a, b) => a.companyName.localeCompare(b.companyName));
       writeLiveTenantsMirror(sorted);
+      cachedTenantsList = { data: sorted, expiresAt: Date.now() + READ_CACHE_TTL_MS };
       return sorted;
     } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        const cached = cachedTenantsList?.data || readLiveTenantsMirror();
+        if (cached.length > 0) return cached;
+      }
       handleFirestoreError(err, OperationType.LIST, 'tenants');
     }
   },
@@ -2423,6 +2543,7 @@ export const apiClient = {
       };
 
       await setDoc(ref, writePayload);
+      cachedTenantsList = null;
 
       await this.recordDeveloperAuditLog({
         action: 'TENANT_ONBOARDED',
@@ -2529,6 +2650,7 @@ export const apiClient = {
 
     try {
       await updateDoc(ref, patch);
+      cachedTenantsList = null;
       const refreshed = await getDoc(ref);
       const result = normalizeTenantDoc(cleanSub, (refreshed.data() || {}) as Record<string, unknown>);
       const mirror = readLiveTenantsMirror();
@@ -2731,6 +2853,7 @@ export const apiClient = {
     try {
       // Delete primary tenant document by exact Firestore doc ID
       await deleteDoc(doc(db, 'tenants', cleanDocId));
+      cachedTenantsList = null;
       // Also delete by normalized subdomain if it differs from the doc ID
       if (cleanSub && cleanSub !== cleanDocId) {
         await deleteDoc(doc(db, 'tenants', cleanSub)).catch(() => undefined);
@@ -2738,7 +2861,7 @@ export const apiClient = {
       // Also clean any fallback matching documents queried by subdomain field
       try {
         const extraSnap = await getDocs(
-          query(collection(db, 'tenants'), where('subdomain', '==', cleanSub))
+          query(collection(db, 'tenants'), where('subdomain', '==', cleanSub), firestoreLimit(10))
         );
         await Promise.all(extraSnap.docs.map((d) => deleteDoc(d.ref)));
       } catch {
@@ -2802,30 +2925,33 @@ export const apiClient = {
     await Promise.all(
       allCollections.map(async (colName) => {
         try {
-          const snap = await getDocs(
+          // Use aggregate count query (1 read unit per 1,000 index entries) instead of full collection scans
+          const countSnap = await getCountFromServer(
             query(collection(db, colName), where('ownerUid', '==', tenant.ownerUid))
           );
-          let colBytes = 0;
-          let activeStaff = 0;
-          snap.docs.forEach((docSnap) => {
-            const data = docSnap.data();
-            colBytes += measureJsonUtf8Bytes(data);
-            if (colName === COLLECTIONS.staffAccounts && data.isActive !== false) {
-              activeStaff += 1;
-            }
-          });
-          if (colName === COLLECTIONS.staffAccounts && activeStaff > 0) {
-            activeUsersCount = activeStaff;
+          const docCount = countSnap.data().count;
+          const estimatedBytes = docCount * 1024;
+          if (colName === COLLECTIONS.staffAccounts && docCount > 0) {
+            activeUsersCount = docCount;
           }
-          totalBytes += colBytes;
-          totalDocs += snap.size;
+          totalBytes += estimatedBytes;
+          totalDocs += docCount;
           breakdown.push({
             collection: colName,
             label: COLLECTION_LABELS[colName] || colName,
-            docs: snap.size,
-            bytes: colBytes,
+            docs: docCount,
+            bytes: estimatedBytes,
           });
         } catch (err) {
+          if (isFirestoreQuotaError(err)) {
+            breakdown.push({
+              collection: colName,
+              label: COLLECTION_LABELS[colName] || colName,
+              docs: 0,
+              bytes: 0,
+            });
+            return;
+          }
           handleFirestoreError(err, OperationType.LIST, colName);
         }
       })
@@ -2834,7 +2960,7 @@ export const apiClient = {
     breakdown.sort((a, b) => b.bytes - a.bytes);
     const nextBandwidth = (tenant.bandwidthUsedBytes || 0) + totalBytes;
     const nextRequests = (tenant.networkRequestsCount || 0) + allCollections.length;
-    const nextReads = (tenant.readOpsCount || 0) + Math.max(allCollections.length, totalDocs);
+    const nextReads = (tenant.readOpsCount || 0) + allCollections.length;
 
     try {
       await updateDoc(doc(db, 'tenants', tenant.id), {
@@ -2972,9 +3098,9 @@ export const apiClient = {
     }
 
     const [custSnap, partsSnap, intSnap] = await Promise.all([
-      getDocs(query(collection(db, 'customers'), where('ownerUid', '==', effectiveOwnerUid))),
-      getDocs(query(collection(db, 'spare_parts'), where('ownerUid', '==', effectiveOwnerUid))),
-      getDocs(query(collection(db, 'tenant_integrations'), where('ownerUid', '==', effectiveOwnerUid))),
+      getDocs(query(collection(db, 'customers'), where('ownerUid', '==', effectiveOwnerUid), firestoreLimit(500))),
+      getDocs(query(collection(db, 'spare_parts'), where('ownerUid', '==', effectiveOwnerUid), firestoreLimit(500))),
+      getDocs(query(collection(db, 'tenant_integrations'), where('ownerUid', '==', effectiveOwnerUid), firestoreLimit(50))),
     ]);
 
     let lowStockCount = 0;
@@ -3054,7 +3180,7 @@ export const apiClient = {
 
     try {
       const snap = await getDocs(
-        query(collection(db, 'customers'), where('ownerUid', '==', effectiveOwnerUid))
+        query(collection(db, 'customers'), where('ownerUid', '==', effectiveOwnerUid), firestoreLimit(500))
       );
 
       let rows: ApiCustomerRow[] = snap.docs.map((d) => {
@@ -3136,7 +3262,7 @@ export const apiClient = {
 
     try {
       const snap = await getDocs(
-        query(collection(db, 'spare_parts'), where('ownerUid', '==', effectiveOwnerUid))
+        query(collection(db, 'spare_parts'), where('ownerUid', '==', effectiveOwnerUid), firestoreLimit(500))
       );
 
       let rows: ApiInventoryRow[] = snap.docs.map((d) => {
@@ -3183,7 +3309,7 @@ export const apiClient = {
     const effectiveOwnerUid = targetOwnerUid || uid;
     try {
       const snap = await getDocs(
-        query(collection(db, 'tenant_integrations'), where('ownerUid', '==', effectiveOwnerUid))
+        query(collection(db, 'tenant_integrations'), where('ownerUid', '==', effectiveOwnerUid), firestoreLimit(50))
       );
       const items: ApiIntegrationItem[] = snap.docs.map((d) => {
         const data = d.data();

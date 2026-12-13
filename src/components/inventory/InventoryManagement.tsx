@@ -1866,54 +1866,71 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
 
       {/* MODAL: BARCODE / QR CODE LABEL */}
       {barcodeModalPart && (
-        <div className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4">
-          <div className="bg-[#FFFFFF] rounded-xl shadow-xl max-w-sm w-full p-5 border border-[#E2E8F0] text-center">
-            <div className="print:hidden flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
-              <h4 className="text-sm font-bold text-[#0F172A]">Bin Barcode Label</h4>
-              <button onClick={() => setBarcodeModalPart(null)} className="text-[#64748B] hover:text-[#0F172A]">
+        <div className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-md w-full border border-[#E8EBF0] text-center overflow-hidden">
+            <div className="print:hidden flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2] text-left">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <Barcode className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-[15px] font-bold text-[#111827] tracking-tight">Bin Barcode Label</h4>
+                  <p className="text-[11px] text-[#6B7280]">{barcodeModalPart.sku}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBarcodeModalPart(null)}
+                aria-label="Close barcode label modal"
+                className="w-8 h-8 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div ref={barcodePrintRef} className="mt-4 p-4 border-2 border-dashed border-[#CBD5E1] rounded-lg bg-[#FFFFFF] space-y-3">
-              <div className="text-xs font-bold text-[#2450e6] tracking-tight uppercase">
-                {profile?.name || 'CONTINENTAL AUTO KRAFT'}
-              </div>
-              <div className="text-xs font-bold text-[#0F172A]">{barcodeModalPart.name}</div>
-              <div className="text-xs font-mono text-[#0284C7] font-bold">{barcodeModalPart.sku}</div>
-
-              {/* Barcode graphic visualization */}
-              <div className="bg-[#FFFFFF] p-3 rounded border border-[#E2E8F0] inline-block mx-auto">
-                <div className="flex items-center justify-center space-x-0.5 h-10">
-                  {[3,1,2,4,1,3,2,1,4,2,3,1,2,3,1,4,2,1,3,2,4,1].map((w, i) => (
-                    <div
-                      key={i}
-                      className="bg-[#0F172A] h-full"
-                      style={{ width: `${w * 1.5}px` }}
-                    />
-                  ))}
+            <div className="p-6 bg-[#F8F9FB]">
+              <div ref={barcodePrintRef} className="p-5 border-2 border-dashed border-[#D1D5DB] rounded-xl bg-white space-y-3">
+                <div className="text-xs font-bold text-[#6347F5] tracking-tight uppercase">
+                  {profile?.name || 'CONTINENTAL AUTO KRAFT'}
                 </div>
-                <div className="font-mono text-[10px] text-[#64748B] mt-1 tracking-widest">
-                  {barcodeModalPart.barcode}
-                </div>
-              </div>
+                <div className="text-xs font-bold text-[#111827]">{barcodeModalPart.name}</div>
+                <div className="text-xs font-mono text-[#6347F5] font-bold">{barcodeModalPart.sku}</div>
 
-              <div className="flex justify-between text-[11px] font-mono font-bold text-[#0F172A] pt-2 border-t border-[#E2E8F0]">
-                <span>Rack: {barcodeModalPart.rackLocation}</span>
-                <span>Rs. {barcodeModalPart.sellingPrice} + 13% VAT</span>
+                {/* Barcode graphic visualization */}
+                <div className="bg-white p-3 rounded-lg border border-[#E8EBF0] inline-block mx-auto">
+                  <div className="flex items-center justify-center space-x-0.5 h-10">
+                    {[3,1,2,4,1,3,2,1,4,2,3,1,2,3,1,4,2,1,3,2,4,1].map((w, i) => (
+                      <div
+                        key={i}
+                        className="bg-[#111827] h-full"
+                        style={{ width: `${w * 1.5}px` }}
+                      />
+                    ))}
+                  </div>
+                  <div className="font-mono text-[10px] text-[#6B7280] mt-1 tracking-widest">
+                    {barcodeModalPart.barcode}
+                  </div>
+                </div>
+
+                <div className="flex justify-between text-[11px] font-mono font-bold text-[#111827] pt-2 border-t border-[#ECEEF2]">
+                  <span>Rack: {barcodeModalPart.rackLocation}</span>
+                  <span>Rs. {barcodeModalPart.sellingPrice} + 13% VAT</span>
+                </div>
               </div>
             </div>
 
-            <div className="print:hidden mt-4 flex justify-end space-x-2 text-xs">
+            <div className="print:hidden px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end gap-2 text-xs">
               <button
+                type="button"
                 onClick={() => setBarcodeModalPart(null)}
-                className="px-4 py-2 border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F1F5F9] rounded-lg font-semibold transition"
+                className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] rounded-xl font-semibold transition cursor-pointer"
               >
                 Close
               </button>
               <button
+                type="button"
                 onClick={() => printElement(barcodePrintRef.current, `Barcode-${barcodeModalPart.sku}`)}
-                className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg font-semibold flex items-center space-x-1 transition"
+                className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print Label Tag</span>
@@ -1925,16 +1942,16 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
 
       {/* MODAL: IOT BARCODE SCANNER & AUTOMATIC PRODUCT LOOKUP */}
       {isIoTScannerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 bg-[#2450e6] text-white shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-white/15">
-                  <Barcode className="w-5 h-5 text-white" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-3xl w-full border border-[#E8EBF0] max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2] shrink-0">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <Barcode className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold">IoT Barcode Scanner — Spare Parts Lookup &amp; Stock Sync</h4>
-                  <p className="text-[11px] text-blue-100">
+                  <h4 className="text-[16px] font-bold text-[#111827] tracking-tight">IoT Barcode Scanner — Spare Parts Lookup &amp; Stock Sync</h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5">
                     Scan with USB/Bluetooth IoT scanner or camera to auto-fill existing SKU stock or register a new Master SKU
                   </p>
                 </div>
@@ -1942,25 +1959,25 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
               <button
                 type="button"
                 onClick={closeIoTScannerModal}
-                className="p-1.5 rounded-lg text-blue-100 hover:text-white hover:bg-white/10 cursor-pointer"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
                 aria-label="Close barcode scanner"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
+            <div className="p-6 bg-[#F8F9FB] space-y-4 overflow-y-auto flex-1 text-xs">
               {/* Scanner Capture Bar */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   performIoTBarcodeLookup(iotScanInput);
                 }}
-                className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3"
+                className="p-5 rounded-xl bg-white border border-[#E8EBF0] space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#15803D] bg-[#ECFDF3] border border-[#BBF7D0] px-2.5 py-1 rounded-md">
+                    <span className="w-2 h-2 rounded-full bg-[#16A34A]" />
                     IoT HID Scanner Ready — Scan Barcode &amp; Press Enter
                   </span>
                   <button
@@ -1972,10 +1989,10 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                         void startIoTCameraScan();
                       }
                     }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-[11px] font-semibold border cursor-pointer transition ${
                       iotCameraActive
-                        ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
-                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                        ? 'bg-[#FEF2F2] border-[#FECACA] text-[#DC2626] hover:bg-[#FEE2E2]'
+                        : 'bg-white border-[#E5E7EB] text-[#374151] hover:bg-[#F8F9FB]'
                     }`}
                   >
                     <Camera className="w-3.5 h-3.5" />
@@ -1985,20 +2002,20 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
 
                 <div className="flex gap-2">
                   <div className="relative flex-1">
-                    <Barcode className="w-4 h-4 text-[#2450e6] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Barcode className="w-4 h-4 text-[#6347F5] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       ref={iotScanInputRef}
                       type="text"
                       value={iotScanInput}
                       onChange={(e) => setIotScanInput(e.target.value)}
                       placeholder="Point IoT scanner here or type Barcode / SKU / Part #..."
-                      className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-300 rounded-xl font-mono text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-[#2450e6] outline-none"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-xs font-semibold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 outline-none"
                       autoFocus
                     />
                   </div>
                   <button
                     type="submit"
-                    className="px-4 py-2.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-xl font-semibold whitespace-nowrap cursor-pointer"
+                    className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold whitespace-nowrap cursor-pointer transition shadow-xs"
                   >
                     Lookup SKU
                   </button>
@@ -2170,7 +2187,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2 pt-2 border-t border-slate-100">
+                  <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2 pt-3 border-t border-[#ECEEF2]">
                     <button
                       type="button"
                       onClick={() => {
@@ -2179,13 +2196,13 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                         setIotScannerStatus(null);
                         setTimeout(() => iotScanInputRef.current?.focus(), 40);
                       }}
-                      className="px-4 py-2 border border-slate-300 rounded-lg font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      className="h-9 px-4 border border-[#E5E7EB] bg-white rounded-xl font-semibold text-[#374151] hover:bg-[#F8F9FB] transition cursor-pointer"
                     >
                       Scan Different Barcode
                     </button>
                     <button
                       type="submit"
-                      className="px-5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       <span>Save Updated Stock</span>
@@ -2212,16 +2229,21 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
 
       {/* MODAL: ADD / EDIT PART MASTER WITH SUPPLIER INFORMATION TABLE */}
       {isAddPartModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-2.5 sm:p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-3xl w-full border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-100 shrink-0">
-              <div>
-                <h4 className="text-sm font-bold text-slate-900">
-                  {editingPart ? `Edit SKU: ${editingPart.sku}` : 'Add Master Spare Part SKU'}
-                </h4>
-                <p className="text-[11px] text-[#64748B]">
-                  Configure SKU pricing, stock thresholds, and manage preferred suppliers below
-                </p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-4xl w-full border border-[#E8EBF0] max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-6 py-4 bg-white border-b border-[#ECEEF2] shrink-0">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <Package className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-[16px] font-bold text-[#111827] tracking-tight">
+                    {editingPart ? `Edit SKU: ${editingPart.sku}` : 'Add Master Spare Part SKU'}
+                  </h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5">
+                    Configure SKU pricing, stock thresholds, and manage preferred suppliers below
+                  </p>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 {!editingPart && (
@@ -2231,7 +2253,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                       setIsAddPartModalOpen(false);
                       openIoTScannerModal();
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 bg-[#ECFDF3] hover:bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0] rounded-xl text-xs font-semibold cursor-pointer transition"
                   >
                     <Barcode className="w-3.5 h-3.5" />
                     <span>Scan Barcode (IoT)</span>
@@ -2243,7 +2265,7 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                     setIsAddPartModalOpen(false);
                     setScannedBarcodePrefill('');
                   }}
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
                   aria-label="Close modal"
                 >
                   <X className="w-4 h-4" />
@@ -2252,9 +2274,9 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
             </div>
 
             {!editingPart && scannedBarcodePrefill && (
-              <div className="mx-4 sm:mx-6 mt-3 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] flex items-center justify-between gap-2">
+              <div className="mx-6 mt-4 px-4 py-2.5 rounded-xl bg-[#ECFDF3] border border-[#BBF7D0] text-[#14532D] text-[11px] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Barcode className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <Barcode className="w-4 h-4 text-[#16A34A] shrink-0" />
                   <span>
                     New barcode <strong className="font-mono">{scannedBarcodePrefill}</strong> captured via IoT Scanner — pre-populated below. Enter remaining product details and initial stock.
                   </span>
@@ -2498,20 +2520,20 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
                 />
               </div>
 
-              <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <div className="pt-4 mt-4 border-t border-[#ECEEF2] flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setIsAddPartModalOpen(false);
                     setScannedBarcodePrefill('');
                   }}
-                  className="min-h-[40px] px-4 py-2 border border-[#E2E8F0] rounded-lg font-semibold text-[#0F172A] hover:bg-[#F1F5F9] cursor-pointer"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white rounded-xl font-semibold text-[#374151] hover:bg-[#F8F9FB] transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[40px] px-5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg font-semibold cursor-pointer"
+                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer"
                 >
                   Save Master SKU
                 </button>

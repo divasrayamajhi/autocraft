@@ -430,11 +430,24 @@ export const WarrantyManagement: React.FC<WarrantyManagementProps> = ({
 
       {/* MODAL: FILE NEW OEM CLAIM */}
       {isNewClaimModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-200 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h4 className="text-sm font-bold text-slate-900">File Warranty Claim with OEM</h4>
-              <button onClick={() => setIsNewClaimModal(false)} className="text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-2xl w-full border border-[#E8EBF0] max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2] shrink-0">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-[16px] font-bold text-[#111827] tracking-tight">File Warranty Claim with OEM</h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5">Document defective part, mileage &amp; reimbursement dossier</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsNewClaimModal(false)}
+                aria-label="Close warranty claim modal"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -482,90 +495,94 @@ export const WarrantyManagement: React.FC<WarrantyManagementProps> = ({
                 setIsNewClaimModal(false);
                 notify(`Warranty Claim ${newClaim.claimNumber} saved as Draft`);
               }}
-              className="mt-4 space-y-3 text-xs"
+              className="flex flex-col flex-1 min-h-0"
             >
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Select Registered Warranty (Optional)</label>
-                <select name="recId" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white">
-                  <option value="">Manual Claim Entry</option>
-                  {warrantyRecords.map(r => (
-                    <option key={r.id} value={r.id}>{r.warrantyCode} - {r.partName} ({r.vehicleReg})</option>
-                  ))}
-                </select>
+              <div className="p-6 bg-[#F8F9FB] overflow-y-auto text-xs flex-1">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-5 space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Select Registered Warranty (Optional)</label>
+                    <select name="recId" className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15">
+                      <option value="">Manual Claim Entry</option>
+                      {warrantyRecords.map(r => (
+                        <option key={r.id} value={r.id}>{r.warrantyCode} - {r.partName} ({r.vehicleReg})</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Job Card #</label>
+                      <input name="jcNum" defaultValue="JC-81-0021" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Vehicle Registration</label>
+                      <input name="vehReg" defaultValue="BA 02 CHA 8892" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Customer Name</label>
+                    <input name="custName" defaultValue="Dr. Rameshwor Pokharel" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Defective Part Name</label>
+                      <input name="partName" placeholder="e.g. Brake Caliper Assembly" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Part SKU / Code</label>
+                      <input name="sku" placeholder="SKU-BRK-CAL-01" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Serial # (Optional)</label>
+                      <input name="serial" placeholder="SN-..." className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">OEM / Manufacturer</label>
+                      <input name="oem" defaultValue="Bosch Automotive Nepal" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Failure Mileage (km)</label>
+                      <input name="mileage" type="number" defaultValue="38400" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Failure Symptom</label>
+                    <select name="symptom" className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none bg-white text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15">
+                      <option value="Mechanical Failure">Mechanical Failure / Seizure</option>
+                      <option value="Electrical Short">Electrical Short / Coil Burn</option>
+                      <option value="Premature Wear">Premature Wear &amp; Tear</option>
+                      <option value="Fluid Leakage">Fluid / Oil Leakage</option>
+                      <option value="Manufacturing Defect">Manufacturing Casting Defect</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Defect Technical Description</label>
+                    <textarea name="desc" rows={2} placeholder="Explain symptoms, physical inspection findings and diagnostic scan results..." className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Parts Amount (NPR)</label>
+                      <input name="partsAmt" type="number" defaultValue="4600" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Labor Allowance (NPR)</label>
+                      <input name="laborAmt" type="number" defaultValue="1200" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Job Card #</label>
-                  <input name="jcNum" defaultValue="JC-81-0021" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-mono" required />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Vehicle Registration</label>
-                  <input name="vehReg" defaultValue="BA 02 CHA 8892" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-mono" required />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Customer Name</label>
-                <input name="custName" defaultValue="Dr. Rameshwor Pokharel" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Defective Part Name</label>
-                  <input name="partName" placeholder="e.g. Brake Caliper Assembly" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Part SKU / Code</label>
-                  <input name="sku" placeholder="SKU-BRK-CAL-01" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-mono" required />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Serial # (Optional)</label>
-                  <input name="serial" placeholder="SN-..." className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-mono" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">OEM / Manufacturer</label>
-                  <input name="oem" defaultValue="Bosch Automotive Nepal" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Failure Mileage (km)</label>
-                  <input name="mileage" type="number" defaultValue="38400" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Failure Symptom</label>
-                <select name="symptom" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none bg-white">
-                  <option value="Mechanical Failure">Mechanical Failure / Seizure</option>
-                  <option value="Electrical Short">Electrical Short / Coil Burn</option>
-                  <option value="Premature Wear">Premature Wear & Tear</option>
-                  <option value="Fluid Leakage">Fluid / Oil Leakage</option>
-                  <option value="Manufacturing Defect">Manufacturing Casting Defect</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Defect Technical Description</label>
-                <textarea name="desc" rows={2} placeholder="Explain symptoms, physical inspection findings and diagnostic scan results..." className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Parts Amount (NPR)</label>
-                  <input name="partsAmt" type="number" defaultValue="4600" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-mono" required />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Labor Allowance (NPR)</label>
-                  <input name="laborAmt" type="number" defaultValue="1200" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-mono" required />
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex justify-end space-x-2">
-                <button type="button" onClick={() => setIsNewClaimModal(false)} className="px-4 py-2 border border-slate-300 rounded-xl font-semibold">Cancel</button>
-                <button type="submit" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold">Create Claim Dossier</button>
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end gap-2 shrink-0">
+                <button type="button" onClick={() => setIsNewClaimModal(false)} className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] rounded-xl font-semibold transition cursor-pointer">Cancel</button>
+                <button type="submit" className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer">Create Claim Dossier</button>
               </div>
             </form>
           </div>
@@ -574,11 +591,24 @@ export const WarrantyManagement: React.FC<WarrantyManagementProps> = ({
 
       {/* MODAL: REGISTER NEW WARRANTY RECORD */}
       {isNewWarrantyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h4 className="text-sm font-bold text-slate-900">Register Part / Service Warranty</h4>
-              <button onClick={() => setIsNewWarrantyModal(false)} className="text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-xl w-full border border-[#E8EBF0] overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2]">
+              <div className="flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-[16px] font-bold text-[#111827] tracking-tight">Register Part / Service Warranty</h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5">Issue OEM coverage tracking certificate for parts or service</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsNewWarrantyModal(false)}
+                aria-label="Close register warranty modal"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -621,48 +651,51 @@ export const WarrantyManagement: React.FC<WarrantyManagementProps> = ({
                 setIsNewWarrantyModal(false);
                 notify(`Warranty Record ${newRec.warrantyCode} registered`);
               }}
-              className="mt-4 space-y-3 text-xs"
             >
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Part / Service Description</label>
-                <input name="partName" placeholder="e.g. Exide 12V 45Ah Car Battery" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
-              </div>
+              <div className="p-6 bg-[#F8F9FB] text-xs">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-5 space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Part / Service Description</label>
+                    <input name="partName" placeholder="e.g. Exide 12V 45Ah Car Battery" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                  </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Vehicle Reg</label>
-                  <input name="vehReg" placeholder="BA 02 CHA 8892" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-mono" required />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Vehicle Reg</label>
+                      <input name="vehReg" placeholder="BA 02 CHA 8892" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Job Card #</label>
+                      <input name="jcNum" placeholder="JC-81-0021" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Customer Name</label>
+                    <input name="custName" placeholder="Customer Name" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">OEM / Manufacturer</label>
+                      <input name="oem" defaultValue="Exide Batteries Nepal" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1">Warranty Duration (Months)</label>
+                      <input name="duration" type="number" defaultValue="12" className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1">Start Date</label>
+                    <input name="start" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15" required />
+                  </div>
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Job Card #</label>
-                  <input name="jcNum" placeholder="JC-81-0021" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none font-mono" required />
-                </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Customer Name</label>
-                <input name="custName" placeholder="Customer Name" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">OEM / Manufacturer</label>
-                  <input name="oem" defaultValue="Exide Batteries Nepal" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Warranty Duration (Months)</label>
-                  <input name="duration" type="number" defaultValue="12" className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Start Date</label>
-                <input name="start" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className="w-full border border-slate-300 rounded-xl px-3 py-2 outline-none" required />
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex justify-end space-x-2">
-                <button type="button" onClick={() => setIsNewWarrantyModal(false)} className="px-4 py-2 border border-slate-300 rounded-xl font-semibold">Cancel</button>
-                <button type="submit" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold">Register Warranty</button>
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end gap-2">
+                <button type="button" onClick={() => setIsNewWarrantyModal(false)} className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] rounded-xl font-semibold transition cursor-pointer">Cancel</button>
+                <button type="submit" className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold shadow-xs transition cursor-pointer">Register Warranty</button>
               </div>
             </form>
           </div>

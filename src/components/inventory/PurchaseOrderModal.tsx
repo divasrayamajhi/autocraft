@@ -328,32 +328,32 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-[#E8EBF0]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#ECEEF2] bg-white shrink-0">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
               <ShoppingCart className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center space-x-2">
-                <h3 className="text-base font-bold text-slate-900">
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-[16px] font-bold text-[#111827] tracking-tight">
                   {existingPO ? `Purchase Order ${existingPO.poNumber}` : 'New Spares Purchase Order'}
                 </h3>
-                <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${
                   status === 'Received' || status === 'Fully Received'
-                    ? 'bg-emerald-100 text-emerald-800'
+                    ? 'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]'
                     : status === 'Ordered'
-                      ? 'bg-blue-100 text-blue-800'
+                      ? 'bg-[#F4F2FF] text-[#6347F5] border-[#E4DEFF]'
                       : status === 'Cancelled'
-                        ? 'bg-rose-100 text-rose-800'
-                        : 'bg-amber-100 text-amber-800'
+                        ? 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]'
+                        : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
                 }`}>
                   {status}
                 </span>
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#6B7280] mt-0.5">
                 {isIrdMode
                   ? 'Procure replacement spare parts, fluids, and filters with Nepal IRD 13% VAT'
                   : 'Procure replacement spare parts, fluids, and filters with 13% VAT'}
@@ -361,35 +361,36 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2">
             {existingPO && onPrintPO && (
               <button
                 type="button"
                 onClick={() => onPrintPO(existingPO)}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center space-x-1 transition"
+                className="h-9 px-3.5 bg-white hover:bg-[#F8F9FB] text-[#374151] border border-[#E5E7EB] rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
               >
-                <Printer className="w-3.5 h-3.5 text-slate-500" />
+                <Printer className="w-3.5 h-3.5 text-[#6B7280]" />
                 <span>Print PO</span>
               </button>
             )}
             <button
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200 transition"
+              aria-label="Close purchase order modal"
+              className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Content */}
-        <div className="p-6 overflow-y-auto space-y-6 text-xs text-slate-700">
+        <div className="p-6 bg-[#F8F9FB] overflow-y-auto space-y-5 text-xs text-[#374151]">
           {/* Inventory Safety Notice Banner */}
-          <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl flex items-start space-x-2.5 text-blue-900">
-            <Package className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+          <div className="p-3.5 bg-[#F4F2FF] border border-[#E4DEFF] rounded-xl flex items-start gap-2.5 text-[#374151]">
+            <Package className="w-4 h-4 text-[#6347F5] shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold">Inventory Stock Accounting Rule:</p>
-              <p className="text-[11px] text-blue-700 mt-0.5">
-                Creating or saving a Purchase Order as <strong>Draft</strong>, <strong>Pending</strong>, or <strong>Ordered</strong> does <u>NOT</u> increase stock levels. Inventory stock increases only when spare parts are physically checked and marked as <strong>"Received"</strong>.
+              <p className="font-semibold text-[#111827]">Inventory Stock Accounting Rule</p>
+              <p className="text-[11px] text-[#6B7280] mt-0.5">
+                Creating or saving a Purchase Order as <strong>Draft</strong>, <strong>Pending</strong>, or <strong>Ordered</strong> does <u>NOT</u> increase stock levels. Inventory stock increases only when spare parts are physically checked and marked as <strong>&ldquo;Received&rdquo;</strong>.
               </p>
             </div>
           </div>
@@ -397,10 +398,10 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
           {/* Supplier & PO Particulars Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Supplier Details */}
-            <div className="space-y-3 p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-900 flex items-center space-x-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-slate-500" />
+            <div className="space-y-3 p-5 bg-white rounded-xl border border-[#E8EBF0]">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#F1F3F7]">
+                <span className="font-bold text-[#111827] flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-[#6347F5]" />
                   <span>Supplier / Vendor Info</span>
                 </span>
                 {/* Preset dropdown */}
@@ -409,7 +410,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                     const found = COMMON_SUPPLIERS.find(s => s.name === e.target.value);
                     if (found) handleSupplierPreset(found);
                   }}
-                  className="text-[10px] bg-white border border-slate-300 rounded px-1.5 py-0.5"
+                  className="text-[11px] bg-white border border-[#E5E7EB] rounded-lg px-2 py-1 text-[#374151] outline-none focus:border-[#6347F5]"
                   defaultValue=""
                 >
                   <option value="" disabled>Select Known Supplier...</option>
@@ -420,74 +421,76 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Supplier Name *</label>
+                <label className="block text-xs font-semibold text-[#374151] mb-1">Supplier Name *</label>
                 <input
                   type="text"
                   value={supplierName}
                   onChange={(e) => setSupplierName(e.target.value)}
                   placeholder="e.g. Sipradi Trading Pvt. Ltd."
-                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none font-medium"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Supplier PAN / VAT</label>
+                  <label className="block text-xs font-semibold text-[#374151] mb-1">Supplier PAN / VAT</label>
                   <input
                     type="text"
                     value={supplierPan}
                     onChange={(e) => setSupplierPan(e.target.value)}
                     placeholder="9-digit PAN"
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none font-mono"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Contact Phone</label>
+                  <label className="block text-xs font-semibold text-[#374151] mb-1">Contact Phone</label>
                   <input
                     type="text"
                     value={supplierPhone}
                     onChange={(e) => setSupplierPhone(e.target.value)}
                     placeholder="+977-98..."
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Supplier Address</label>
+                <label className="block text-xs font-semibold text-[#374151] mb-1">Supplier Address</label>
                 <input
                   type="text"
                   value={supplierAddress}
                   onChange={(e) => setSupplierAddress(e.target.value)}
                   placeholder="Kathmandu, Nepal"
-                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                 />
               </div>
             </div>
 
             {/* PO Particulars */}
-            <div className="space-y-3 p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <span className="font-bold text-slate-900 flex items-center space-x-1.5">
-                <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                <span>PO Particulars & Lifecycle</span>
-              </span>
+            <div className="space-y-3 p-5 bg-white rounded-xl border border-[#E8EBF0]">
+              <div className="pb-2.5 border-b border-[#F1F3F7]">
+                <span className="font-bold text-[#111827] flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#6347F5]" />
+                  <span>PO Particulars &amp; Lifecycle</span>
+                </span>
+              </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">PO Number</label>
+                  <label className="block text-xs font-semibold text-[#374151] mb-1">PO Number</label>
                   <input
                     type="text"
                     value={poNumber}
                     onChange={(e) => setPoNumber(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none font-mono font-bold"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono font-bold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Lifecycle Status</label>
+                  <label className="block text-xs font-semibold text-[#374151] mb-1">Lifecycle Status</label>
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value as PurchaseOrderStatus)}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none font-bold text-slate-800"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-semibold text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   >
                     <option value="Draft">Draft (Preliminary)</option>
                     <option value="Pending">Pending Approval</option>
@@ -498,53 +501,53 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Order Date</label>
+                  <label className="block text-xs font-semibold text-[#374151] mb-1">Order Date</label>
                   <input
                     type="date"
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Expected Delivery</label>
+                  <label className="block text-xs font-semibold text-[#374151] mb-1">Expected Delivery</label>
                   <input
                     type="date"
                     value={expectedDate}
                     onChange={(e) => setExpectedDate(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none"
+                    className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Payment & Delivery Terms</label>
+                <label className="block text-xs font-semibold text-[#374151] mb-1">Payment &amp; Delivery Terms</label>
                 <input
                   type="text"
                   value={paymentTerms}
                   onChange={(e) => setPaymentTerms(e.target.value)}
                   placeholder="e.g. Net 30 Days / Cash on Delivery"
-                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                 />
               </div>
             </div>
           </div>
 
           {/* Quick Add Spare Item Row */}
-          <form onSubmit={handleAddItem} className="p-3.5 bg-slate-100 rounded-xl border border-slate-200 space-y-2">
-            <span className="font-bold text-slate-800 text-[11px] flex items-center space-x-1">
-              <Plus className="w-3.5 h-3.5 text-indigo-600" />
+          <form onSubmit={handleAddItem} className="p-4 bg-white rounded-xl border border-[#E8EBF0] space-y-2.5">
+            <span className="font-bold text-[#111827] text-xs flex items-center gap-1.5">
+              <Plus className="w-3.5 h-3.5 text-[#6347F5]" />
               <span>Add Spares to Purchase Order</span>
             </span>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <div className="sm:col-span-6">
                 <select
                   value={selectedPartId}
                   onChange={(e) => handlePartSelect(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none font-medium"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-medium text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                 >
                   <option value="">-- Choose Spare Part from Catalog --</option>
                   {(parts || []).map(p => (
@@ -562,7 +565,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                   value={lineQty}
                   onChange={(e) => setLineQty(parseInt(e.target.value) || 1)}
                   placeholder="Qty"
-                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none font-mono text-center"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-center text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                 />
               </div>
 
@@ -573,7 +576,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                   value={lineUnitCost}
                   onChange={(e) => setLineUnitCost(parseFloat(e.target.value) || 0)}
                   placeholder="Unit Cost (NPR)"
-                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 outline-none font-mono text-right"
+                  className="w-full bg-white border border-[#E5E7EB] rounded-xl px-3 py-2 outline-none font-mono text-right text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                 />
               </div>
 
@@ -581,7 +584,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 <button
                   type="submit"
                   disabled={!selectedPartId}
-                  className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold py-1.5 px-3 rounded-lg shadow-xs transition"
+                  className="w-full h-9 bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-50 text-white font-semibold px-3 rounded-xl shadow-xs transition cursor-pointer"
                 >
                   Add Item
                 </button>
@@ -590,70 +593,70 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
           </form>
 
           {/* Items Table */}
-          <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+          <div className="bg-white border border-[#E8EBF0] rounded-xl overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold text-[11px]">
-                  <th className="p-2.5 w-10 text-center">#</th>
-                  <th className="p-2.5">Part Name</th>
-                  <th className="p-2.5 font-mono">Part No. / SKU</th>
-                  <th className="p-2.5 text-center">Current Stock</th>
-                  <th className="p-2.5 text-center w-20">Ordered Qty</th>
-                  <th className="p-2.5 text-right w-28">Unit Cost (NPR)</th>
-                  <th className="p-2.5 text-right w-24">13% VAT</th>
-                  <th className="p-2.5 text-right w-28">Line Total</th>
-                  <th className="p-2.5 w-12 text-center">Action</th>
+                <tr className="bg-[#F8F9FB] border-b border-[#ECEEF2] text-[#6B7280] font-semibold text-[11px]">
+                  <th className="p-3 w-10 text-center">#</th>
+                  <th className="p-3">Part Name</th>
+                  <th className="p-3 font-mono">Part No. / SKU</th>
+                  <th className="p-3 text-center">Current Stock</th>
+                  <th className="p-3 text-center w-20">Ordered Qty</th>
+                  <th className="p-3 text-right w-28">Unit Cost (NPR)</th>
+                  <th className="p-3 text-right w-24">13% VAT</th>
+                  <th className="p-3 text-right w-28">Line Total</th>
+                  <th className="p-3 w-12 text-center">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 bg-white">
+              <tbody className="divide-y divide-[#ECEEF2] bg-white">
                 {items.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="p-6 text-center text-slate-400">
+                    <td colSpan={9} className="p-8 text-center text-[#9CA3AF]">
                       No spare parts added to this purchase order yet.
                     </td>
                   </tr>
                 ) : (
                   items.map((item, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/70">
-                      <td className="p-2.5 text-center font-mono text-slate-400">{idx + 1}</td>
-                      <td className="p-2.5 font-semibold text-slate-900">{item.partName}</td>
-                      <td className="p-2.5 font-mono text-slate-600">{item.partNumber}</td>
-                      <td className="p-2.5 text-center font-mono">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          (item.currentStock || 0) <= 2 ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'
+                    <tr key={idx} className="hover:bg-[#F8F9FB]">
+                      <td className="p-3 text-center font-mono text-[#9CA3AF]">{idx + 1}</td>
+                      <td className="p-3 font-semibold text-[#111827]">{item.partName}</td>
+                      <td className="p-3 font-mono text-[#6B7280]">{item.partNumber}</td>
+                      <td className="p-3 text-center font-mono">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                          (item.currentStock || 0) <= 2 ? 'bg-[#FEF2F2] text-[#DC2626]' : 'bg-[#F3F4F6] text-[#374151]'
                         }`}>
                           {item.currentStock ?? '—'}
                         </span>
                       </td>
-                      <td className="p-2 text-center">
+                      <td className="p-2.5 text-center">
                         <input
                           type="number"
                           min="1"
                           value={item.orderedQuantity}
                           onChange={(e) => handleUpdateItemQty(idx, parseInt(e.target.value) || 1)}
-                          className="w-16 text-center border border-slate-200 rounded p-1 font-mono font-bold"
+                          className="w-16 text-center border border-[#E5E7EB] rounded-lg p-1 font-mono font-bold text-[#111827] focus:border-[#6347F5] outline-none"
                         />
                       </td>
-                      <td className="p-2 text-right">
+                      <td className="p-2.5 text-right">
                         <input
                           type="number"
                           min="0"
                           value={item.unitCost}
                           onChange={(e) => handleUpdateItemCost(idx, parseFloat(e.target.value) || 0)}
-                          className="w-24 text-right border border-slate-200 rounded p-1 font-mono"
+                          className="w-24 text-right border border-[#E5E7EB] rounded-lg p-1 font-mono text-[#111827] focus:border-[#6347F5] outline-none"
                         />
                       </td>
-                      <td className="p-2.5 text-right font-mono text-slate-600">
+                      <td className="p-3 text-right font-mono text-[#6B7280]">
                         Rs. {(item.vatAmount || 0).toLocaleString()}
                       </td>
-                      <td className="p-2.5 text-right font-mono font-bold text-slate-900">
+                      <td className="p-3 text-right font-mono font-bold text-[#111827]">
                         Rs. {(item.lineTotal || 0).toLocaleString()}
                       </td>
-                      <td className="p-2.5 text-center">
+                      <td className="p-3 text-center">
                         <button
                           type="button"
                           onClick={() => handleRemoveItem(idx)}
-                          className="text-slate-400 hover:text-rose-600 transition"
+                          className="text-[#9CA3AF] hover:text-[#DC2626] transition cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -667,47 +670,47 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
 
           {/* Financial Calculation & Notes */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Notes & Procurement Instructions</label>
+            <div className="bg-white rounded-xl border border-[#E8EBF0] p-4">
+              <label className="block text-xs font-semibold text-[#374151] mb-1.5">Notes &amp; Procurement Instructions</label>
               <textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
                 placeholder="Specific instructions for supplier (e.g. delivery bay slot, packaging terms)..."
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 outline-none"
+                className="w-full bg-white border border-[#E5E7EB] rounded-xl p-2.5 outline-none text-[#111827] focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
               />
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 font-mono text-xs">
-              <div className="flex justify-between text-slate-600">
+            <div className="bg-white border border-[#E8EBF0] rounded-xl p-4 space-y-2 font-mono text-xs">
+              <div className="flex justify-between text-[#6B7280]">
                 <span>Subtotal (Excl. VAT):</span>
-                <span className="font-bold">Rs. {subtotal.toLocaleString()}</span>
+                <span className="font-bold text-[#111827]">Rs. {subtotal.toLocaleString()}</span>
               </div>
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-[#6B7280]">
                 <span>Nepal VAT (13%):</span>
-                <span>Rs. {vatTotal.toLocaleString()}</span>
+                <span className="text-[#111827]">Rs. {vatTotal.toLocaleString()}</span>
               </div>
-              <div className="flex justify-between pt-2 border-t border-slate-300 text-sm font-black text-slate-900">
+              <div className="flex justify-between pt-2.5 border-t border-[#ECEEF2] text-sm font-bold text-[#111827]">
                 <span>Grand Total (NPR):</span>
-                <span className="text-indigo-700">Rs. {totalAmount.toLocaleString()}</span>
+                <span className="text-[#6347F5]">Rs. {totalAmount.toLocaleString()}</span>
               </div>
             </div>
           </div>
         </div>
 
         {/* Footer Actions */}
-        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center space-x-2">
+        <div className="px-6 py-4 border-t border-[#ECEEF2] bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2">
             {/* Mark as Received Button (Increases Stock) */}
             {status !== 'Received' && status !== 'Fully Received' && (
               <button
                 type="button"
                 onClick={handleReceiveClick}
-                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center space-x-1.5 shadow-sm transition"
+                className="h-9 px-4 bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-xs transition cursor-pointer"
                 title="Mark PO as Received and physically increase stock in Inventory"
               >
                 <ArrowDownCircle className="w-4 h-4" />
-                <span>Mark Received & Update Stock</span>
+                <span>Mark Received &amp; Update Stock</span>
               </button>
             )}
 
@@ -715,25 +718,25 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleSave('Ordered')}
-                className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl flex items-center space-x-1 shadow-sm transition"
+                className="h-9 px-4 border border-[#E4DEFF] bg-[#F4F2FF] hover:bg-[#EAE6FF] text-[#6347F5] text-xs font-semibold rounded-xl flex items-center gap-1 transition cursor-pointer"
               >
-                <span>Approve & Mark Ordered</span>
+                <span>Approve &amp; Mark Ordered</span>
               </button>
             )}
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-100 transition"
+              className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] rounded-xl text-xs font-semibold hover:bg-[#F8F9FB] transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={() => handleSave()}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-sm transition"
+              className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               <span>Save Purchase Order</span>

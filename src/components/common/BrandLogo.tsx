@@ -1,6 +1,7 @@
 import React from 'react';
 
 export const BRAND_LOGO_SRC = '/assets/aistudio/upadted_logo_64ee9ab9.png';
+export const BRAND_FAVICON_SRC = '/assets/aistudio/favicon_d869ee8e.jpg';
 
 interface BrandLogoProps {
   size?: 'xs' | 'sm' | 'md' | 'lg';

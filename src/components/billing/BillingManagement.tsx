@@ -38,6 +38,8 @@ import {
   toNepalBsDate,
 } from '../../utils/accountingEngine';
 import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
+import { useWorkspaceRecordLock } from '../../context/ConcurrencyContext';
+import { RecordLockBanner } from '../common/RecordLockBanner';
 
 import { CbmsCompliancePanel } from './CbmsCompliancePanel';
 
@@ -137,6 +139,24 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
   const livePrintInvoice = selectedInvoiceForPrint
     ? invoices.find((i) => i.id === selectedInvoiceForPrint.id) || selectedInvoiceForPrint
     : null;
+
+  const livePaymentInvoice = paymentInvoice
+    ? invoices.find((i) => i.id === paymentInvoice.id) || paymentInvoice
+    : null;
+
+  const invoicePaymentLock = useWorkspaceRecordLock({
+    recordType: 'invoice',
+    recordId: paymentInvoice?.id,
+    recordLabel: paymentInvoice ? `${paymentInvoice.invoiceNumber} (${paymentInvoice.customerName})` : '',
+    enabled: Boolean(paymentInvoice),
+  });
+
+  const isStalePaymentInvoice = Boolean(
+    paymentInvoice &&
+      livePaymentInvoice &&
+      ((livePaymentInvoice.version ?? 0) > (paymentInvoice.version ?? 0) ||
+        Math.abs((livePaymentInvoice.balanceDue ?? 0) - (paymentInvoice.balanceDue ?? 0)) > 0.01)
+  );
 
   // O(N) Map-indexed lookup — prevents O(N^2) browser freeze at 10,000+ Job Cards x Invoices
   const unbilledJobCards = useMemo(() => {
@@ -835,34 +855,43 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
 
       {/* MODAL 1: DYNAMIC NEPAL PAYMENT QR */}
       {qrModalInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4">
-          <div className="bg-[#FFFFFF] rounded-xl shadow-xl max-w-md w-full overflow-hidden border border-[#E2E8F0]">
-            <div className="p-4 bg-[#2450e6] text-white flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <QrCode className="w-4 h-4 text-[#0EA5E9]" />
-                <h4 className="font-bold text-sm">Dynamic QR Settlement</h4>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-lg w-full overflow-hidden border border-[#E8EBF0]">
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <QrCode className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-[15px] text-[#111827]">Dynamic QR Settlement</h4>
+                  <p className="text-xs text-[#6B7280] font-mono">{qrModalInvoice.invoiceNumber}</p>
+                </div>
               </div>
-              <button onClick={() => setQrModalInvoice(null)} className="text-sky-200 hover:text-white">
+              <button
+                type="button"
+                onClick={() => setQrModalInvoice(null)}
+                className="w-8 h-8 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4">
-              <div className="flex items-center justify-between bg-[#F1F5F9] p-3 rounded-lg border border-[#E2E8F0] text-xs">
+            <div className="p-6 bg-[#F8F9FB] space-y-4">
+              <div className="flex items-center justify-between bg-white p-4 rounded-xl border border-[#E8EBF0] text-xs">
                 <div>
-                  <span className="text-[#64748B] block">Invoice #</span>
-                  <span className="font-mono font-bold text-[#0F172A]">{qrModalInvoice.invoiceNumber}</span>
+                  <span className="text-[#6B7280] block">Invoice #</span>
+                  <span className="font-mono font-bold text-[#111827]">{qrModalInvoice.invoiceNumber}</span>
                 </div>
                 <div className="text-right">
-                  <span className="text-[#64748B] block">Balance Due</span>
-                  <span className="text-base font-bold text-[#2450e6] font-mono tabular-nums">
+                  <span className="text-[#6B7280] block">Balance Due</span>
+                  <span className="text-base font-bold text-[#6347F5] font-mono tabular-nums">
                     {formatAccountingNPR(qrModalInvoice.balanceDue)}
                   </span>
                 </div>
               </div>
 
               <div>
-                <label className="text-[11px] font-semibold text-[#64748B] uppercase block mb-1.5">
+                <label className="text-xs font-semibold text-[#374151] block mb-1.5">
                   Select Settlement Network
                 </label>
                 <div className="grid grid-cols-4 gap-2">
@@ -871,10 +900,10 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                       key={gw}
                       type="button"
                       onClick={() => setQrGateway(gw)}
-                      className={`py-2 rounded-lg text-xs font-semibold border transition ${
+                      className={`py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                         qrGateway === gw
-                          ? 'bg-[#0EA5E9] border-[#0EA5E9] text-white'
-                          : 'bg-[#FFFFFF] border-[#E2E8F0] text-[#0F172A] hover:bg-[#F1F5F9]'
+                          ? 'bg-[#6347F5] border-[#6347F5] text-white shadow-xs'
+                          : 'bg-white border-[#E5E7EB] text-[#374151] hover:bg-[#F8F9FB]'
                       }`}
                     >
                       {gw}
@@ -883,61 +912,67 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-col items-center justify-center p-5 bg-[#F8FAFC] border border-dashed border-[#E2E8F0] rounded-xl space-y-2.5">
+              <div className="flex flex-col items-center justify-center p-5 bg-white border border-dashed border-[#E5E7EB] rounded-xl space-y-2.5">
                 {qrPaymentSimulated ? (
                   <div className="text-center space-y-2 py-4">
                     <CheckCircle2 className="w-12 h-12 text-[#16A34A] mx-auto" />
-                    <p className="text-sm font-bold text-[#0F172A]">Settlement Confirmed</p>
-                    <p className="text-xs text-[#64748B]">Receipt posted to GL &amp; Cashier Daybook</p>
+                    <p className="text-sm font-bold text-[#111827]">Settlement Confirmed</p>
+                    <p className="text-xs text-[#6B7280]">Receipt posted to GL &amp; Cashier Daybook</p>
                   </div>
                 ) : (
                   <>
-                    <div className="p-3 bg-[#FFFFFF] rounded-xl border border-[#E2E8F0]">
-                      <QrCode className="w-28 h-28 text-[#0F172A]" />
+                    <div className="p-3 bg-white rounded-xl border border-[#E8EBF0]">
+                      <QrCode className="w-28 h-28 text-[#111827]" />
                     </div>
                     <div className="text-center">
-                      <p className="text-xs font-bold text-[#0F172A]">{workshopName}</p>
-                      <p className="text-[10px] text-[#64748B] font-mono">
-                        {qrGateway} Merchant • PAN: {workshopPan}
+                      <p className="text-xs font-bold text-[#111827]">{workshopName}</p>
+                      <p className="text-[11px] text-[#6B7280] font-mono">
+                        {qrGateway} Merchant · PAN: {workshopPan}
                       </p>
                     </div>
                   </>
                 )}
               </div>
-
-              {!qrPaymentSimulated && (
-                <div className="flex justify-end space-x-2 pt-2 border-t border-[#E2E8F0]">
-                  <button
-                    onClick={() => setQrModalInvoice(null)}
-                    className="px-4 py-2 border border-[#E2E8F0] text-[#0F172A] rounded-lg text-xs font-semibold hover:bg-[#F1F5F9]"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleConfirmQrPayment}
-                    className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold"
-                  >
-                    Confirm Payment Received
-                  </button>
-                </div>
-              )}
             </div>
+
+            {!qrPaymentSimulated && (
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end space-x-2.5">
+                <button
+                  type="button"
+                  onClick={() => setQrModalInvoice(null)}
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] rounded-xl text-xs font-semibold hover:bg-[#F8F9FB] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmQrPayment}
+                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold shadow-xs cursor-pointer"
+                >
+                  Confirm Payment Received
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {/* MODAL 2: MANUAL PAYMENT RECEIPT */}
       {paymentInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4">
-          <div className="bg-[#FFFFFF] rounded-xl shadow-xl max-w-md w-full overflow-hidden border border-[#E2E8F0]">
-            <div className="p-4 bg-[#2450e6] text-white flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-lg w-full overflow-hidden border border-[#E8EBF0]">
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
               <div>
-                <h4 className="font-bold text-sm">Record Customer Payment Receipt</h4>
-                <p className="text-[11px] text-sky-200 font-mono">
-                  {paymentInvoice.invoiceNumber} • {paymentInvoice.customerName}
+                <h4 className="font-bold text-[15px] text-[#111827]">Record Customer Payment Receipt</h4>
+                <p className="text-xs text-[#6B7280] font-mono mt-0.5">
+                  {paymentInvoice.invoiceNumber} · {paymentInvoice.customerName}
                 </p>
               </div>
-              <button onClick={() => setPaymentInvoice(null)} className="text-sky-200 hover:text-white">
+              <button
+                type="button"
+                onClick={() => setPaymentInvoice(null)}
+                className="w-8 h-8 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -955,70 +990,90 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                 );
                 setPaymentInvoice(null);
               }}
-              className="p-5 space-y-3.5 text-xs"
+              className="bg-[#F8F9FB] text-xs"
             >
-              <div className="bg-[#F1F5F9] p-3 rounded-lg border border-[#E2E8F0] flex justify-between items-center">
-                <span className="text-[#64748B] font-medium">Outstanding Balance Due:</span>
-                <span className="font-mono font-bold text-[#DC2626] text-sm tabular-nums">
-                  {formatAccountingNPR(paymentDue)}
-                </span>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Receipt Amount (NPR) *</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min={paymentDue <= 0.01 ? 0 : 0.01}
-                  max={paymentDue}
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(Math.min(paymentDue, Math.max(0, parseFloat(e.target.value) || 0)))}
-                  className="w-full font-mono font-bold text-sm border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
-                  required
+              <div className="p-6 space-y-4">
+                <RecordLockBanner
+                  isLockedByOther={invoicePaymentLock.isLockedByOther}
+                  lockHolder={invoicePaymentLock.lockHolder}
+                  canTakeOver={invoicePaymentLock.canTakeOver}
+                  onTakeOver={invoicePaymentLock.takeOverLock}
+                  isStaleVersion={isStalePaymentInvoice}
+                  staleModifiedBy={livePaymentInvoice?.lastModifiedBy}
+                  staleModifiedByRole={livePaymentInvoice?.lastModifiedByRole}
+                  onReloadLatest={
+                    livePaymentInvoice
+                      ? () => {
+                          setPaymentInvoice(livePaymentInvoice);
+                          setPayAmount(round2(Math.max(0, livePaymentInvoice.balanceDue ?? 0)));
+                        }
+                      : undefined
+                  }
                 />
-                <p className="text-[10px] text-[#64748B] mt-1">
-                  Cannot exceed balance due ({formatAccountingNPR(paymentDue)}). Automatically posts Dr Cash/Bank, Cr AR (1100).
-                </p>
+                <div className="bg-white p-3.5 rounded-xl border border-[#E8EBF0] flex justify-between items-center">
+                  <span className="text-[#6B7280] font-medium">Outstanding Balance Due</span>
+                  <span className="font-mono font-bold text-[#DC2626] text-sm tabular-nums">
+                    {formatAccountingNPR(paymentDue)}
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1.5">Receipt Amount (NPR) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={paymentDue <= 0.01 ? 0 : 0.01}
+                    max={paymentDue}
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(Math.min(paymentDue, Math.max(0, parseFloat(e.target.value) || 0)))}
+                    className="w-full font-mono font-bold text-sm border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    required
+                  />
+                  <p className="text-[11px] text-[#6B7280] mt-1">
+                    Cannot exceed balance due ({formatAccountingNPR(paymentDue)}). Automatically posts Dr Cash/Bank, Cr AR (1100).
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1.5">Payment Mode (GL Settlement Account)</label>
+                  <select
+                    value={payMethod}
+                    onChange={(e) => setPayMethod(e.target.value as NepalPaymentMethod)}
+                    className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white font-medium"
+                  >
+                    <option value="Cash">Cash (GL 1010 - Cashier Drawer)</option>
+                    <option value="Fonepay">Fonepay QR (GL 1030 - Fonepay Clearing)</option>
+                    <option value="NepalPay">NepalPay / connectIPS (GL 1040 - NCHL Clearing)</option>
+                    <option value="eSewa">eSewa Wallet (GL 1040 - Digital Clearing)</option>
+                    <option value="Khalti">Khalti Wallet (GL 1040 - Digital Clearing)</option>
+                    <option value="Bank Transfer">Bank Transfer / Cheque (GL 1020 - Nabil Bank)</option>
+                    <option value="Card">Debit / Credit Card (GL 1020 - Bank POS)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1.5">Transaction / Cheque / Receipt Reference</label>
+                  <input
+                    value={payRef}
+                    onChange={(e) => setPayRef(e.target.value)}
+                    placeholder="e.g. FP-998120, CHQ-4012, CASH-RCPT"
+                    className="w-full font-mono border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Payment Mode (GL Settlement Account)</label>
-                <select
-                  value={payMethod}
-                  onChange={(e) => setPayMethod(e.target.value as NepalPaymentMethod)}
-                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF] font-medium"
-                >
-                  <option value="Cash">Cash (GL 1010 - Cashier Drawer)</option>
-                  <option value="Fonepay">Fonepay QR (GL 1030 - Fonepay Clearing)</option>
-                  <option value="NepalPay">NepalPay / connectIPS (GL 1040 - NCHL Clearing)</option>
-                  <option value="eSewa">eSewa Wallet (GL 1040 - Digital Clearing)</option>
-                  <option value="Khalti">Khalti Wallet (GL 1040 - Digital Clearing)</option>
-                  <option value="Bank Transfer">Bank Transfer / Cheque (GL 1020 - Nabil Bank)</option>
-                  <option value="Card">Debit / Credit Card (GL 1020 - Bank POS)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Transaction / Cheque / Receipt Reference</label>
-                <input
-                  value={payRef}
-                  onChange={(e) => setPayRef(e.target.value)}
-                  placeholder="e.g. FP-998120, CHQ-4012, CASH-RCPT"
-                  className="w-full font-mono border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-[#E2E8F0] flex justify-end space-x-2">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end space-x-2.5">
                 <button
                   type="button"
                   onClick={() => setPaymentInvoice(null)}
-                  className="px-4 py-2 border border-[#E2E8F0] rounded-lg font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white rounded-xl font-semibold text-[#374151] hover:bg-[#F8F9FB] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg font-semibold"
+                  disabled={invoicePaymentLock.isLockedByOther || isStalePaymentInvoice}
+                  className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl font-semibold shadow-xs cursor-pointer"
                 >
                   Post Receipt to Ledger
                 </button>
@@ -1030,88 +1085,96 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
 
       {/* MODAL 3: ISSUE IRD CREDIT NOTE (NEPAL VAT RULE 20) */}
       {creditNoteSource && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4">
-          <div className="bg-[#FFFFFF] rounded-xl shadow-xl max-w-md w-full overflow-hidden border border-[#E2E8F0]">
-            <div className="p-4 bg-[#2450e6] text-white flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <RotateCcw className="w-4 h-4 text-[#0EA5E9]" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-lg w-full overflow-hidden border border-[#E8EBF0]">
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] flex items-center justify-center shrink-0">
+                  <RotateCcw className="w-4 h-4" />
+                </div>
                 <div>
-                  <h4 className="font-bold text-sm">Issue IRD Credit Note (VAT Rule 20)</h4>
-                  <p className="text-[11px] text-sky-200 font-mono">
+                  <h4 className="font-bold text-[15px] text-[#111827]">Issue IRD Credit Note (VAT Rule 20)</h4>
+                  <p className="text-xs text-[#6B7280] font-mono">
                     Ref Invoice: {creditNoteSource.invoiceNumber}
                   </p>
                 </div>
               </div>
-              <button onClick={() => setCreditNoteSource(null)} className="text-sky-200 hover:text-white">
+              <button
+                type="button"
+                onClick={() => setCreditNoteSource(null)}
+                className="w-8 h-8 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitCreditNote} className="p-5 space-y-3.5 text-xs">
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-[#92400E] flex items-start space-x-2">
-                <AlertCircle className="w-4 h-4 text-[#F59E0B] flex-shrink-0 mt-0.5" />
-                <span>
-                  Per Nepal IRD CBMS Guidelines, issued Tax Invoices cannot be edited or deleted. A Credit Note reverses Output VAT (13%) and posts an offsetting Double-Entry Voucher automatically.
-                </span>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">
-                  Credit Note Taxable Value (Excl. 13% VAT) *
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min={1}
-                  max={Math.abs(creditNoteSource.taxableAmount ?? creditNoteSource.subTotal ?? 0)}
-                  value={cnTaxableAmount}
-                  onChange={(e) => setCnTaxableAmount(parseFloat(e.target.value) || 0)}
-                  className="w-full font-mono font-bold border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
-                  required
-                />
-                <div className="mt-1.5 flex justify-between text-[11px] text-[#64748B] font-mono bg-[#F8FAFC] p-2 rounded border border-[#E2E8F0]">
-                  <span>13% VAT Reversal: {formatAccountingNPR(round2(cnTaxableAmount * 0.13))}</span>
-                  <span className="font-bold text-[#DC2626]">
-                    Total Credit: {formatAccountingNPR(round2(cnTaxableAmount * 1.13))}
+            <form onSubmit={handleSubmitCreditNote} className="bg-[#F8F9FB] text-xs">
+              <div className="p-6 space-y-4">
+                <div className="p-3.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl text-[11px] text-[#92400E] flex items-start space-x-2.5">
+                  <AlertCircle className="w-4 h-4 text-[#D97706] flex-shrink-0 mt-0.5" />
+                  <span>
+                    Per Nepal IRD CBMS Guidelines, issued Tax Invoices cannot be edited or deleted. A Credit Note reverses Output VAT (13%) and posts an offsetting Double-Entry Voucher automatically.
                   </span>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1.5">
+                    Credit Note Taxable Value (Excl. 13% VAT) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={1}
+                    max={Math.abs(creditNoteSource.taxableAmount ?? creditNoteSource.subTotal ?? 0)}
+                    value={cnTaxableAmount}
+                    onChange={(e) => setCnTaxableAmount(parseFloat(e.target.value) || 0)}
+                    className="w-full font-mono font-bold border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    required
+                  />
+                  <div className="mt-2 flex justify-between text-[11px] text-[#6B7280] font-mono bg-white p-2.5 rounded-xl border border-[#E8EBF0]">
+                    <span>13% VAT Reversal: {formatAccountingNPR(round2(cnTaxableAmount * 0.13))}</span>
+                    <span className="font-bold text-[#DC2626]">
+                      Total Credit: {formatAccountingNPR(round2(cnTaxableAmount * 1.13))}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1.5">Refund / Adjustment Mode</label>
+                  <select
+                    value={cnRefundMethod}
+                    onChange={(e) => setCnRefundMethod(e.target.value as NepalPaymentMethod)}
+                    className="w-full border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 outline-none bg-white"
+                  >
+                    <option value="Cash">Cash Refund (GL 1010)</option>
+                    <option value="Bank Transfer">Bank Transfer Refund (GL 1020)</option>
+                    <option value="Fonepay">Fonepay Refund (GL 1030)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1.5">Reason for Credit Note *</label>
+                  <textarea
+                    rows={2}
+                    value={cnReason}
+                    onChange={(e) => setCnReason(e.target.value)}
+                    className="w-full border border-[#E5E7EB] bg-white rounded-xl px-3.5 py-2.5 outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    required
+                  />
                 </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Refund / Adjustment Mode</label>
-                <select
-                  value={cnRefundMethod}
-                  onChange={(e) => setCnRefundMethod(e.target.value as NepalPaymentMethod)}
-                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none bg-[#FFFFFF]"
-                >
-                  <option value="Cash">Cash Refund (GL 1010)</option>
-                  <option value="Bank Transfer">Bank Transfer Refund (GL 1020)</option>
-                  <option value="Fonepay">Fonepay Refund (GL 1030)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Reason for Credit Note *</label>
-                <textarea
-                  rows={2}
-                  value={cnReason}
-                  onChange={(e) => setCnReason(e.target.value)}
-                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
-                  required
-                />
-              </div>
-
-              <div className="pt-3 border-t border-[#E2E8F0] flex justify-end space-x-2">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end space-x-2.5">
                 <button
                   type="button"
                   onClick={() => setCreditNoteSource(null)}
-                  className="px-4 py-2 border border-[#E2E8F0] rounded-lg font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white rounded-xl font-semibold text-[#374151] hover:bg-[#F8F9FB] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#DC2626] hover:bg-red-700 text-white rounded-lg font-semibold"
+                  className="h-9 px-5 bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-xl font-semibold cursor-pointer"
                 >
                   Issue IRD Credit Note
                 </button>
@@ -1143,26 +1206,26 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
 
       {/* MODAL 5: PICK UNBILLED JOB CARD TO GENERATE TAX INVOICE */}
       {isJobCardPickerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4">
-          <div className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-lg w-full border border-[#E2E8F0] overflow-hidden">
-            <div className="p-4 bg-[#2450e6] text-white flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-xl w-full border border-[#E8EBF0] overflow-hidden">
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
               <div>
-                <h4 className="font-bold text-sm">Select Job Card for Tax Invoice</h4>
-                <p className="text-[11px] text-sky-200">
+                <h4 className="font-bold text-[15px] text-[#111827]">Select Job Card for Tax Invoice</h4>
+                <p className="text-xs text-[#6B7280] mt-0.5">
                   Choose an unbilled Job Card to issue an Individual or Company VAT Invoice
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsJobCardPickerOpen(false)}
-                className="text-sky-200 hover:text-white"
+                className="w-8 h-8 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 max-h-96 overflow-y-auto divide-y divide-[#E2E8F0]">
+            <div className="p-4 max-h-96 overflow-y-auto divide-y divide-[#F1F3F7] bg-[#F8F9FB]">
               {unbilledJobCards.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#64748B]">
+                <div className="py-10 text-center text-xs text-[#6B7280]">
                   All active Job Cards already have an IRD Tax Invoice issued.
                 </div>
               ) : (
@@ -1174,18 +1237,18 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                       setIsJobCardPickerOpen(false);
                       setJobCardToBill(jc);
                     }}
-                    className="w-full py-3 px-2 text-left hover:bg-[#F8FAFC] flex items-center justify-between transition"
+                    className="w-full py-3.5 px-3.5 text-left bg-white hover:bg-[#FAF9FF] flex items-center justify-between transition cursor-pointer rounded-xl mb-1.5 border border-[#E8EBF0]"
                   >
                     <div>
-                      <div className="font-mono font-bold text-xs text-[#0284C7]">
-                        {jc.jobCardNumber} • {jc.vehicle?.registrationNumber}
+                      <div className="font-mono font-bold text-xs text-[#6347F5]">
+                        {jc.jobCardNumber} · {jc.vehicle?.registrationNumber}
                       </div>
-                      <div className="text-xs font-semibold text-[#0F172A] mt-0.5">
+                      <div className="text-xs font-semibold text-[#111827] mt-0.5">
                         {jc.customerName} ({jc.vehicle?.brand} {jc.vehicle?.model})
                       </div>
-                      <div className="text-[10px] text-[#64748B]">Status: {jc.status}</div>
+                      <div className="text-[11px] text-[#6B7280]">Status: {jc.status}</div>
                     </div>
-                    <span className="px-2.5 py-1 bg-[#2450e6] text-white rounded-lg text-[11px] font-semibold">
+                    <span className="h-8 px-3 bg-[#6347F5] text-white rounded-lg text-xs font-semibold inline-flex items-center">
                       Bill Now
                     </span>
                   </button>

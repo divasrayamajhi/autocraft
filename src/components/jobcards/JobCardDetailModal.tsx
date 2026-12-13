@@ -52,6 +52,8 @@ import { AccidentQuotationModal } from './AccidentQuotationModal';
 import { PrintJobCardModal } from './PrintJobCardModal';
 import { GenerateTaxInvoiceModal, TaxInvoiceGenerationOptions } from '../billing/GenerateTaxInvoiceModal';
 import { DualCalendarPicker } from '../common/DualCalendarPicker';
+import { RecordLockBanner } from '../common/RecordLockBanner';
+import { useWorkspaceRecordLock } from '../../context/ConcurrencyContext';
 import { adToBs } from '../../utils/nepaliDate';
 import { formatAccountingNPR, isCreditNoteInvoice, isFreeServicePmsLabor, round2 } from '../../utils/accountingEngine';
 import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
@@ -202,6 +204,13 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
   const isLocked = currentJobCard.isLocked;
   const isAdmin = currentUser.role === 'Admin';
   const isFreeService = currentJobCard.serviceBillingType === 'Free Service';
+
+  const jobCardEditLock = useWorkspaceRecordLock({
+    recordType: 'job_card',
+    recordId: currentJobCard.id,
+    recordLabel: `Job Card ${currentJobCard.jobCardNumber} (${currentJobCard.vehicle.registrationNumber})`,
+    enabled: !isLocked,
+  });
 
   // Linked Invoices (Regular Tax Invoices vs Credit Notes)
   const jcRegularInvoices = (invoices || []).filter(
@@ -709,50 +718,56 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
   const grandTotal = subTotal + estimatedVat;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col border border-slate-200 overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-5xl w-full max-h-[92vh] flex flex-col border border-[#E8EBF0] overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Top Header Bar */}
-        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold">
+        <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
               <Wrench className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-extrabold tracking-tight">
-                  Job Card: {currentJobCard.jobCardNumber}
+                <h3 className="text-[16px] font-bold text-[#111827] tracking-tight">
+                  Job Card: <span className="font-mono text-[#6347F5]">{currentJobCard.jobCardNumber}</span>
                 </h3>
                 <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold border ${
                     isFreeService
-                      ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
-                      : 'bg-sky-500/20 text-sky-200 border-sky-400/40'
+                      ? 'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]'
+                      : 'bg-[#F4F2FF] text-[#6347F5] border-[#E4DEFF]'
                   }`}
                 >
                   {isFreeService ? 'Free Service' : 'Paid Service'}
                 </span>
                 {isLocked ? (
-                  <span className="px-2.5 py-0.5 rounded text-[10px] font-black bg-rose-500/20 text-rose-200 border border-rose-400/40 flex items-center space-x-1">
-                    <Lock className="w-3 h-3 text-rose-300" />
-                    <span>CLOSED &amp; LOCKED</span>
+                  <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA] flex items-center space-x-1">
+                    <Lock className="w-3 h-3" />
+                    <span>Closed &amp; Locked</span>
                   </span>
                 ) : (
-                  <span className="px-2.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">
+                  <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-semibold bg-[#ECFDF3] text-[#15803D] border border-[#BBF7D0]">
                     {currentJobCard.status}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-300 mt-0.5">
+              <p className="text-xs text-[#6B7280] mt-0.5 truncate">
                 {currentJobCard.vehicle.registrationNumber} • {currentJobCard.vehicle.brand} {currentJobCard.vehicle.model} • {currentJobCard.customerName}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsPrintModalOpen(true)}
-              className="px-3.5 py-1.5 bg-white hover:bg-[#EEF2FF] text-[#2450e6] rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition whitespace-nowrap cursor-pointer"
+              className="h-9 px-3.5 bg-[#F4F2FF] hover:bg-[#EDE9FE] text-[#6347F5] border border-[#E4DEFF] rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition whitespace-nowrap cursor-pointer"
               title="Print standard A4 Job Card & Estimate"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -761,13 +776,25 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition"
+              className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
               aria-label="Close job card modal"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
+
+        {/* Live Concurrent Edit Presence Banner */}
+        {!isLocked && jobCardEditLock.isLockedByOther && (
+          <div className="px-6 py-2.5 bg-white border-b border-[#ECEEF2] shrink-0">
+            <RecordLockBanner
+              isLockedByOther={jobCardEditLock.isLockedByOther}
+              lockHolder={jobCardEditLock.lockHolder}
+              canTakeOver={jobCardEditLock.canTakeOver}
+              onTakeOver={jobCardEditLock.takeOverLock}
+            />
+          </div>
+        )}
 
         {/* Immutability / Auto-Closed / Admin Re-Open Seal Banner */}
         {isLocked ? (
@@ -2063,82 +2090,98 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
 
       {/* DIRECT SALES INVOICE CREDIT NOTE MODAL (DISTINCT FROM PURCHASE ORDERS) */}
       {creditNoteTarget && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-[#E2E8F0] overflow-hidden">
-            <div className="bg-[#2450e6] text-white px-5 py-3.5 flex items-center justify-between">
-              <div>
-                <h4 className="text-sm font-bold">Add Credit Note on Invoice</h4>
-                <p className="text-[11px] text-sky-200">
-                  Sales Invoice Credit Note (Distinct from Purchase Orders) · Ref #{creditNoteTarget.invoiceNumber}
-                </p>
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4"
+          onClick={() => setCreditNoteTarget(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-md w-full border border-[#E8EBF0] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center space-x-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] flex items-center justify-center shrink-0">
+                  <RotateCcw className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-[15px] font-bold text-[#111827] tracking-tight truncate">Add Credit Note on Invoice</h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5 truncate">
+                    Sales Invoice Credit Note · Ref #{creditNoteTarget.invoiceNumber}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setCreditNoteTarget(null)}
-                className="text-slate-300 hover:text-white p-1"
+                aria-label="Close credit note dialog"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleSubmitCreditNote} className="p-5 space-y-3 text-xs">
-              <div className="p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg flex items-center justify-between">
-                <span className="text-[#64748B]">Original Taxable Value</span>
-                <span className="font-mono font-bold text-[#0F172A]">
-                  NPR {formatAccountingNPR(Math.abs(Number(creditNoteTarget.taxableAmount ?? creditNoteTarget.subTotal ?? 0)))}
-                </span>
+            <form onSubmit={handleSubmitCreditNote}>
+              <div className="p-6 bg-[#F8F9FB] space-y-3.5 text-xs">
+                <div className="p-3 bg-white border border-[#E8EBF0] rounded-xl flex items-center justify-between">
+                  <span className="text-[#6B7280] font-medium">Original Taxable Value</span>
+                  <span className="font-mono font-bold text-[#111827]">
+                    NPR {formatAccountingNPR(Math.abs(Number(creditNoteTarget.taxableAmount ?? creditNoteTarget.subTotal ?? 0)))}
+                  </span>
+                </div>
+                <div className="p-4 bg-white border border-[#E8EBF0] rounded-xl space-y-3.5">
+                  <div>
+                    <label className="block font-semibold text-[#374151] mb-1.5">Credit Note Taxable Amount (NPR) *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={Math.abs(Number(creditNoteTarget.taxableAmount ?? creditNoteTarget.subTotal ?? 0))}
+                      step="0.01"
+                      value={cnTaxable}
+                      onChange={(e) => setCnTaxable(parseFloat(e.target.value) || 0)}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 font-mono font-bold text-[#111827] bg-white focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 outline-none"
+                      required
+                    />
+                    <p className="text-[11px] text-[#6B7280] mt-1.5 font-mono">
+                      13% VAT Reversal: NPR {formatAccountingNPR(round2(cnTaxable * 0.13))} · Gross Credit: NPR {formatAccountingNPR(round2(cnTaxable * 1.13))}
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#374151] mb-1.5">Refund / Adjustment Mode</label>
+                    <select
+                      value={cnMethod}
+                      onChange={(e) => setCnMethod(e.target.value as NepalPaymentMethod)}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    >
+                      <option value="Cash">Cash Refund</option>
+                      <option value="Fonepay">Fonepay</option>
+                      <option value="ConnectIPS">ConnectIPS</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                      <option value="eSewa">eSewa</option>
+                      <option value="Khalti">Khalti</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#374151] mb-1.5">Reason for Credit Note *</label>
+                    <textarea
+                      rows={2}
+                      value={cnReason}
+                      onChange={(e) => setCnReason(e.target.value)}
+                      className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      required
+                    />
+                  </div>
+                </div>
               </div>
-              <div>
-                <label className="block font-bold text-[#0F172A] mb-1">Credit Note Taxable Amount (NPR) *</label>
-                <input
-                  type="number"
-                  min="1"
-                  max={Math.abs(Number(creditNoteTarget.taxableAmount ?? creditNoteTarget.subTotal ?? 0))}
-                  step="0.01"
-                  value={cnTaxable}
-                  onChange={(e) => setCnTaxable(parseFloat(e.target.value) || 0)}
-                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 font-mono font-bold focus:ring-2 focus:ring-[#2450e6] outline-none"
-                  required
-                />
-                <p className="text-[10px] text-[#64748B] mt-1">
-                  13% VAT Reversal: NPR {formatAccountingNPR(round2(cnTaxable * 0.13))} · Gross Credit: NPR {formatAccountingNPR(round2(cnTaxable * 1.13))}
-                </p>
-              </div>
-              <div>
-                <label className="block font-bold text-[#0F172A] mb-1">Refund / Adjustment Mode</label>
-                <select
-                  value={cnMethod}
-                  onChange={(e) => setCnMethod(e.target.value as NepalPaymentMethod)}
-                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 bg-white outline-none"
-                >
-                  <option value="Cash">Cash Refund</option>
-                  <option value="Fonepay">Fonepay</option>
-                  <option value="ConnectIPS">ConnectIPS</option>
-                  <option value="Bank Transfer">Bank Transfer</option>
-                  <option value="eSewa">eSewa</option>
-                  <option value="Khalti">Khalti</option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-bold text-[#0F172A] mb-1">Reason for Credit Note *</label>
-                <textarea
-                  rows={2}
-                  value={cnReason}
-                  onChange={(e) => setCnReason(e.target.value)}
-                  className="w-full border border-[#E2E8F0] rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-[#2450e6]"
-                  required
-                />
-              </div>
-              <div className="flex justify-end space-x-2 pt-2 border-t border-[#E2E8F0]">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end space-x-2.5">
                 <button
                   type="button"
                   onClick={() => setCreditNoteTarget(null)}
-                  className="px-3.5 py-2 border border-[#E2E8F0] rounded-lg font-semibold text-[#64748B] hover:bg-[#F1F5F9]"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white rounded-xl text-xs font-semibold text-[#374151] hover:bg-[#F8F9FB] transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#DC2626] hover:bg-red-700 text-white rounded-lg font-bold"
+                  className="h-9 px-5 bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-xl text-xs font-semibold shadow-xs transition cursor-pointer"
                 >
                   Issue Sales Credit Note
                 </button>
@@ -2150,70 +2193,90 @@ export const JobCardDetailModal: React.FC<JobCardDetailModalProps> = ({
 
       {/* ADMIN RE-OPEN MODAL */}
       {isReopenModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200">
-            <div className="flex items-center space-x-3 pb-3 border-b border-slate-100">
-              <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center text-amber-700">
-                <Unlock className="w-5 h-5" />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4"
+          onClick={() => setIsReopenModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-md w-full border border-[#E8EBF0] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[#D97706] flex items-center justify-center shrink-0">
+                  <Unlock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-[15px] font-bold text-[#111827] tracking-tight">Re-Open Job Card (Admin Override)</h4>
+                  <p className="text-xs text-[#6B7280] mt-0.5">Authorized Administrator: {currentUser.name}</p>
+                </div>
               </div>
-              <div>
-                <h4 className="text-sm font-bold text-slate-900">Re-Open Job Card (Admin Override)</h4>
-                <p className="text-[11px] text-slate-500">Authorized Administrator: {currentUser.name}</p>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsReopenModalOpen(false)}
+                aria-label="Close reopen modal"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            <form onSubmit={handleAdminReopenJobCard} className="mt-4 space-y-3 text-xs">
-              <p className="text-slate-600 leading-relaxed">
-                As an <strong>Administrator</strong>, you have the permission to unlock this sealed Job Card. All line items, labor, parts, and inspection notes will become editable.
-              </p>
+            <form onSubmit={handleAdminReopenJobCard}>
+              <div className="p-6 bg-[#F8F9FB] space-y-4 text-xs">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 space-y-3.5">
+                  <p className="text-[#4B5563] leading-relaxed">
+                    As an <strong className="text-[#111827]">Administrator</strong>, you have the permission to unlock this sealed Job Card. All line items, labor, parts, and inspection notes will become editable.
+                  </p>
 
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Reason for Re-Opening *</label>
-                <textarea
-                  rows={3}
-                  value={reopenReason}
-                  onChange={e => setReopenReason(e.target.value)}
-                  placeholder="e.g., Customer requested additional brake rotor skim; labor hours revised."
-                  className="w-full border border-slate-300 rounded-xl p-2.5 outline-none focus:border-amber-500 font-medium"
-                  required
-                />
-              </div>
+                  <div>
+                    <label className="block font-semibold text-[#374151] mb-1.5">Reason for Re-Opening *</label>
+                    <textarea
+                      rows={3}
+                      value={reopenReason}
+                      onChange={e => setReopenReason(e.target.value)}
+                      placeholder="e.g., Customer requested additional brake rotor skim; labor hours revised."
+                      className="w-full border border-[#E5E7EB] rounded-xl p-3 bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 font-medium"
+                      required
+                    />
+                  </div>
 
-              {/* Quick reason suggestions */}
-              <div className="space-y-1">
-                <span className="text-[10px] font-bold text-slate-400 uppercase">Quick Audit Justifications:</span>
-                <div className="flex flex-wrap gap-1">
-                  {[
-                    'Additional labor requested by owner',
-                    'Parts price or quantity correction',
-                    'Supplementary diagnostic finding',
-                    'Billing dispute resolution'
-                  ].map((preset, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setReopenReason(preset)}
-                      className="text-[10px] px-2 py-0.5 bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800 rounded-full border border-slate-200 transition"
-                    >
-                      {preset}
-                    </button>
-                  ))}
+                  {/* Quick reason suggestions */}
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-semibold text-[#6B7280]">Quick Audit Justifications</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        'Additional labor requested by owner',
+                        'Parts price or quantity correction',
+                        'Supplementary diagnostic finding',
+                        'Billing dispute resolution'
+                      ].map((preset, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setReopenReason(preset)}
+                          className="text-[11px] px-2.5 py-1 bg-[#F8F9FB] hover:bg-[#FFFBEB] text-[#374151] hover:text-[#B45309] rounded-lg border border-[#E5E7EB] hover:border-[#FDE68A] transition cursor-pointer"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex justify-end space-x-2">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end space-x-2.5">
                 <button
                   type="button"
                   onClick={() => setIsReopenModalOpen(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl"
+                  className="h-9 px-4 border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#374151] text-xs font-semibold rounded-xl transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl flex items-center space-x-1.5 shadow-sm"
+                  className="h-9 px-5 bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-semibold rounded-xl flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
                 >
-                  <Unlock className="w-4 h-4" />
+                  <Unlock className="w-3.5 h-3.5" />
                   <span>Confirm Re-Open</span>
                 </button>
               </div>

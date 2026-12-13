@@ -45,31 +45,42 @@ export const InventoryDocSlipModal: React.FC<InventoryDocSlipModalProps> = ({
   };
 
   return (
-    <div className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-lg w-full p-5 border border-[#E2E8F0] text-xs my-8 max-h-[90vh] flex flex-col">
+    <div className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4 overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-lg w-full border border-[#E8EBF0] text-xs my-8 max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="print:hidden flex items-center justify-between pb-3 border-b border-[#E2E8F0] shrink-0">
-          <h3 className="text-sm font-bold text-[#0F172A]">
-            {quotation && 'Spare Parts Quotation / Pro-Forma Slip'}
-            {salesOrder && 'OTC Spares Sales Order & Dispatch Challan'}
-            {salesReturn && (isIrdMode ? 'IRD Credit Note / Return Voucher' : 'Sales Return / Manual Credit Note Voucher')}
-          </h3>
-          <div className="flex items-center space-x-1.5">
+        <div className="print:hidden flex items-center justify-between gap-3 px-6 py-4 border-b border-[#ECEEF2] bg-white shrink-0">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+              <Printer className="w-4 h-4" />
+            </div>
+            <h3 className="text-[14px] font-bold text-[#111827] tracking-tight truncate">
+              {quotation && 'Spare Parts Quotation / Pro-Forma Slip'}
+              {salesOrder && 'OTC Spares Sales Order & Dispatch Challan'}
+              {salesReturn && (isIrdMode ? 'IRD Credit Note / Return Voucher' : 'Sales Return / Manual Credit Note Voucher')}
+            </h3>
+          </div>
+          <div className="flex items-center space-x-2 shrink-0">
             <button
+              type="button"
               onClick={handlePrint}
-              className="px-3 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold rounded-lg flex items-center space-x-1 transition"
+              className="h-9 px-3.5 bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold rounded-xl flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF</span>
             </button>
-            <button onClick={onClose} className="text-[#64748B] hover:text-[#0F172A] p-1.5 rounded-lg hover:bg-[#F1F5F9]">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close document slip modal"
+              className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
+            >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Document Body (Printable) */}
-        <div ref={printAreaRef} className="a4-sheet overflow-y-auto py-4 space-y-4 font-mono shrink grow text-[#0F172A] bg-[#FFFFFF]">
+        <div ref={printAreaRef} className="a4-sheet overflow-y-auto px-6 py-5 space-y-4 font-mono shrink grow text-[#0F172A] bg-[#FFFFFF]">
           {/* Workshop Header */}
           <div className="text-center pb-3 border-b border-dashed border-slate-300">
             <h2 className="text-base font-black tracking-tight text-slate-900 font-sans uppercase">

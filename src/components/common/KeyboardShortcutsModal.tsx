@@ -49,16 +49,22 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4">
-      <div className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-lg w-full border border-[#E2E8F0] overflow-hidden">
-        <div className="bg-[#2450e6] text-white px-5 py-3.5 flex items-center justify-between">
-          <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#0EA5E9]/20 border border-[#0EA5E9]/40 flex items-center justify-center">
-              <Keyboard className="w-4 h-4 text-[#0EA5E9]" />
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-lg w-full border border-[#E8EBF0] overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+              <Keyboard className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold">Keyboard Shortcuts</h3>
-              <p className="text-[11px] text-sky-200">
+              <h3 className="text-[16px] font-bold text-[#111827] tracking-tight">Keyboard Shortcuts</h3>
+              <p className="text-xs text-[#6B7280] mt-0.5">
                 Press Esc anytime to close open dialogs
               </p>
             </div>
@@ -67,30 +73,30 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close shortcuts dialog"
-            className="p-1.5 text-sky-200 hover:text-white rounded-lg transition"
+            className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 max-h-[75vh] overflow-y-auto space-y-4 text-xs">
+        <div className="p-5 bg-[#F8F9FB] max-h-[75vh] overflow-y-auto space-y-4 text-xs">
           {SHORTCUT_GROUPS.map((group) => (
             <div key={group.title} className="space-y-2">
-              <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+              <h4 className="text-[11px] font-semibold text-[#6B7280]">
                 {group.title}
               </h4>
-              <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-lg overflow-hidden bg-[#F8FAFC]">
+              <div className="divide-y divide-[#ECEEF2] border border-[#E8EBF0] rounded-xl overflow-hidden bg-white">
                 {group.items.map((item, idx) => (
                   <div
                     key={idx}
-                    className="px-3.5 py-2 flex items-center justify-between gap-3 bg-[#FFFFFF]"
+                    className="px-4 py-2.5 flex items-center justify-between gap-3 bg-white"
                   >
-                    <span className="text-[#0F172A] font-medium">{item.description}</span>
+                    <span className="text-[#111827] font-medium">{item.description}</span>
                     <div className="flex items-center space-x-1 flex-shrink-0">
                       {item.keys.map((k, kIdx) => (
                         <React.Fragment key={kIdx}>
-                          {kIdx > 0 && <span className="text-[#94A3B8] text-[10px]">+</span>}
-                          <kbd className="px-2 py-0.5 bg-[#F1F5F9] border border-[#CBD5E1] rounded text-[11px] font-mono font-bold text-[#2450e6]">
+                          {kIdx > 0 && <span className="text-[#9CA3AF] text-[10px]">+</span>}
+                          <kbd className="px-2 py-0.5 bg-[#F4F2FF] border border-[#E4DEFF] rounded-lg text-[11px] font-mono font-bold text-[#6347F5]">
                             {k}
                           </kbd>
                         </React.Fragment>
@@ -103,12 +109,12 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
           ))}
         </div>
 
-        <div className="px-5 py-3 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-between text-[11px] text-[#64748B]">
+        <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex items-center justify-between gap-3 text-[11px] text-[#6B7280]">
           <span>Shortcuts automatically pause while typing in text fields (except Esc).</span>
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold rounded-lg transition"
+            className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold rounded-xl shadow-xs transition shrink-0 cursor-pointer"
           >
             Done (Esc)
           </button>

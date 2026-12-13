@@ -25,6 +25,8 @@ import {
   maskAccountNumber,
 } from '../../utils/allocationEngine';
 import { formatAccountingNPR, round2 } from '../../utils/accountingEngine';
+import { useWorkspaceRecordLock } from '../../context/ConcurrencyContext';
+import { RecordLockBanner } from '../common/RecordLockBanner';
 
 export interface FinancialAccountsPanelProps {
   financialAccounts: FinancialAccount[];
@@ -67,6 +69,24 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
 
   const [banner, setBanner] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const accountEditLock = useWorkspaceRecordLock({
+    recordType: 'financial_account',
+    recordId: editingAccount?.id,
+    recordLabel: editingAccount ? `${editingAccount.displayName} (${editingAccount.code})` : '',
+    enabled: isModalOpen && Boolean(editingAccount),
+  });
+
+  const liveEditingAccount = useMemo(
+    () => (editingAccount ? financialAccounts.find((a) => a.id === editingAccount.id) || null : null),
+    [editingAccount, financialAccounts]
+  );
+
+  const isStaleAccount = Boolean(
+    editingAccount &&
+      liveEditingAccount &&
+      (liveEditingAccount.version ?? 0) > (editingAccount.version ?? 0)
+  );
 
   const glBalanceByCode = useMemo(() => {
     const map = new Map<string, number>();
@@ -439,209 +459,245 @@ export const FinancialAccountsPanel: React.FC<FinancialAccountsPanelProps> = ({
 
       {/* Create / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
-              <h3 className="text-sm font-bold text-slate-900">
-                {editingAccount
-                  ? `Edit ${editingAccount.accountType === 'cash' ? 'Cash' : 'Bank'} Account`
-                  : `New ${accountType === 'cash' ? 'Cash' : 'Bank'} Account`}
-              </h3>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4"
+          onClick={() => setIsModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-[#E8EBF0] shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          >
+            <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-[#ECEEF2] bg-white shrink-0">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  {accountType === 'cash' ? <Banknote className="w-5 h-5" /> : <Building2 className="w-5 h-5" />}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[16px] font-bold text-[#111827] tracking-tight leading-tight">
+                    {editingAccount
+                      ? `Edit ${editingAccount.accountType === 'cash' ? 'Cash' : 'Bank'} Account`
+                      : `New ${accountType === 'cash' ? 'Cash' : 'Bank'} Account`}
+                  </h3>
+                  <p className="text-xs text-[#6B7280] mt-0.5">
+                    Configure workshop treasury account details and Chart of Accounts linkage
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1 text-slate-500 hover:text-slate-800 rounded cursor-pointer"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-5 space-y-4">
-              {errorMsg && (
-                <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              {/* Account Type Toggle */}
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Account Category
-                  {editingAccount?.hasTransactions && (
-                    <span className="ml-2 text-amber-700 font-normal">(Locked after transactions)</span>
-                  )}
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['cash', 'bank'] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      disabled={Boolean(editingAccount?.hasTransactions)}
-                      onClick={() => setAccountType(t)}
-                      className={`flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                        accountType === t
-                          ? 'bg-[#EEF2FF] border-[#2450e6] text-[#2450e6]'
-                          : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      {t === 'cash' ? <Banknote className="w-4 h-4" /> : <Building2 className="w-4 h-4" />}
-                      {t === 'cash' ? 'Cash Account' : 'Bank Account'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Common Fields: Display Name & Code */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Display Name <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder={accountType === 'cash' ? 'e.g. Main Cash Counter' : 'e.g. Nabil Operations'}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#2450e6]"
+            <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+              <div className="p-6 space-y-4 overflow-y-auto flex-1 bg-[#F8F9FB]">
+                {editingAccount && (
+                  <RecordLockBanner
+                    isLockedByOther={accountEditLock.isLockedByOther}
+                    lockHolder={accountEditLock.lockHolder}
+                    canTakeOver={accountEditLock.canTakeOver}
+                    onTakeOver={accountEditLock.takeOverLock}
+                    isStaleVersion={isStaleAccount}
+                    staleModifiedBy={liveEditingAccount?.lastModifiedBy}
+                    staleModifiedByRole={liveEditingAccount?.lastModifiedByRole}
+                    onReloadLatest={
+                      liveEditingAccount ? () => openEditModal(liveEditingAccount) : undefined
+                    }
                   />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Code (Unique per Tenant) <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.toUpperCase())}
-                    placeholder={accountType === 'cash' ? 'e.g. CASH-MAIN' : 'e.g. BNK-NABIL'}
-                    className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-[#2450e6]"
-                  />
-                </div>
-              </div>
+                )}
+                {errorMsg && (
+                  <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-[#DC2626]" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
 
-              {/* Bank-Only Fields */}
-              {accountType === 'bank' && (
-                <div className="space-y-3 pt-2 border-t border-slate-200">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                    Bank Details &amp; Bank Info
-                  </p>
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 space-y-4">
+                  {/* Account Type Toggle */}
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Bank Name <span className="text-red-500">*</span>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Account Category
+                      {editingAccount?.hasTransactions && (
+                        <span className="ml-2 text-[#D97706] font-normal">(Locked after transactions)</span>
+                      )}
                     </label>
-                    <input
-                      type="text"
-                      required
-                      list="tenant-bank-name-suggestions"
-                      value={bankName}
-                      onChange={(e) => setBankName(e.target.value)}
-                      placeholder="Enter any bank or financial institution name"
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#2450e6]"
-                    />
-                    <datalist id="tenant-bank-name-suggestions">
-                      {NEPAL_BANK_MASTER_LIST.map((b) => (
-                        <option key={b} value={b} />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {(['cash', 'bank'] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          disabled={Boolean(editingAccount?.hasTransactions)}
+                          onClick={() => setAccountType(t)}
+                          className={`flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-semibold rounded-xl border transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                            accountType === t
+                              ? 'bg-[#F4F2FF] border-[#6347F5] text-[#6347F5]'
+                              : 'bg-white border-[#E5E7EB] text-[#4B5563] hover:bg-[#F8F9FB]'
+                          }`}
+                        >
+                          {t === 'cash' ? <Banknote className="w-4 h-4" /> : <Building2 className="w-4 h-4" />}
+                          {t === 'cash' ? 'Cash Account' : 'Bank Account'}
+                        </button>
                       ))}
-                    </datalist>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Account Name (Holder) <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={accountName}
-                        onChange={(e) => setAccountName(e.target.value)}
-                        placeholder="e.g. Lavish Mobility Pvt. Ltd."
-                        className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Account Number <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={accountNumber}
-                        onChange={(e) => setAccountNumber(e.target.value)}
-                        placeholder="e.g. 01201017500894"
-                        className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
-                      />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Common Fields: Display Name & Code */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Account Type <span className="text-red-500">*</span>
-                      </label>
-                      <select
-                        value={bankAccountType}
-                        onChange={(e) => setBankAccountType(e.target.value as BankAccountSubType)}
-                        className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                      >
-                        <option value="Current">Current</option>
-                        <option value="Savings">Savings</option>
-                        <option value="Overdraft">Overdraft</option>
-                        <option value="Call">Call</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Currency Code (ISO 4217) <span className="text-red-500">*</span>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                        Display Name <span className="text-[#DC2626]">*</span>
                       </label>
                       <input
                         type="text"
                         required
-                        maxLength={3}
-                        value={currencyCode}
-                        onChange={(e) => setCurrencyCode(e.target.value.toUpperCase())}
-                        className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder={accountType === 'cash' ? 'e.g. Main Cash Counter' : 'e.g. Nabil Operations'}
+                        className="w-full px-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                        Code (Unique per Tenant) <span className="text-[#DC2626]">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={code}
+                        onChange={(e) => setCode(e.target.value.toUpperCase())}
+                        placeholder={accountType === 'cash' ? 'e.g. CASH-MAIN' : 'e.g. BNK-NABIL'}
+                        className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
                       />
                     </div>
                   </div>
                 </div>
-              )}
 
-              {/* Optional GL Linkage on Create */}
-              {!editingAccount && unlinkedAssetGlAccounts.length > 0 && (
-                <div className="pt-2 border-t border-slate-200">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Chart of Accounts Ledger (Optional)
-                  </label>
-                  <select
-                    value={existingGlAccountCode}
-                    onChange={(e) => setExistingGlAccountCode(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                  >
-                    <option value="">Auto-create new dedicated 1:1 GL Account (Recommended)</option>
-                    {unlinkedAssetGlAccounts.map((g) => (
-                      <option key={g.accountCode} value={g.accountCode}>
-                        Link existing GL {g.accountCode} — {g.accountName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+                {/* Bank-Only Fields */}
+                {accountType === 'bank' && (
+                  <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 space-y-3.5">
+                    <p className="text-xs font-bold text-[#111827]">
+                      Bank Details &amp; Account Info
+                    </p>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                        Bank Name <span className="text-[#DC2626]">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        list="tenant-bank-name-suggestions"
+                        value={bankName}
+                        onChange={(e) => setBankName(e.target.value)}
+                        placeholder="Enter any bank or financial institution name"
+                        className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-xl bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      />
+                      <datalist id="tenant-bank-name-suggestions">
+                        {NEPAL_BANK_MASTER_LIST.map((b) => (
+                          <option key={b} value={b} />
+                        ))}
+                      </datalist>
+                    </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                          Account Name (Holder) <span className="text-[#DC2626]">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={accountName}
+                          onChange={(e) => setAccountName(e.target.value)}
+                          placeholder="e.g. Lavish Mobility Pvt. Ltd."
+                          className="w-full px-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                          Account Number <span className="text-[#DC2626]">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={accountNumber}
+                          onChange={(e) => setAccountNumber(e.target.value)}
+                          placeholder="e.g. 01201017500894"
+                          className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                          Account Type <span className="text-[#DC2626]">*</span>
+                        </label>
+                        <select
+                          value={bankAccountType}
+                          onChange={(e) => setBankAccountType(e.target.value as BankAccountSubType)}
+                          className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-xl bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        >
+                          <option value="Current">Current</option>
+                          <option value="Savings">Savings</option>
+                          <option value="Overdraft">Overdraft</option>
+                          <option value="Call">Call</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                          Currency Code (ISO 4217) <span className="text-[#DC2626]">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={3}
+                          value={currencyCode}
+                          onChange={(e) => setCurrencyCode(e.target.value.toUpperCase())}
+                          className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Optional GL Linkage on Create */}
+                {!editingAccount && unlinkedAssetGlAccounts.length > 0 && (
+                  <div className="bg-white rounded-xl border border-[#E8EBF0] p-4">
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Chart of Accounts Ledger (Optional)
+                    </label>
+                    <select
+                      value={existingGlAccountCode}
+                      onChange={(e) => setExistingGlAccountCode(e.target.value)}
+                      className="w-full px-3 py-2 text-xs border border-[#E5E7EB] rounded-xl bg-white text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                    >
+                      <option value="">Auto-create new dedicated 1:1 GL Account (Recommended)</option>
+                      {unlinkedAssetGlAccounts.map((g) => (
+                        <option key={g.accountCode} value={g.accountCode}>
+                          Link existing GL {g.accountCode} — {g.accountName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white border-t border-[#ECEEF2] px-6 py-4 flex items-center justify-end gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="h-9 px-4 text-xs font-semibold rounded-xl border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#2450e6] text-white hover:bg-[#1e40af] cursor-pointer"
+                  disabled={accountEditLock.isLockedByOther || isStaleAccount}
+                  className="h-9 px-5 text-xs font-semibold rounded-xl bg-[#6347F5] hover:bg-[#5236E0] disabled:bg-slate-300 disabled:cursor-not-allowed text-white shadow-xs transition cursor-pointer"
                 >
                   {editingAccount ? 'Save Changes' : 'Create Account'}
                 </button>

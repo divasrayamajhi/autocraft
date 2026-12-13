@@ -7,7 +7,13 @@ import {
   signOut,
   User as FirebaseUser,
 } from 'firebase/auth';
-import { auth, googleProvider } from './firebase';
+import {
+  auth,
+  formatFirestoreUserError,
+  getFirebaseUpgradeLink,
+  googleProvider,
+  isFirestoreQuotaError,
+} from './firebase';
 import { firestoreSync } from './services/firestoreSyncService';
 import {
   apiClient,
@@ -17,6 +23,7 @@ import {
   getDemoSessionMode,
   getUrlSubdomainIfPresent,
   hasTenantModule,
+  getEnabledReportCategories,
   isDemoSessionActive,
   isDeveloperSubdomainHost,
   isIrdBillingMode,
@@ -41,7 +48,8 @@ import {
 } from './services/storageService';
 import { 
   TabType, 
-  Navigation 
+  Navigation,
+  MODULE_SUBTABS,
 } from './components/Navigation';
 import { ensureCustomerUid, generatePassengerUid } from './utils/customerUid';
 import { Navbar } from './components/Navbar';
@@ -54,6 +62,8 @@ import { SalesBillingModule } from './components/billing/SalesBillingModule';
 import { PurchaseModule } from './components/purchase/PurchaseModule';
 import { PrintEstimateBillModal, EstimateBillData } from './components/billing/PrintEstimateBillModal';
 import { AccountingReports } from './components/accounting/AccountingReports';
+import { ReportsModule } from './components/reports/ReportsModule';
+import type { ReportCategory } from './reports/types';
 import { SecurityAuditVatModule } from './components/security/SecurityAuditVatModule';
 import { TradeReportsModule } from './components/trade/TradeReportsModule';
 import { WarrantyManagement } from './components/warranty/WarrantyManagement';
@@ -71,6 +81,8 @@ import { CloudSyncModal } from './components/common/CloudSyncModal';
 import { PrintInvoiceModal } from './components/common/PrintInvoiceModal';
 import { PrintGatePassModal } from './components/common/PrintGatePassModal';
 import { KeyboardShortcutsModal } from './components/common/KeyboardShortcutsModal';
+import { ConcurrencyConflictModal } from './components/common/RecordLockBanner';
+import { ConcurrencyProvider } from './context/ConcurrencyContext';
 import { BrandLogo } from './components/common/BrandLogo';
 import { AuthScreen, AuthScreenMode } from './components/auth/AuthScreen';
 import {
@@ -121,8 +133,12 @@ import {
   SupplierRecord,
   SupplierPaymentRecord,
   ExpenseRecord,
-  CashierDayCloseRecord
+  CashierDayCloseRecord,
+  ConcurrencyConflict,
+  LockableRecordType,
+  RecordEditLock
 } from './types';
+import { buildAuditDiffEntry, stampVersionedMutation } from './utils/auditDiff';
 import { TaxInvoiceGenerationOptions } from './components/billing/GenerateTaxInvoiceModal';
 import {
   applyJournalEntryToAccounts,
@@ -291,11 +307,24 @@ export default function App() {
   const isDeveloperSessionRef = useRef<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [fatalSyncError, setFatalSyncError] = useState<Error | null>(null);
+  const [syncWarningBanner, setSyncWarningBanner] = useState<string | null>(null);
   const cloudSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [activeTab, setActiveTab] = useState<TabType>('dashboard');
-  const [activeSubTabs, setActiveSubTabs] = useState<Partial<Record<TabType, string>>>({});
+  const [activeTab, setActiveTab] = useState<TabType>(() => {
+    if (typeof window !== 'undefined' && /^\/reports(\/|$)/i.test(window.location.pathname)) {
+      return 'reports';
+    }
+    return 'dashboard';
+  });
+  const [activeSubTabs, setActiveSubTabs] = useState<Partial<Record<TabType, string>>>(() => {
+    if (typeof window !== 'undefined') {
+      const m = window.location.pathname.match(/^\/reports\/(finance|sales|purchase|inventory|service)/i);
+      if (m) return { reports: m[1].toLowerCase() };
+    }
+    return {};
+  });
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   const handleSelectSidebarSubTab = useCallback((tab: TabType, subTab: string) => {
     setActiveTab(tab);
@@ -316,6 +345,7 @@ export default function App() {
     message: string;
     variant: 'locked' | 'reopened';
   } | null>(null);
+  const [activeConflicts, setActiveConflicts] = useState<ConcurrencyConflict[]>([]);
   const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false);
   const [quickIntakeTrigger, setQuickIntakeTrigger] = useState(0);
   const [pendingOpenJobCardRef, setPendingOpenJobCardRef] = useState<{
@@ -352,43 +382,96 @@ export default function App() {
   useEscapeKey(Boolean(printGatePass), () => setPrintGatePass(null));
   useEscapeKey(Boolean(printEstimateBill), () => setPrintEstimateBill(null));
 
-  // Schedule debounced diff-sync to Firestore whenever workshop state changes
-  const scheduleCloudSync = useCallback((ownerUid: string, allowDeletes = true) => {
-    if (isCloudHydratingRef.current) return;
-    if (cloudSyncTimerRef.current) {
-      clearTimeout(cloudSyncTimerRef.current);
-    }
-    cloudSyncTimerRef.current = setTimeout(() => {
-      cloudSyncTimerRef.current = null;
-      if (isCloudHydratingRef.current) return;
-      const snapshot = storage.getDatabase();
-      void firestoreSync
-        .syncDatabaseDiff(ownerUid, snapshot, {
-          allowDeletes,
-          isAdmin: isDeveloperSessionRef.current,
-        })
-        .then((res) => {
-          storage.saveDatabase({
-            lastCloudSync: res.timestamp,
-            isCloudSynced: true,
-          });
-          setDb(storage.getDatabase());
-          if (activeTenantRef.current && (res.written > 0 || res.deleted > 0)) {
-            const payloadBytes = new TextEncoder().encode(JSON.stringify(snapshot)).length;
-            void apiClient.recordTenantNetworkActivity(activeTenantRef.current.subdomain, {
-              bytesTransferred: Math.max(512, Math.round(payloadBytes * 0.12)),
-              writes: res.written + res.deleted,
-              storageUsedBytes: payloadBytes,
-              activeUsersCount: (snapshot.users || []).filter((u) => u.isActive !== false).length || 1,
-            });
-          }
-        })
-        .catch((err) => {
-          console.error('Firestore background sync error:', err);
-          setFatalSyncError(err instanceof Error ? err : new Error(String(err)));
-        });
-    }, 280);
+  const handleConcurrencyConflicts = useCallback((conflicts: ConcurrencyConflict[]) => {
+    if (!conflicts || conflicts.length === 0) return;
+    setActiveConflicts((prev) => {
+      const seen = new Set(prev.map((c) => `${c.collectionName}/${c.docId}@${c.serverVersion}`));
+      const fresh = conflicts.filter(
+        (c) => !seen.has(`${c.collectionName}/${c.docId}@${c.serverVersion}`)
+      );
+      return fresh.length > 0 ? [...fresh, ...prev] : prev;
+    });
+    const live = storage.getDatabase();
+    const actor = live.currentUser || { id: 'system', name: 'Workshop User', role: 'Staff' };
+    const conflictLogs: TenantAuditLogEntry[] = conflicts.map((c) =>
+      buildAuditDiffEntry({
+        actor,
+        module: 'Concurrency Guard',
+        action: 'CONCURRENCY_CONFLICT_BLOCKED',
+        entityType: c.collectionName,
+        entityRef: c.recordLabel,
+        details: `Blocked stale update (v${c.localVersion} vs server v${c.serverVersion} modified by ${c.serverModifiedBy || 'another user'}${c.serverModifiedByRole ? ` (${c.serverModifiedByRole})` : ''}).`,
+        severity: 'Warning',
+        conflictDetected: true,
+      })
+    );
+    storage.saveDatabase({
+      tenantAuditLogs: [...conflictLogs, ...(live.tenantAuditLogs || [])].slice(0, 500),
+    });
+    setDb(storage.getDatabase());
   }, []);
+
+  const handleReloadAfterConflict = useCallback(() => {
+    const latestRemote = firestoreSync.getLatestReconstructedDb();
+    if (latestRemote && Object.keys(latestRemote).length > 0) {
+      const merged = storage.applyRemoteDatabase(latestRemote);
+      setDb(merged);
+    }
+    setActiveConflicts([]);
+  }, []);
+
+  // Schedule debounced diff-sync to Firestore whenever workshop state changes
+  const scheduleCloudSync = useCallback(
+    (ownerUid: string, allowDeletes = true) => {
+      if (isCloudHydratingRef.current) return;
+      if (cloudSyncTimerRef.current) {
+        clearTimeout(cloudSyncTimerRef.current);
+      }
+      cloudSyncTimerRef.current = setTimeout(() => {
+        cloudSyncTimerRef.current = null;
+        if (isCloudHydratingRef.current) return;
+        const snapshot = storage.getDatabase();
+        const actor = snapshot.currentUser
+          ? { name: snapshot.currentUser.name, role: snapshot.currentUser.role }
+          : undefined;
+        void firestoreSync
+          .syncDatabaseDiff(ownerUid, snapshot, {
+            allowDeletes,
+            isAdmin: isDeveloperSessionRef.current,
+            actor,
+          })
+          .then((res) => {
+            storage.saveDatabase({
+              lastCloudSync: res.timestamp,
+              isCloudSynced: true,
+            });
+            setDb(storage.getDatabase());
+            if (res.conflicts && res.conflicts.length > 0) {
+              handleConcurrencyConflicts(res.conflicts);
+            }
+            if (activeTenantRef.current && (res.written > 0 || res.deleted > 0)) {
+              const payloadBytes = new TextEncoder().encode(JSON.stringify(snapshot)).length;
+              void apiClient.recordTenantNetworkActivity(activeTenantRef.current.subdomain, {
+                bytesTransferred: Math.max(512, Math.round(payloadBytes * 0.12)),
+                writes: res.written + res.deleted,
+                storageUsedBytes: payloadBytes,
+                activeUsersCount:
+                  (snapshot.users || []).filter((u) => u.isActive !== false).length || 1,
+              });
+            }
+          })
+          .catch((err) => {
+            console.error('Firestore background sync error:', err);
+            if (isFirestoreQuotaError(err)) {
+              setSyncWarningBanner(formatFirestoreUserError(err));
+              return;
+            }
+            setFatalSyncError(err instanceof Error ? err : new Error(String(err)));
+          });
+      }, 280);
+    },
+    [handleConcurrencyConflicts]
+  );
 
   // Hydrate and attach realtime listeners for any target tenant workspace
   const hydrateCloudTenantWorkspace = useCallback(
@@ -407,11 +490,40 @@ export default function App() {
         activeTenantRef.current = tenant;
         setActiveWorkspaceOwnerUid(tenant.ownerUid);
 
-        const loaded = await firestoreSync.loadWorkspace(tenant.ownerUid);
+        let loaded: { exists: boolean; partialDb?: Partial<AppDatabase> };
+        let usedLocalQuotaFallback = false;
+        try {
+          loaded = await firestoreSync.loadWorkspaceAndListen(
+            tenant.ownerUid,
+            (remotePartial) => {
+              if (!stillActive()) return;
+              const merged = storage.applyRemoteDatabase(remotePartial);
+              setDb(merged);
+            },
+            (err) => {
+              if (!stillActive()) return;
+              if (isFirestoreQuotaError(err)) {
+                setSyncWarningBanner(formatFirestoreUserError(err));
+                return;
+              }
+              setFatalSyncError(err);
+            }
+          );
+        } catch (err) {
+          if (isFirestoreQuotaError(err)) {
+            usedLocalQuotaFallback = true;
+            setSyncWarningBanner(formatFirestoreUserError(err));
+            loaded = { exists: true, partialDb: storage.getDatabase() };
+          } else {
+            throw err;
+          }
+        }
         if (!stillActive()) return;
 
         if (loaded.exists && loaded.partialDb) {
-          storage.applyRemoteDatabase(loaded.partialDb);
+          if (!usedLocalQuotaFallback) {
+            storage.applyRemoteDatabase(loaded.partialDb);
+          }
           storage.bindAuthenticatedUser(fbUser.email, fbUser.displayName);
           const syncedState = storage.getDatabase();
           const patchedProfile = {
@@ -423,13 +535,15 @@ export default function App() {
           storage.saveDatabase({ profile: patchedProfile });
           const finalState = storage.getDatabase();
           setDb(finalState);
-          const bytes = new TextEncoder().encode(JSON.stringify(finalState)).length;
-          void apiClient.recordTenantNetworkActivity(tenant.subdomain, {
-            bytesTransferred: bytes,
-            reads: 12,
-            storageUsedBytes: bytes,
-            activeUsersCount: (finalState.users || []).filter((u) => u.isActive !== false).length || 1,
-          });
+          if (!usedLocalQuotaFallback) {
+            const bytes = new TextEncoder().encode(JSON.stringify(finalState)).length;
+            void apiClient.recordTenantNetworkActivity(tenant.subdomain, {
+              bytesTransferred: bytes,
+              reads: 12,
+              storageUsedBytes: bytes,
+              activeUsersCount: (finalState.users || []).filter((u) => u.isActive !== false).length || 1,
+            });
+          }
         } else {
           storage.resetToDemo();
           const freshBase = storage.getDatabase();
@@ -468,19 +582,6 @@ export default function App() {
             activeUsersCount: (finalState.users || []).filter((u) => u.isActive !== false).length || 1,
           });
         }
-
-        firestoreSync.startRealtimeListeners(
-          tenant.ownerUid,
-          (remotePartial) => {
-            if (!stillActive()) return;
-            const merged = storage.applyRemoteDatabase(remotePartial);
-            setDb(merged);
-          },
-          (err) => {
-            if (!stillActive()) return;
-            setFatalSyncError(err);
-          }
-        );
       } finally {
         isCloudHydratingRef.current = false;
       }
@@ -679,6 +780,15 @@ export default function App() {
           );
           if (!active) return;
 
+          if (wsResult.status === 'quota_exceeded') {
+            setAuthError(
+              `Unable to verify workspace "${targetCompany}" right now because the cloud database free daily read quota has been reached. Quota resets at midnight Pacific Time, or upgrade in Firebase Console.`
+            );
+            setFirebaseUser(null);
+            setSurfaceMode('workspace_login');
+            void signOut(auth);
+            return;
+          }
           if (wsResult.status === 'not_found') {
             setAuthError(`No provisioned company workspace found for "${targetCompany}".`);
             setFirebaseUser(null);
@@ -765,6 +875,13 @@ export default function App() {
         setSurfaceMode('tenant_workspace');
       } catch (err) {
         if (!active) return;
+        if (isFirestoreQuotaError(err)) {
+          setAuthError(
+            'Cloud database free daily read quota has been reached. Quota resets at midnight Pacific Time, or upgrade in Firebase Console.'
+          );
+          setSyncWarningBanner(formatFirestoreUserError(err));
+          return;
+        }
         setFatalSyncError(err instanceof Error ? err : new Error(String(err)));
       } finally {
         if (active) {
@@ -801,7 +918,7 @@ export default function App() {
     const isModuleEnabled = (tab: TabType): boolean => {
       if (tab === 'dashboard' || tab === 'jobcards' || tab === 'admin_settings' || tab === 'admin' || tab === 'support') return true;
       if (tab === 'billing') return isIrdMode;
-      if (tab === 'purchase') return hasTenantModule(activeTenant, 'sales_billing') || hasTenantModule(activeTenant, 'inventory');
+      if (tab === 'purchase') return hasTenantModule(activeTenant, 'sales_billing');
       return hasTenantModule(activeTenant, tab as TenantModuleKey);
     };
 
@@ -857,6 +974,7 @@ export default function App() {
     if (
       activeTab === 'dashboard' ||
       activeTab === 'jobcards' ||
+      activeTab === 'reports' ||
       activeTab === 'support' ||
       activeTab === 'admin_settings' ||
       activeTab === 'admin'
@@ -864,11 +982,11 @@ export default function App() {
       return;
     }
     if (!isIrdMode && activeTab === 'billing') {
-      setActiveTab('sales_billing');
+      setActiveTab(hasTenantModule(activeTenant, 'sales_billing') ? 'sales_billing' : 'dashboard');
       return;
     }
     if (activeTab === 'purchase') {
-      if (!hasTenantModule(activeTenant, 'sales_billing') && !hasTenantModule(activeTenant, 'inventory')) {
+      if (!hasTenantModule(activeTenant, 'sales_billing')) {
         setActiveTab('dashboard');
       }
       return;
@@ -885,14 +1003,14 @@ export default function App() {
     return subscribeDeveloperPortalOps(() => setSupportOpsTick((n) => n + 1));
   }, []);
 
-  // Real-time Cloud Firestore support subscription for authenticated workshop sessions
+  // Real-time Cloud Firestore support subscription — active only while Support & Help Desk tab is open to preserve daily read quota
   useEffect(() => {
-    if (isDemoMode || !firebaseUser?.uid || !firebaseUser.emailVerified) return;
+    if (isDemoMode || activeTab !== 'support' || !firebaseUser?.uid || !firebaseUser.emailVerified) return;
     return subscribeSupportCloudForWorkshop({
       ownerUid: activeWorkspaceOwnerUid || firebaseUser.uid,
       tenantAdminEmail: activeTenant?.adminEmail || firebaseUser.email || undefined,
     });
-  }, [isDemoMode, firebaseUser?.uid, firebaseUser?.emailVerified, firebaseUser?.email, activeWorkspaceOwnerUid, activeTenant?.adminEmail]);
+  }, [isDemoMode, activeTab, firebaseUser?.uid, firebaseUser?.emailVerified, firebaseUser?.email, activeWorkspaceOwnerUid, activeTenant?.adminEmail]);
 
   // Sync state changes with local cache & Cloud Firestore persistence (scoped to active tenant ownerUid)
   const updateDb = (partial: Partial<AppDatabase>) => {
@@ -1127,6 +1245,12 @@ export default function App() {
             developerFlag
           );
 
+          if (wsResult.status === 'quota_exceeded') {
+            await signOut(auth).catch(() => {});
+            throw new Error(
+              `Your email & password were verified, but workspace "${companyName}" could not be read because the cloud database free daily read quota has been reached. Quota resets at midnight Pacific Time, or upgrade the database in Firebase Console.`
+            );
+          }
           if (wsResult.status === 'not_found') {
             await signOut(auth).catch(() => {});
             throw new Error(`No provisioned workspace found for "${companyName}".`);
@@ -1620,11 +1744,14 @@ export default function App() {
       };
     }
 
-    const updatedCards = (liveDb.jobCards || []).map((jc) => (jc.id === finalJc.id ? finalJc : jc));
-    const syncedCustomers = syncJobCardContactToCustomers(finalJc, liveDb.customers || []);
+    const versionedFinalJc = stampVersionedMutation(finalJc, currentUser);
+    const updatedCards = (liveDb.jobCards || []).map((jc) =>
+      jc.id === versionedFinalJc.id ? versionedFinalJc : jc
+    );
+    const syncedCustomers = syncJobCardContactToCustomers(versionedFinalJc, liveDb.customers || []);
 
     // Sync bay availability automatically while never overriding a bay under Maintenance
-    const isReleasingStage = finalJc.status === 'Delivered' || finalJc.status === 'Ready for Billing';
+    const isReleasingStage = versionedFinalJc.status === 'Delivered' || versionedFinalJc.status === 'Ready for Billing';
     const bayMatches = (b: BayArea, bayLabel?: string) =>
       Boolean(bayLabel) &&
       (b.name === bayLabel ||
@@ -1669,7 +1796,23 @@ export default function App() {
       return b;
     });
 
-    updateDb({ jobCards: updatedCards, customers: syncedCustomers, bays: updatedBays });
+    const jcAuditEntry = buildAuditDiffEntry({
+      actor: currentUser,
+      module: 'Job Cards',
+      action: isAdminReopening ? 'REOPEN_JOB_CARD' : didAutoClose ? 'AUTO_CLOSE_JOB_CARD' : 'UPDATE_JOB_CARD',
+      entityType: 'JobCard',
+      entityRef: versionedFinalJc.jobCardNumber || versionedFinalJc.id,
+      before: prevJc as unknown as Record<string, unknown>,
+      after: versionedFinalJc as unknown as Record<string, unknown>,
+      severity: isAdminReopening ? 'Warning' : 'Info',
+    });
+
+    updateDb({
+      jobCards: updatedCards,
+      customers: syncedCustomers,
+      bays: updatedBays,
+      tenantAuditLogs: [jcAuditEntry, ...(liveDb.tenantAuditLogs || [])].slice(0, 500),
+    });
 
     if (didAutoClose) {
       showLifecycleToast(
@@ -2235,17 +2378,20 @@ export default function App() {
         }
       : null;
 
-    const updatedInv: Invoice = {
-      ...inv,
-      paidAmount: newPaid,
-      amountPaid: newPaid,
-      balanceDue: newBalance <= 0.01 ? 0 : newBalance,
-      status: newStatus,
-      paymentStatus: newStatus,
-      paymentMethod: method,
-      paymentReference: ref || newPaymentRecord?.referenceNumber || inv.paymentReference,
-      payments: newPaymentRecord ? [...(inv.payments || []), newPaymentRecord] : (inv.payments || [])
-    };
+    const updatedInv: Invoice = stampVersionedMutation(
+      {
+        ...inv,
+        paidAmount: newPaid,
+        amountPaid: newPaid,
+        balanceDue: newBalance <= 0.01 ? 0 : newBalance,
+        status: newStatus,
+        paymentStatus: newStatus,
+        paymentMethod: method,
+        paymentReference: ref || newPaymentRecord?.referenceNumber || inv.paymentReference,
+        payments: newPaymentRecord ? [...(inv.payments || []), newPaymentRecord] : (inv.payments || [])
+      },
+      currentUser
+    );
 
     const updatedInvoices = db.invoices.map(i => i.id === updatedInv.id ? updatedInv : i);
 
@@ -2305,13 +2451,26 @@ export default function App() {
       };
     });
 
+    const paymentAuditEntry = buildAuditDiffEntry({
+      actor: currentUser,
+      module: 'Billing & Payments',
+      action: 'RECORD_INVOICE_PAYMENT',
+      entityType: 'Invoice',
+      entityRef: updatedInv.invoiceNumber,
+      before: inv as unknown as Record<string, unknown>,
+      after: updatedInv as unknown as Record<string, unknown>,
+      details: `Recorded NPR ${appliedAmount.toLocaleString('en-IN')} payment via ${method} on ${updatedInv.invoiceNumber}.`,
+      severity: 'Info',
+    });
+
     updateDb({
       invoices: updatedInvoices,
       jobCards: updatedJobCards,
       gatePasses: updatedGatePasses,
       customers: updatedCustomers,
       journalEntries: updatedJournalEntries,
-      glAccounts: updatedGlAccounts
+      glAccounts: updatedGlAccounts,
+      tenantAuditLogs: [paymentAuditEntry, ...(db.tenantAuditLogs || [])].slice(0, 500),
     });
   };
 
@@ -2443,8 +2602,22 @@ export default function App() {
   };
 
   const handleUpdatePart = (updatedPart: SparePart) => {
-    const updated = (db.parts || []).map(p => p.id === updatedPart.id ? updatedPart : p);
-    updateDb({ parts: updated });
+    const prevPart = (db.parts || []).find((p) => p.id === updatedPart.id);
+    const versionedPart = stampVersionedMutation(updatedPart, currentUser);
+    const updated = (db.parts || []).map((p) => (p.id === versionedPart.id ? versionedPart : p));
+    const partAudit = buildAuditDiffEntry({
+      actor: currentUser,
+      module: 'Inventory',
+      action: 'UPDATE_SPARE_PART',
+      entityType: 'SparePart',
+      entityRef: versionedPart.partNumber || versionedPart.sku || versionedPart.id,
+      before: prevPart as unknown as Record<string, unknown>,
+      after: versionedPart as unknown as Record<string, unknown>,
+    });
+    updateDb({
+      parts: updated,
+      tenantAuditLogs: [partAudit, ...(db.tenantAuditLogs || [])].slice(0, 500),
+    });
   };
 
   const handleCreatePurchaseOrder = (newPO: PurchaseOrder) => {
@@ -3577,14 +3750,31 @@ export default function App() {
       const newBalance = computeDocumentOutstanding(inv.totalAmount, nextAllocations, inv.id);
       const newPaid = round2(Math.max(0, inv.totalAmount - newBalance));
       const { paymentStatus } = derivePaymentStatus(inv.totalAmount, newBalance, inv.dueDate);
-      return {
-        ...inv,
-        paidAmount: newPaid,
-        balanceDue: newBalance,
-        paymentStatus,
-        paymentMethod: receipt.method,
-        updatedAt: new Date().toISOString()
-      };
+      const updatedManualInv = stampVersionedMutation(
+        {
+          ...inv,
+          paidAmount: newPaid,
+          balanceDue: newBalance,
+          paymentStatus,
+          paymentMethod: receipt.method,
+          updatedAt: new Date().toISOString()
+        },
+        currentUser
+      );
+      nextAuditLogs = [
+        buildAuditDiffEntry({
+          actor: currentUser,
+          module: 'Sales & Billing',
+          action: 'RECORD_MANUAL_PAYMENT',
+          entityType: 'ManualInvoice',
+          entityRef: inv.physicalInvoiceNumber || inv.erpSalesId,
+          before: inv as unknown as Record<string, unknown>,
+          after: updatedManualInv as unknown as Record<string, unknown>,
+          details: `Recorded NPR ${receipt.amount.toLocaleString('en-IN')} (${receipt.method}) against ${inv.physicalInvoiceNumber || inv.erpSalesId}.`,
+        }),
+        ...nextAuditLogs,
+      ].slice(0, 500);
+      return updatedManualInv;
     });
 
     const payJv = buildManualPaymentJournalEntry(
@@ -3815,38 +4005,40 @@ export default function App() {
         if (!validation.valid) {
           return { success: false, error: validation.error };
         }
-        const updatedAcc: FinancialAccount = {
-          ...currentAcc,
-          displayName: input.displayName.trim(),
-          code: input.code.trim().toUpperCase(),
-          currencyCode: (input.currencyCode || currentAcc.currencyCode || 'NPR').trim().toUpperCase(),
-          ...(currentAcc.accountType === 'bank'
-            ? {
-                bankName: input.bankName?.trim(),
-                accountName: input.accountName?.trim(),
-                accountNumber: input.accountNumber?.trim(),
-                bankAccountType: input.bankAccountType,
-              }
-            : {
-                bankName: undefined,
-                accountName: undefined,
-                accountNumber: undefined,
-                bankAccountType: undefined,
-              }),
-          updatedAt: now,
-        };
-        const auditEntry: TenantAuditLogEntry = {
-          id: generateUniqueId('AUD'),
-          timestamp: now,
-          actorName: currentUser.name,
-          actorRole: currentUser.role,
+        const updatedAcc: FinancialAccount = stampVersionedMutation(
+          {
+            ...currentAcc,
+            displayName: input.displayName.trim(),
+            code: input.code.trim().toUpperCase(),
+            currencyCode: (input.currencyCode || currentAcc.currencyCode || 'NPR').trim().toUpperCase(),
+            ...(currentAcc.accountType === 'bank'
+              ? {
+                  bankName: input.bankName?.trim(),
+                  accountName: input.accountName?.trim(),
+                  accountNumber: input.accountNumber?.trim(),
+                  bankAccountType: input.bankAccountType,
+                }
+              : {
+                  bankName: undefined,
+                  accountName: undefined,
+                  accountNumber: undefined,
+                  bankAccountType: undefined,
+                }),
+            updatedAt: now,
+          },
+          currentUser
+        );
+        const auditEntry: TenantAuditLogEntry = buildAuditDiffEntry({
+          actor: currentUser,
           module: 'Accounting',
           action: 'UPDATE_FINANCIAL_ACCOUNT',
           entityType: 'FinancialAccount',
           entityRef: `${updatedAcc.code} (${updatedAcc.glAccountCode})`,
+          before: currentAcc as unknown as Record<string, unknown>,
+          after: updatedAcc as unknown as Record<string, unknown>,
           details: `Updated ${updatedAcc.accountType.toUpperCase()} account "${updatedAcc.displayName}".`,
           severity: 'Info',
-        };
+        });
         updateDb({
           financialAccounts: existingAccounts.map((a) => (a.id === existingId ? updatedAcc : a)),
           tenantAuditLogs: [auditEntry, ...(db.tenantAuditLogs || [])].slice(0, 500),
@@ -3894,22 +4086,23 @@ export default function App() {
 
     const nextActive = !target.isActive;
     const now = new Date().toISOString();
-    const auditEntry: TenantAuditLogEntry = {
-      id: generateUniqueId('AUD'),
-      timestamp: now,
-      actorName: currentUser.name,
-      actorRole: currentUser.role,
+    const updatedTarget = stampVersionedMutation(
+      { ...target, isActive: nextActive, updatedAt: now },
+      currentUser
+    );
+    const auditEntry: TenantAuditLogEntry = buildAuditDiffEntry({
+      actor: currentUser,
       module: 'Accounting',
       action: nextActive ? 'ACTIVATE_FINANCIAL_ACCOUNT' : 'DEACTIVATE_FINANCIAL_ACCOUNT',
       entityType: 'FinancialAccount',
       entityRef: `${target.code} (${target.glAccountCode})`,
+      before: target as unknown as Record<string, unknown>,
+      after: updatedTarget as unknown as Record<string, unknown>,
       details: `${nextActive ? 'Activated' : 'Deactivated'} ${target.accountType.toUpperCase()} account "${target.displayName}".`,
       severity: 'Warning',
-    };
+    });
     updateDb({
-      financialAccounts: existingAccounts.map((a) =>
-        a.id === accountId ? { ...a, isActive: nextActive, updatedAt: now } : a
-      ),
+      financialAccounts: existingAccounts.map((a) => (a.id === accountId ? updatedTarget : a)),
       tenantAuditLogs: [auditEntry, ...(db.tenantAuditLogs || [])].slice(0, 500),
     });
     return { success: true };
@@ -4465,11 +4658,24 @@ export default function App() {
   const handleUpdateCustomer = (customer: Customer) => {
     const liveDb = storage.getDatabase();
     const existing = liveDb.customers || [];
-    const normalizedCustomer = ensureCustomerUid(customer);
+    const prevCustomer = existing.find((c) => c.id === customer.id);
+    const normalizedCustomer = stampVersionedMutation(ensureCustomerUid(customer), currentUser);
     const updated = existing.some((c) => c.id === normalizedCustomer.id)
       ? existing.map((c) => (c.id === normalizedCustomer.id ? normalizedCustomer : c))
       : [normalizedCustomer, ...existing];
-    updateDb({ customers: updated });
+    const custAudit = buildAuditDiffEntry({
+      actor: currentUser,
+      module: 'Customer Garages',
+      action: 'UPDATE_CUSTOMER',
+      entityType: 'Customer',
+      entityRef: normalizedCustomer.customerUid || normalizedCustomer.name,
+      before: prevCustomer as unknown as Record<string, unknown>,
+      after: normalizedCustomer as unknown as Record<string, unknown>,
+    });
+    updateDb({
+      customers: updated,
+      tenantAuditLogs: [custAudit, ...(liveDb.tenantAuditLogs || [])].slice(0, 500),
+    });
   };
 
   // --- WARRANTY HANDLERS ---
@@ -4549,6 +4755,7 @@ export default function App() {
           allowDeletes: true,
           forceAll: true,
           isAdmin: isDeveloperSessionRef.current,
+          actor: { name: currentUser.name, role: currentUser.role },
         }
       );
       storage.saveDatabase({
@@ -4556,6 +4763,9 @@ export default function App() {
         isCloudSynced: true,
       });
       setDb(storage.getDatabase());
+      if (syncRes.conflicts && syncRes.conflicts.length > 0) {
+        handleConcurrencyConflicts(syncRes.conflicts);
+      }
       return { success: true, timestamp: syncRes.timestamp };
     }
     const res = await storage.syncCloud();
@@ -4606,15 +4816,15 @@ export default function App() {
 
   if (!authReady || isCloudHydrating) {
     return (
-      <div className="min-h-screen bg-[#F4F6F9] flex items-center justify-center p-6 font-sans text-[#0F172A]">
-        <div className="bg-[#FFFFFF] rounded-xl shadow-sm border border-[#E2E8F0] px-8 py-7 max-w-sm w-full text-center space-y-4">
+      <div className="min-h-screen bg-[#F8F9FB] flex items-center justify-center p-6 font-sans text-[#111827]">
+        <div className="bg-[#FFFFFF] rounded-2xl shadow-[0_1px_2px_rgba(16,24,40,0.04)] border border-[#E8EBF0] px-8 py-7 max-w-sm w-full text-center space-y-4">
           <div className="flex justify-center">
             <BrandLogo size="lg" />
           </div>
-          <p className="text-xs text-[#64748B]">
+          <p className="text-xs text-[#6B7280]">
             {isCloudHydrating ? 'Loading your workshop workspace...' : 'Verifying session...'}
           </p>
-          <Loader2 className="w-5 h-5 animate-spin text-[#2450e6] mx-auto" />
+          <Loader2 className="w-5 h-5 animate-spin text-[#6347F5] mx-auto" />
         </div>
       </div>
     );
@@ -4683,9 +4893,56 @@ export default function App() {
     );
   }
 
+  const activeSubTabLabel = (() => {
+    const normalizedTab: TabType = activeTab === 'admin' ? 'admin_settings' : activeTab;
+    const list = MODULE_SUBTABS[normalizedTab];
+    if (!list || list.length === 0) return undefined;
+    const currentId = activeSubTabs[normalizedTab] || list[0]?.id;
+    const match = list.find((s) => s.id === currentId) || list[0];
+    if (normalizedTab === 'sales_billing' && match?.id === 'manual_invoices' && isIrdMode) {
+      return 'Sales Invoices (IRD)';
+    }
+    return match?.label;
+  })();
+
+  const effectiveLockOwnerUid = activeWorkspaceOwnerUid || firebaseUser?.uid || null;
+  const isCloudLockEnabled = Boolean(
+    firebaseUser?.uid && firebaseUser.emailVerified && effectiveLockOwnerUid
+  );
+  const canTakeOverLocks =
+    currentUser.role === 'Admin' || Boolean(currentUser.permissions?.canEditMasters);
+
+  const handleLockTakeoverAudit = (
+    recordType: LockableRecordType,
+    recordLabel: string,
+    previousHolder: RecordEditLock
+  ) => {
+    const takeoverEntry = buildAuditDiffEntry({
+      actor: currentUser,
+      module: 'Concurrency Guard',
+      action: 'LOCK_TAKEOVER',
+      entityType: recordType,
+      entityRef: recordLabel,
+      details: `${currentUser.name} (${currentUser.role}) took over edit lock on "${recordLabel}" previously held by ${previousHolder.lockedByName} (${previousHolder.lockedByRole}).`,
+      severity: 'Warning',
+    });
+    updateDb({
+      tenantAuditLogs: [takeoverEntry, ...(storage.getDatabase().tenantAuditLogs || [])].slice(0, 500),
+    });
+  };
+
   // Surface 3 (Authenticated): Isolated Tenant Workshop Workspace (<company>.autocraftpro.net)
   return (
-    <div className="min-h-screen bg-[#F4F6F9] text-[#0F172A] font-sans">
+    <ConcurrencyProvider
+      value={{
+        ownerUid: effectiveLockOwnerUid,
+        isCloudLockEnabled,
+        currentUser,
+        canTakeOverLocks,
+        onLockTakeoverAudit: handleLockTakeoverAudit,
+      }}
+    >
+      <div className="min-h-screen bg-[#F8F9FB] text-[#111827] font-sans">
       {/* Fixed Responsive Left Sidebar (Pure Tenant Workshop ERP — Zero Developer Controls) */}
       <Navigation
         activeTab={activeTab}
@@ -4709,13 +4966,20 @@ export default function App() {
         onLogout={handleLogout}
         isMobileOpen={isMobileNavOpen}
         onCloseMobile={() => setIsMobileNavOpen(false)}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
         isCloudSynced={db.isCloudSynced}
         onOpenCloudModal={() => setIsCloudModalOpen(true)}
       />
 
       {/* Main Content Area (Offset on desktop screens by fixed left sidebar) */}
-      <div id="app-main-shell" className="lg:pl-64 xl:pl-72 flex flex-col min-h-screen min-w-0 w-full">
-        {/* Top Universal Navbar (Shows Company Name, <company>.autocraftpro.net, FY & PAN/VAT strictly post-login) */}
+      <div
+        id="app-main-shell"
+        className={`${
+          isSidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-64 xl:pl-[264px]'
+        } flex flex-col min-h-screen min-w-0 w-full transition-[padding] duration-200 ease-in-out`}
+      >
+        {/* Top Universal Navbar with Contextual Breadcrumbs & Clean Utility Bar */}
         <Navbar
           profile={db.profile}
           activeTenant={activeTenant}
@@ -4732,10 +4996,42 @@ export default function App() {
           onToggleMobileMenu={() => setIsMobileNavOpen(!isMobileNavOpen)}
           isMobileMenuOpen={isMobileNavOpen}
           activeTab={activeTab}
+          activeSubTabLabel={activeSubTabLabel}
+          onNewIntake={() => {
+            setActiveTab('jobcards');
+            setQuickIntakeTrigger(Date.now());
+          }}
         />
 
         {/* View Routing */}
-        <main className="flex-1 min-w-0 w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-5 pb-20 md:pb-12 overflow-x-clip">
+        <main className="flex-1 min-w-0 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-5 pb-20 md:pb-12 overflow-x-clip">
+          {syncWarningBanner && (
+            <div className="mb-4 px-4 py-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="font-semibold">Cloud Sync Notice (Running in Cached Local Mode)</p>
+                <p className="text-[#B91C1C] leading-relaxed">
+                  Cloud database free daily quota has been reached. Your local changes remain cached on this device until quota resets at midnight Pacific Time.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={getFirebaseUpgradeLink()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center px-3 py-1.5 rounded-lg bg-white border border-[#FECACA] text-[#6347F5] hover:bg-[#F4F2FF] font-semibold whitespace-nowrap transition-colors"
+                >
+                  Open Firebase Console
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setSyncWarningBanner(null)}
+                  className="px-2.5 py-1.5 rounded-lg border border-[#FECACA] text-[#991B1B] hover:bg-white/60 font-medium cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
           {/* TAB 1: Workshop Dashboard */}
           {activeTab === 'dashboard' && (
             <WorkshopOverview
@@ -4743,10 +5039,14 @@ export default function App() {
               appointments={db.appointments}
               parts={db.parts}
               invoices={db.invoices}
+              manualInvoices={db.manualInvoices || []}
+              purchaseOrders={db.purchaseOrders || []}
+              expenses={db.expenses || []}
               technicians={db.technicians}
               warrantyClaims={db.warrantyClaims}
               bays={db.bays || []}
               profile={db.profile}
+              activeTenant={activeTenant}
               isIrdMode={isIrdMode}
               onNavigateTab={(tab) => setActiveTab(tab)}
               onNavigateSubTab={(tab, sub) => {
@@ -4829,7 +5129,11 @@ export default function App() {
               onAddCustomer={handleAddCustomer}
               onUpdateCustomer={handleUpdateCustomer}
               onViewInvoice={(invoice) => {
-                setActiveTab(isIrdMode ? 'billing' : 'sales_billing');
+                if (isIrdMode) {
+                  setActiveTab('billing');
+                } else if (hasTenantModule(activeTenant, 'sales_billing')) {
+                  setActiveTab('sales_billing');
+                }
                 setPrintInvoice(invoice);
               }}
               onCreateQuotation={handleCreateQuotation}
@@ -4919,7 +5223,7 @@ export default function App() {
 
           {/* TAB 4C: Purchase Hub (Suppliers, POs, Bills, Returns, Supplier Payments, Expenses & AP Ledger) */}
           {activeTab === 'purchase' &&
-            (hasTenantModule(activeTenant, 'sales_billing') || hasTenantModule(activeTenant, 'inventory')) && (
+            hasTenantModule(activeTenant, 'sales_billing') && (
               <PurchaseModule
                 profile={effectiveProfile}
                 suppliers={db.suppliers || []}
@@ -5018,6 +5322,84 @@ export default function App() {
               userRole={currentUser.role}
               externalSubTab={activeSubTabs.accounting}
               onSubTabChange={(sub) => handleModuleSubTabChange('accounting', sub)}
+            />
+          )}
+
+          {/* TAB 8R: Unified Read-Only Reports Module (Finance, Sales, Purchase, Stock, Service) */}
+          {activeTab === 'reports' && (
+            <ReportsModule
+              dataSource={{
+                tenantId: activeTenant?.id || 'local-tenant',
+                isIrdMode,
+                profile: effectiveProfile,
+                customers: db.customers || [],
+                suppliers: db.suppliers || [],
+                parts: db.parts || [],
+                servicePriceBook: db.servicePriceBook || [],
+                bays: db.bays || [],
+                technicians: db.technicians || [],
+                jobCards: db.jobCards || [],
+                appointments: db.appointments || [],
+                invoices: db.invoices || [],
+                manualInvoices: db.manualInvoices || [],
+                manualSalesPayments: db.manualSalesPayments || [],
+                manualSalesReturns: db.manualSalesReturns || [],
+                partsQuotations: db.partsQuotations || [],
+                partsSalesOrders: db.partsSalesOrders || [],
+                partsSalesReturns: db.partsSalesReturns || [],
+                deliveryChallans: db.deliveryChallans || [],
+                purchaseOrders: db.purchaseOrders || [],
+                purchaseReturns: db.purchaseReturns || [],
+                expenses: db.expenses || [],
+                supplierPayments: db.supplierPayments || [],
+                paymentAllocations: db.paymentAllocations || [],
+                financialAccounts: db.financialAccounts || [],
+                glAccounts: db.glAccounts || [],
+                journalEntries: db.journalEntries || [],
+                vatLedger: db.vatLedger || [],
+                cashierVouchers: db.cashierVouchers || [],
+                cashierDayCloses: db.cashierDayCloses || [],
+                bankReconciliations: db.bankReconciliations || [],
+                lettersOfCredit: db.lettersOfCredit || [],
+                importCostings: db.importCostings || [],
+                warrantyClaims: db.warrantyClaims || [],
+                insuranceClaims: db.insuranceClaims || [],
+                readyNotifications: db.readyNotifications || [],
+                users: db.users || [],
+              }}
+              currentUser={currentUser}
+              userRole={currentUser.role}
+              enabledCategories={getEnabledReportCategories(activeTenant)}
+              activeCategory={(activeSubTabs.reports as ReportCategory) || undefined}
+              onCategoryChange={(cat) => handleModuleSubTabChange('reports', cat)}
+              onDrillDown={(target) => {
+                const targetTab = (target.tab === 'billing' && !isIrdMode
+                  ? 'sales_billing'
+                  : target.tab) as TabType;
+                setActiveTab(targetTab);
+                if (target.subTab) {
+                  handleModuleSubTabChange(targetTab, target.subTab);
+                }
+              }}
+              onOpenLegacyModule={(tab, subTab) => {
+                const targetTab = (tab === 'billing' && !isIrdMode ? 'sales_billing' : tab) as TabType;
+                setActiveTab(targetTab);
+                if (subTab) {
+                  handleModuleSubTabChange(targetTab, subTab);
+                }
+              }}
+              onAuditEvent={(ev) => {
+                handleAppendAuditLog({
+                  actorName: currentUser.name,
+                  actorRole: currentUser.role,
+                  module: 'Reports',
+                  action: ev.action,
+                  entityType: 'Report',
+                  entityRef: ev.reportKey,
+                  details: `${ev.action === 'REPORT_EXPORT' ? `Exported (${(ev.format || 'csv').toUpperCase()})` : 'Executed'} "${ev.reportName}" — ${ev.rowCount} rows`,
+                  severity: ev.action === 'REPORT_EXPORT' ? 'Warning' : 'Info',
+                });
+              }}
             />
           )}
 
@@ -5301,6 +5683,14 @@ export default function App() {
           </div>
         </div>
       )}
-    </div>
+
+      {/* Optimistic Concurrency Conflict Resolution Modal */}
+      <ConcurrencyConflictModal
+        conflicts={activeConflicts}
+        onReloadLatest={handleReloadAfterConflict}
+        onDismiss={() => setActiveConflicts([])}
+      />
+      </div>
+    </ConcurrencyProvider>
   );
 }

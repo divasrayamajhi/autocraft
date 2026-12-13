@@ -224,6 +224,10 @@ export interface Customer {
   outstandingBalance?: number;
   createdAt: string;
   lastVisit: string;
+  version?: number;
+  lastModifiedBy?: string;
+  lastModifiedByRole?: string;
+  lastModifiedAt?: string;
 }
 
 // End-to-End Spare Parts Lifecycle
@@ -260,6 +264,10 @@ export interface SparePart {
     quantity: number;
     unitCost: number;
   }[];
+  version?: number;
+  lastModifiedBy?: string;
+  lastModifiedByRole?: string;
+  lastModifiedAt?: string;
 }
 
 export interface PartSupplier {
@@ -511,6 +519,10 @@ export interface JobCard {
   laborItems: JobCardLaborItem[];
   partsItems?: JobCardPartItem[];
   partsRequested?: JobCardPartItem[];
+  version?: number;
+  lastModifiedBy?: string;
+  lastModifiedByRole?: string;
+  lastModifiedAt?: string;
 }
 
 export interface Appointment {
@@ -638,6 +650,10 @@ export interface Invoice {
   cbmsStatus?: CbmsSubmissionStatus;
   financialAccountId?: string;
   currencyCode?: string;
+  version?: number;
+  lastModifiedBy?: string;
+  lastModifiedByRole?: string;
+  lastModifiedAt?: string;
 }
 
 export type BayArea = WorkshopBay;
@@ -773,6 +789,10 @@ export interface GLAccount {
   category: 'Asset' | 'Liability' | 'Equity' | 'Revenue' | 'Expense';
   subCategory: string;
   currentBalance: number;
+  version?: number;
+  lastModifiedBy?: string;
+  lastModifiedByRole?: string;
+  lastModifiedAt?: string;
 }
 
 export interface GLJournalLine {
@@ -1003,6 +1023,10 @@ export interface ManualInvoiceRecord {
   createdBy?: string;
   createdAt: string;
   updatedAt: string;
+  version?: number;
+  lastModifiedBy?: string;
+  lastModifiedByRole?: string;
+  lastModifiedAt?: string;
 }
 
 export interface SalesPaymentReceipt {
@@ -1150,6 +1174,7 @@ export interface VoucherLockConfig {
 export interface TenantAuditLogEntry {
   id: string;
   timestamp: string;
+  actorId?: string;
   actorName: string;
   actorRole: string;
   module: string;
@@ -1158,6 +1183,10 @@ export interface TenantAuditLogEntry {
   entityRef: string;
   details: string;
   severity: 'Info' | 'Warning' | 'Critical';
+  beforeSnapshot?: Record<string, unknown>;
+  afterSnapshot?: Record<string, unknown>;
+  changedFields?: string[];
+  conflictDetected?: boolean;
 }
 
 // --- TRADE & REPORTS TYPES ---
@@ -1381,6 +1410,10 @@ export interface FinancialAccount {
   createdBy?: string;
   createdAt: string;
   updatedAt: string;
+  version?: number;
+  lastModifiedBy?: string;
+  lastModifiedByRole?: string;
+  lastModifiedAt?: string;
 }
 
 export type DocumentLifecycleStatus = 'Draft' | 'Posted' | 'Voided' | 'Reversed';
@@ -1497,6 +1530,41 @@ export interface CashierDayCloseRecord {
   closedAt: string;
 }
 
+// ============================================================================
+// MULTI-USER CONCURRENT EDIT PROTECTION TYPES
+// ============================================================================
 
+export type LockableRecordType =
+  | 'financial_account'
+  | 'invoice'
+  | 'manual_invoice'
+  | 'job_card'
+  | 'cashier_day_close'
+  | 'customer'
+  | 'spare_part';
 
+export interface RecordEditLock {
+  id: string; // Deterministic `${recordType}__${sanitizedRecordId}`
+  recordType: LockableRecordType;
+  recordId: string;
+  recordLabel: string;
+  lockedById: string;
+  lockedByName: string;
+  lockedByRole: string;
+  sessionId: string;
+  acquiredAt: string; // ISO timestamp
+  expiresAt: string; // ISO timestamp (rolling TTL)
+}
 
+export interface ConcurrencyConflict {
+  id: string;
+  collectionName: string;
+  docId: string;
+  recordLabel: string;
+  localVersion: number;
+  serverVersion: number;
+  serverModifiedBy?: string;
+  serverModifiedByRole?: string;
+  detectedAt: string;
+  serverData?: Record<string, unknown>;
+}

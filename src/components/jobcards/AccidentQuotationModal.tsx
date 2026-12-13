@@ -228,25 +228,31 @@ export const AccidentQuotationModal: React.FC<AccidentQuotationModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/70 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col border border-[#E2E8F0] overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-4xl w-full max-h-[92vh] flex flex-col border border-[#E8EBF0] overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Top Header */}
-        <div className="bg-[#2450e6] text-white px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center text-white font-bold">
+        <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
               <FileSpreadsheet className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h3 className="text-base font-bold tracking-tight">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-[16px] font-bold text-[#111827] tracking-tight">
                   Vehicle Repair &amp; Customer Quotation
                 </h3>
-                <span className="px-2.5 py-0.5 rounded-md text-[10px] font-semibold bg-white/15 text-white border border-white/20">
+                <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-semibold bg-[#F4F2FF] text-[#6347F5] border border-[#E4DEFF]">
                   Pre-Approval Estimate
                 </span>
               </div>
-              <p className="text-xs text-white/80 mt-0.5">
-                Linked to Job Card: <strong className="text-white font-mono">{jobCard.jobCardNumber}</strong> • {jobCard.vehicle.registrationNumber} ({jobCard.vehicle.brand} {jobCard.vehicle.model}) • {jobCard.customerName}
+              <p className="text-xs text-[#6B7280] mt-0.5 truncate">
+                Linked to Job Card: <strong className="text-[#111827] font-mono">{jobCard.jobCardNumber}</strong> • {jobCard.vehicle.registrationNumber} ({jobCard.vehicle.brand} {jobCard.vehicle.model}) • {jobCard.customerName}
               </p>
             </div>
           </div>
@@ -255,36 +261,36 @@ export const AccidentQuotationModal: React.FC<AccidentQuotationModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close quotation dialog"
-            className="p-1.5 text-sky-200 hover:text-white hover:bg-white/10 rounded-lg transition"
+            className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition shrink-0 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Quotation Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-6 text-xs">
+        <div className="p-5 sm:p-6 bg-[#F8F9FB] overflow-y-auto flex-1 space-y-5 text-xs">
           {/* SECTION 1: SPARE PARTS TO REPLACE */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0]">
-              <h4 className="font-bold text-[#0F172A] text-sm flex items-center space-x-1.5">
+          <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 space-y-3">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#ECEEF2]">
+              <h4 className="font-bold text-[#111827] text-sm flex items-center space-x-1.5">
                 <span>1. Estimated Replacement Spare Parts</span>
-                <span className="text-xs text-[#64748B] font-normal">({quotedParts.length} line items)</span>
+                <span className="text-xs text-[#6B7280] font-normal">({quotedParts.length} line items)</span>
               </h4>
-              <span className="font-mono font-bold text-[#2450e6]">
+              <span className="font-mono font-bold text-[#6347F5]">
                 Parts Total: Rs. {partsSubtotal.toLocaleString()}
               </span>
             </div>
 
             {/* Quick-Pick Workshop Stock: Search First -> Display Results Below -> Add */}
-            <div className="bg-[#F0F9FF] p-3 rounded-xl border border-[#BAE6FD] space-y-2.5">
+            <div className="bg-[#F8F9FB] p-3.5 rounded-xl border border-[#E8EBF0] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#2450e6]">Quick-Pick Workshop Stock</span>
-                <span className="text-[11px] text-[#0284C7]">Search by Part Number, SKU, or Name, then click Add</span>
+                <span className="text-xs font-semibold text-[#6347F5]">Quick-Pick Workshop Stock</span>
+                <span className="text-[11px] text-[#6B7280]">Search by Part Number, SKU, or Name, then click Add</span>
               </div>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={stockSearchInput}
@@ -296,14 +302,14 @@ export const AccidentQuotationModal: React.FC<AccidentQuotationModalProps> = ({
                       }
                     }}
                     placeholder="Enter Part Number, SKU, or Spare Part Name..."
-                    className="w-full border border-[#CBD5E1] rounded-lg pl-9 pr-3 py-2 bg-white text-xs text-[#0F172A] outline-none focus:ring-2 focus:ring-[#2450e6]"
+                    className="w-full border border-[#E5E7EB] rounded-xl pl-9 pr-3 py-2 bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   />
                 </div>
                 <div className="flex items-center space-x-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={handleSearchStock}
-                    className="px-4 py-2 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg font-bold flex items-center space-x-1.5 transition whitespace-nowrap"
+                    className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold flex items-center space-x-1.5 transition whitespace-nowrap cursor-pointer"
                   >
                     <Search className="w-3.5 h-3.5" />
                     <span>Search Stock</span>
@@ -465,7 +471,7 @@ export const AccidentQuotationModal: React.FC<AccidentQuotationModalProps> = ({
               <button
                 type="submit"
                 disabled={!newPartName.trim()}
-                className="px-3 py-2 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg font-bold whitespace-nowrap"
+                className="h-9 px-3 bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-50 text-white rounded-xl font-semibold whitespace-nowrap transition cursor-pointer"
               >
                 + Add Custom Part
               </button>
@@ -473,27 +479,27 @@ export const AccidentQuotationModal: React.FC<AccidentQuotationModalProps> = ({
           </div>
 
           {/* SECTION 2: LABOR & DENT/PAINT */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0]">
-              <h4 className="font-bold text-[#0F172A] text-sm flex items-center space-x-1.5">
+          <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 space-y-3">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#ECEEF2]">
+              <h4 className="font-bold text-[#111827] text-sm flex items-center space-x-1.5">
                 <span>2. Estimated Labor, Denting &amp; Paint Oven Bake</span>
-                <span className="text-xs text-[#64748B] font-normal">({quotedLabor.length} operations)</span>
+                <span className="text-xs text-[#6B7280] font-normal">({quotedLabor.length} operations)</span>
               </h4>
-              <span className="font-mono font-bold text-[#0284C7]">
+              <span className="font-mono font-bold text-[#6347F5]">
                 Labor Total: Rs. {laborSubtotal.toLocaleString()}
               </span>
             </div>
 
             {/* Search-First Labor Cost Lookup */}
-            <div className="bg-[#F0F9FF] p-3 rounded-xl border border-[#BAE6FD] space-y-2.5">
+            <div className="bg-[#F8F9FB] p-3.5 rounded-xl border border-[#E8EBF0] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#2450e6]">Search Workshop Labor Price Book</span>
-                <span className="text-[11px] text-[#0284C7]">Search labor code or task name first, then click Add</span>
+                <span className="text-xs font-semibold text-[#6347F5]">Search Workshop Labor Price Book</span>
+                <span className="text-[11px] text-[#6B7280]">Search labor code or task name first, then click Add</span>
               </div>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={laborSearchInput}
@@ -505,14 +511,14 @@ export const AccidentQuotationModal: React.FC<AccidentQuotationModalProps> = ({
                       }
                     }}
                     placeholder="Enter Labor Task Code, Service Name, or Dent/Paint..."
-                    className="w-full border border-[#CBD5E1] rounded-lg pl-9 pr-3 py-2 bg-white text-xs text-[#0F172A] outline-none focus:ring-2 focus:ring-[#2450e6]"
+                    className="w-full border border-[#E5E7EB] rounded-xl pl-9 pr-3 py-2 bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                   />
                 </div>
                 <div className="flex items-center space-x-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={handleSearchLabor}
-                    className="px-4 py-2 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg font-bold flex items-center space-x-1.5 transition whitespace-nowrap"
+                    className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold flex items-center space-x-1.5 transition whitespace-nowrap cursor-pointer"
                   >
                     <Search className="w-3.5 h-3.5" />
                     <span>Search Labor</span>
@@ -639,7 +645,7 @@ export const AccidentQuotationModal: React.FC<AccidentQuotationModalProps> = ({
               <button
                 type="submit"
                 disabled={!newLaborDesc.trim()}
-                className="px-3 py-2 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg font-bold whitespace-nowrap"
+                className="h-9 px-3 bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-50 text-white rounded-xl font-semibold whitespace-nowrap transition cursor-pointer"
               >
                 + Add Custom Labor
               </button>
@@ -647,26 +653,26 @@ export const AccidentQuotationModal: React.FC<AccidentQuotationModalProps> = ({
           </div>
 
           {/* Preliminary Estimate Disclaimer */}
-          <div className="p-3 bg-amber-50/90 border border-amber-200 rounded-xl text-[11px] text-amber-950">
+          <div className="p-3.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl text-[11px] text-[#92400E]">
             <span className="font-bold block text-xs mb-0.5">Note:</span>
             The quotation is a preliminary estimate based on the inspection of the vehicle. The final invoice may differ from the quoted amount, as the quotation is an estimated cost and may be subject to change depending on the actual work and parts required.
           </div>
         </div>
 
         {/* Bottom Total & Dispatch Bar */}
-        <div className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border-t border-[#ECEEF2] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-6 text-xs">
             <div>
-              <span className="text-[10px] text-[#64748B] font-bold uppercase block">Taxable Subtotal</span>
-              <span className="font-mono font-bold text-[#0F172A]">Rs. {totalTaxable.toLocaleString()}</span>
+              <span className="text-[11px] text-[#6B7280] font-semibold block">Taxable Subtotal</span>
+              <span className="font-mono font-bold text-[#111827]">Rs. {totalTaxable.toLocaleString()}</span>
             </div>
             <div>
-              <span className="text-[10px] text-[#0284C7] font-bold uppercase block">Nepal 13% VAT</span>
-              <span className="font-mono font-bold text-[#0284C7]">Rs. {vatAmount.toLocaleString()}</span>
+              <span className="text-[11px] text-[#6B7280] font-semibold block">Nepal 13% VAT</span>
+              <span className="font-mono font-bold text-[#6347F5]">Rs. {vatAmount.toLocaleString()}</span>
             </div>
-            <div className="pl-4 border-l border-[#CBD5E1]">
-              <span className="text-[10px] text-[#64748B] font-bold uppercase block">Gross Quotation Amount</span>
-              <span className="font-mono font-black text-lg text-[#2450e6]">
+            <div className="pl-4 border-l border-[#ECEEF2]">
+              <span className="text-[11px] text-[#6B7280] font-semibold block">Gross Quotation Amount</span>
+              <span className="font-mono font-black text-lg text-[#111827]">
                 Rs. {grandTotal.toLocaleString()}
               </span>
             </div>
@@ -676,7 +682,7 @@ export const AccidentQuotationModal: React.FC<AccidentQuotationModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 bg-white border border-[#CBD5E1] rounded-lg font-semibold text-[#0F172A] text-xs hover:bg-[#F1F5F9] whitespace-nowrap"
+              className="h-9 px-4 bg-white border border-[#E5E7EB] rounded-xl font-semibold text-[#374151] text-xs hover:bg-[#F8F9FB] whitespace-nowrap transition cursor-pointer"
             >
               Cancel
             </button>
@@ -684,19 +690,19 @@ export const AccidentQuotationModal: React.FC<AccidentQuotationModalProps> = ({
               type="button"
               onClick={() => setIsPrintModalOpen(true)}
               disabled={quotedParts.length === 0 && quotedLabor.length === 0}
-              className="px-4 py-2 bg-[#2450e6] hover:bg-[#1735a3] text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition whitespace-nowrap"
+              className="h-9 px-4 bg-[#F4F2FF] hover:bg-[#EDE9FE] disabled:opacity-50 text-[#6347F5] border border-[#E4DEFF] rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition whitespace-nowrap cursor-pointer"
               title="Print standard A4 Repair Quotation"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-3.5 h-3.5" />
               <span>Print A4 Quotation</span>
             </button>
             <button
               type="button"
               onClick={handleSave}
               disabled={quotedParts.length === 0 && quotedLabor.length === 0}
-              className="px-5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 whitespace-nowrap"
+              className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-50 text-white rounded-xl text-xs font-semibold shadow-xs transition flex items-center space-x-1.5 whitespace-nowrap cursor-pointer"
             >
-              <Save className="w-4 h-4" />
+              <Save className="w-3.5 h-3.5" />
               <span>Save &amp; Publish Quotation</span>
             </button>
           </div>

@@ -75,81 +75,91 @@ export const VehicleServiceHistoryModal: React.FC<VehicleServiceHistoryModalProp
   const primaryVehicle = latestCard?.vehicle;
 
   return (
-    <div className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto">
-      <div ref={printHistoryRef} className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col border border-[#E2E8F0] overflow-hidden">
+    <div
+      className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto"
+      onClick={onClose}
+    >
+      <div
+        ref={printHistoryRef}
+        className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-4xl w-full max-h-[92vh] flex flex-col border border-[#E8EBF0] overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header Bar */}
-        <div className="bg-[#2450e6] text-white px-5 py-4 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center text-white font-bold">
+        <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
               <History className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center space-x-2">
-                <h3 className="text-sm sm:text-base font-bold tracking-tight">
+                <h3 className="text-[16px] font-bold text-[#111827] tracking-tight truncate">
                   Vehicle Service History
                 </h3>
-                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white/15 text-white font-mono">
+                <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] font-mono shrink-0">
                   {matchedJobCards.length} Visits
                 </span>
               </div>
-              <p className="text-xs text-white/80">
+              <p className="text-xs text-[#6B7280] mt-0.5 truncate">
                 {vehicleReg} · {primaryVehicle?.brand || 'Multi-Brand'} {primaryVehicle?.model || ''} · Owner: {customerName || latestCard?.customerName || 'Customer'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 print:hidden">
+          <div className="flex items-center space-x-2 print:hidden shrink-0">
             <button
+              type="button"
               onClick={() => printElement(printHistoryRef.current, `Service-History-${vehicleReg}`)}
-              className="px-3 py-1.5 bg-white hover:bg-[#EEF2FF] text-[#2450e6] rounded-lg text-xs font-semibold flex items-center space-x-1 transition cursor-pointer"
+              className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print Log</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 text-white/80 hover:text-white rounded-lg hover:bg-white/10 transition cursor-pointer"
+              aria-label="Close service history modal"
+              className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Vehicle Intelligence Snapshot Cards */}
-        <div className="bg-[#F1F5F9] border-b border-[#E2E8F0] p-4 sm:px-6">
+        <div className="bg-[#F8F9FB] border-b border-[#ECEEF2] p-4 sm:px-6">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="bg-white p-3 rounded-xl border border-slate-200">
-              <span className="text-[10px] font-bold text-slate-400 uppercase block">Vehicle Info</span>
-              <span className="font-mono font-bold text-slate-900 text-sm block">{vehicleReg}</span>
-              <span className="text-slate-600 truncate block">
+            <div className="bg-white p-3.5 rounded-xl border border-[#E8EBF0]">
+              <span className="text-[11px] font-semibold text-[#6B7280] block">Vehicle Info</span>
+              <span className="font-mono font-bold text-[#111827] text-sm block mt-0.5">{vehicleReg}</span>
+              <span className="text-[#6B7280] truncate block mt-0.5">
                 {primaryVehicle?.brand} {primaryVehicle?.model} ({primaryVehicle?.fuelType || 'Petrol'})
               </span>
             </div>
 
-            <div className="bg-white p-3 rounded-xl border border-slate-200">
-              <span className="text-[10px] font-bold text-slate-400 uppercase block">Chassis / Engine</span>
-              <span className="font-mono font-semibold text-slate-800 text-[11px] truncate block">
+            <div className="bg-white p-3.5 rounded-xl border border-[#E8EBF0]">
+              <span className="text-[11px] font-semibold text-[#6B7280] block">Chassis / Engine</span>
+              <span className="font-mono font-semibold text-[#111827] text-[11px] truncate block mt-0.5">
                 VIN: {primaryVehicle?.vinNumber || primaryVehicle?.chassisNumber || vehicleChassis || 'N/A'}
               </span>
-              <span className="font-mono text-slate-600 text-[11px] truncate block">
+              <span className="font-mono text-[#6B7280] text-[11px] truncate block mt-0.5">
                 ENG: {primaryVehicle?.engineNumber || 'N/A'}
               </span>
             </div>
 
-            <div className="bg-white p-3 rounded-xl border border-slate-200">
-              <span className="text-[10px] font-bold text-slate-400 uppercase block">Total Workshop Billed</span>
-              <span className="font-mono font-bold text-indigo-700 text-sm block">
+            <div className="bg-white p-3.5 rounded-xl border border-[#E8EBF0]">
+              <span className="text-[11px] font-semibold text-[#6B7280] block">Total Workshop Billed</span>
+              <span className="font-mono font-bold text-[#6347F5] text-sm block mt-0.5">
                 Rs. {(totalSpent || 0).toLocaleString()}
               </span>
-              <span className="text-slate-500 text-[11px] block">{matchedInvoices.length} Settled Tax Invoices</span>
+              <span className="text-[#6B7280] text-[11px] block mt-0.5">{matchedInvoices.length} Settled Tax Invoices</span>
             </div>
 
-            <div className="bg-white p-3 rounded-xl border border-slate-200">
-              <span className="text-[10px] font-bold text-slate-400 uppercase block">Next Target Due</span>
-              <span className="font-bold text-emerald-700 text-xs block">
+            <div className="bg-white p-3.5 rounded-xl border border-[#E8EBF0]">
+              <span className="text-[11px] font-semibold text-[#6B7280] block">Next Target Due</span>
+              <span className="font-bold text-[#15803D] text-xs block mt-0.5">
                 {latestCard?.nextServiceDueDate || 'Within 4 Months (120 Days)'}
               </span>
-              <span className="text-slate-500 font-mono text-[11px] block">
+              <span className="text-[#6B7280] font-mono text-[11px] block mt-0.5">
                 Target: {latestCard?.nextServiceDueKm ? `${(latestCard.nextServiceDueKm || 0).toLocaleString()} km` : '+5,000 km'}
               </span>
             </div>
@@ -157,7 +167,7 @@ export const VehicleServiceHistoryModal: React.FC<VehicleServiceHistoryModalProp
         </div>
 
         {/* Service Records List */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
+        <div className="p-4 sm:p-6 bg-[#F8F9FB] overflow-y-auto flex-1 space-y-4">
           {matchedJobCards.length === 0 ? (
             <div className="bg-slate-50 rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2">
               <Car className="w-8 h-8 text-slate-400 mx-auto" />

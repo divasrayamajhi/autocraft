@@ -11,6 +11,7 @@ import {
   Lock,
   Power,
   HardDrive,
+  X,
 } from 'lucide-react';
 import {
   TenantBackupLog,
@@ -635,38 +636,76 @@ export const TenantBackupMigrationPanel: React.FC<TenantBackupMigrationPanelProp
 
       {/* Explicit Restore Confirmation Modal */}
       {restoreTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-slate-200">
-            <div className="flex items-center gap-2 text-amber-700">
-              <AlertTriangle className="w-5 h-5" />
-              <h3 className="text-sm font-bold">Confirm Verified Tenant Backup Restore</h3>
-            </div>
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs space-y-1">
-              <div><strong>Tenant:</strong> {restoreTarget.tenantName} ({restoreTarget.tenantSubdomain})</div>
-              <div><strong>Backup ID:</strong> <span className="font-mono">{restoreTarget.id}</span></div>
-              <div><strong>Captured:</strong> {restoreTarget.createdAt.replace('T', ' ').slice(0, 19)}</div>
-              <div>
-                <strong>Snapshot Contents:</strong> {restoreTarget.recordCounts.manualInvoices} Manual Invoices,{' '}
-                {restoreTarget.recordCounts.irdInvoices} IRD Invoices, {restoreTarget.recordCounts.journalEntries} GL Entries
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setRestoreTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-lg w-full shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] border border-[#E8EBF0] overflow-hidden flex flex-col"
+          >
+            <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[#D97706] flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[15px] font-bold text-[#111827] tracking-tight leading-tight">
+                    Confirm Verified Tenant Backup Restore
+                  </h3>
+                  <p className="text-xs text-[#6B7280] mt-0.5">
+                    Restores snapshot records for {restoreTarget.tenantName}
+                  </p>
+                </div>
               </div>
-              <div><strong>SHA-256:</strong> <span className="font-mono text-[10px]">{restoreTarget.checksumSha256}</span></div>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Type <span className="font-mono text-rose-600">{restoreTarget.tenantSubdomain.toUpperCase()}</span> to execute restore:
-              </label>
-              <input
-                type="text"
-                value={restoreConfirmText}
-                onChange={(e) => setRestoreConfirmText(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono uppercase"
-              />
-            </div>
-            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRestoreTarget(null)}
-                className="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 bg-[#F8F9FB]">
+              <div className="bg-white border border-[#E8EBF0] rounded-xl p-4 text-xs text-[#374151] space-y-1.5">
+                <div>
+                  <strong className="text-[#111827]">Tenant:</strong> {restoreTarget.tenantName} ({restoreTarget.tenantSubdomain})
+                </div>
+                <div>
+                  <strong className="text-[#111827]">Backup ID:</strong> <span className="font-mono text-[#6347F5]">{restoreTarget.id}</span>
+                </div>
+                <div>
+                  <strong className="text-[#111827]">Captured:</strong> {restoreTarget.createdAt.replace('T', ' ').slice(0, 19)}
+                </div>
+                <div>
+                  <strong className="text-[#111827]">Snapshot Contents:</strong> {restoreTarget.recordCounts.manualInvoices} Manual Invoices,{' '}
+                  {restoreTarget.recordCounts.irdInvoices} IRD Invoices, {restoreTarget.recordCounts.journalEntries} GL Entries
+                </div>
+                <div className="break-all">
+                  <strong className="text-[#111827]">SHA-256:</strong> <span className="font-mono text-[10px] text-[#6B7280]">{restoreTarget.checksumSha256}</span>
+                </div>
+              </div>
+
+              <div className="bg-white border border-[#E8EBF0] rounded-xl p-4">
+                <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                  Type <span className="font-mono text-[#DC2626]">{restoreTarget.tenantSubdomain.toUpperCase()}</span> to execute restore:
+                </label>
+                <input
+                  type="text"
+                  value={restoreConfirmText}
+                  onChange={(e) => setRestoreConfirmText(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-[#E5E7EB] rounded-xl font-mono uppercase text-[#111827] outline-none focus:border-[#D97706] focus:ring-2 focus:ring-[#D97706]/15 transition"
+                />
+              </div>
+            </div>
+
+            <div className="bg-white border-t border-[#ECEEF2] px-6 py-4 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setRestoreTarget(null)}
+                className="h-9 px-4 text-xs font-semibold text-[#374151] bg-white border border-[#E5E7EB] hover:bg-[#F8F9FB] rounded-xl transition cursor-pointer"
               >
                 Cancel
               </button>
@@ -674,7 +713,7 @@ export const TenantBackupMigrationPanel: React.FC<TenantBackupMigrationPanelProp
                 type="button"
                 disabled={busy}
                 onClick={handleExecuteRestore}
-                className="px-4 py-2 text-xs font-semibold bg-amber-600 text-white rounded-lg hover:bg-amber-700"
+                className="h-9 px-5 text-xs font-semibold bg-[#D97706] text-white rounded-xl hover:bg-[#B45309] disabled:opacity-60 shadow-xs transition cursor-pointer"
               >
                 Confirm &amp; Restore Verified Backup
               </button>

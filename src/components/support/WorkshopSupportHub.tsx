@@ -2214,19 +2214,21 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
           ===================================================================== */}
       {isNewTicketOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          className="fixed inset-0 z-50 bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
           onClick={() => setIsNewTicketOpen(false)}
         >
           <div
-            className="bg-white rounded-2xl border border-[#E2E8F0] w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl"
+            className="bg-white rounded-2xl border border-[#E8EBF0] w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 bg-[#2450e6] text-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2">
-                <Bug className="w-4 h-4 text-[#0EA5E9]" />
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <Bug className="w-5 h-5" />
+                </div>
                 <div>
-                  <h3 className="text-sm font-bold">Create Support Ticket</h3>
-                  <p className="text-[11px] text-sky-200/80">
+                  <h3 className="text-[16px] font-bold text-[#111827] tracking-tight">Create Support Ticket</h3>
+                  <p className="text-xs text-[#6B7280] mt-0.5">
                     Syncs instantly to the AutoCraftPro Developer Support Desk
                   </p>
                 </div>
@@ -2234,7 +2236,7 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
               <button
                 type="button"
                 onClick={() => setIsNewTicketOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-white/10"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
@@ -2243,160 +2245,164 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
 
             <form
               onSubmit={handleCreateTicket}
-              className="p-5 space-y-4 overflow-y-auto flex-1 text-xs"
+              className="flex flex-col flex-1 overflow-hidden"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {(
-                  [
-                    'Technical Support',
-                    'ERP Bug',
-                    'Accounting / Operational Issue',
-                  ] as const
-                ).map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => setNewIssueType(type)}
-                    className={`min-h-[38px] px-3 py-2 rounded-lg border text-[11px] font-semibold transition ${
-                      newIssueType === type
-                        ? 'bg-[#2450e6] text-white border-[#2450e6]'
-                        : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-white'
-                    }`}
-                  >
-                    {type}
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                    Ticket Category *
-                  </label>
-                  <select
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value as SupportCategory)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white text-xs"
-                  >
-                    {SUPPORT_TICKET_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                    Priority &amp; SLA Target *
-                  </label>
-                  <select
-                    value={newPriority}
-                    onChange={(e) => setNewPriority(e.target.value as SupportPriority)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white text-xs"
-                  >
-                    <option value="Critical">Critical (15 min SLA)</option>
-                    <option value="High">High (1 hour SLA)</option>
-                    <option value="Medium">Medium (4 hours SLA)</option>
-                    <option value="Low">Low (24 hours SLA)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                  Issue Subject *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newSubject}
-                  onChange={(e) => setNewSubject(e.target.value)}
-                  placeholder="Brief summary of the bug, accounting, inventory, or access issue..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1">
-                  Detailed Description &amp; Steps to Reproduce *
-                </label>
-                <textarea
-                  rows={4}
-                  required
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  placeholder="Include job card #, invoice #, error message, or expected behavior..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-[#475569] mb-1.5">
-                  Attach Screenshots, Screen-Recording Videos, or Documents
-                </label>
-                <input
-                  ref={newTicketFileRef}
-                  type="file"
-                  multiple
-                  accept="image/*,video/*,.pdf,.csv,.json,.txt,.log,.doc,.docx,.xlsx"
-                  onChange={async (e) => {
-                    const items = await readSupportFilesToAttachments(e.target.files);
-                    if (items.length > 0) setNewAttachments((prev) => [...prev, ...items]);
-                    if (newTicketFileRef.current) newTicketFileRef.current.value = '';
-                  }}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => newTicketFileRef.current?.click()}
-                  className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-dashed border-[#94A3B8] hover:border-[#0EA5E9] bg-[#F8FAFC] text-xs font-medium text-[#475569] flex items-center justify-center gap-2"
-                >
-                  <Paperclip className="w-4 h-4 text-[#0284C7]" />
-                  <span>Upload Screenshots, Videos (MP4/WebM) or Documents (PDF/CSV/Logs)</span>
-                </button>
-                {newAttachments.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {newAttachments.map((att) => (
-                      <span
-                        key={att.id}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sky-50 border border-sky-200 text-[11px] text-[#0F172A]"
+              <div className="p-6 bg-[#F8F9FB] space-y-4 overflow-y-auto flex-1 text-xs">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {(
+                      [
+                        'Technical Support',
+                        'ERP Bug',
+                        'Accounting / Operational Issue',
+                      ] as const
+                    ).map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => setNewIssueType(type)}
+                        className={`min-h-[38px] px-3 py-2 rounded-xl border text-[11px] font-semibold transition cursor-pointer ${
+                          newIssueType === type
+                            ? 'bg-[#F4F2FF] text-[#6347F5] border-[#6347F5]'
+                            : 'bg-white text-[#374151] border-[#E5E7EB] hover:bg-[#F8F9FB]'
+                        }`}
                       >
-                        {att.mimeType.startsWith('video/') ? (
-                          <Film className="w-3 h-3 text-[#0284C7]" />
-                        ) : (
-                          <FileText className="w-3 h-3 text-[#0284C7]" />
-                        )}
-                        <span className="max-w-[160px] truncate">{att.name}</span>
-                        <span className="font-mono text-[10px] text-[#64748B]">
-                          ({formatBytes(att.sizeBytes)})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setNewAttachments((prev) => prev.filter((x) => x.id !== att.id))
-                          }
-                          className="text-[#64748B] hover:text-[#DC2626]"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </span>
+                        {type}
+                      </button>
                     ))}
                   </div>
-                )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                        Ticket Category *
+                      </label>
+                      <select
+                        value={newCategory}
+                        onChange={(e) => setNewCategory(e.target.value as SupportCategory)}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      >
+                        {SUPPORT_TICKET_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                        Priority &amp; SLA Target *
+                      </label>
+                      <select
+                        value={newPriority}
+                        onChange={(e) => setNewPriority(e.target.value as SupportPriority)}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                      >
+                        <option value="Critical">Critical (15 min SLA)</option>
+                        <option value="High">High (1 hour SLA)</option>
+                        <option value="Medium">Medium (4 hours SLA)</option>
+                        <option value="Low">Low (24 hours SLA)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Issue Subject *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newSubject}
+                      onChange={(e) => setNewSubject(e.target.value)}
+                      placeholder="Brief summary of the bug, accounting, inventory, or access issue..."
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Detailed Description &amp; Steps to Reproduce *
+                    </label>
+                    <textarea
+                      rows={4}
+                      required
+                      value={newDescription}
+                      onChange={(e) => setNewDescription(e.target.value)}
+                      placeholder="Include job card #, invoice #, error message, or expected behavior..."
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Attach Screenshots, Screen-Recording Videos, or Documents
+                    </label>
+                    <input
+                      ref={newTicketFileRef}
+                      type="file"
+                      multiple
+                      accept="image/*,video/*,.pdf,.csv,.json,.txt,.log,.doc,.docx,.xlsx"
+                      onChange={async (e) => {
+                        const items = await readSupportFilesToAttachments(e.target.files);
+                        if (items.length > 0) setNewAttachments((prev) => [...prev, ...items]);
+                        if (newTicketFileRef.current) newTicketFileRef.current.value = '';
+                      }}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => newTicketFileRef.current?.click()}
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-dashed border-[#D1D5DB] hover:border-[#6347F5] bg-[#F8F9FB] hover:bg-[#F4F2FF]/40 text-xs font-medium text-[#374151] flex items-center justify-center gap-2 transition cursor-pointer"
+                    >
+                      <Paperclip className="w-4 h-4 text-[#6347F5]" />
+                      <span>Upload Screenshots, Videos (MP4/WebM) or Documents (PDF/CSV/Logs)</span>
+                    </button>
+                    {newAttachments.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mt-2.5">
+                        {newAttachments.map((att) => (
+                          <span
+                            key={att.id}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F2FF] border border-[#E4DEFF] text-[11px] text-[#111827]"
+                          >
+                            {att.mimeType.startsWith('video/') ? (
+                              <Film className="w-3 h-3 text-[#6347F5]" />
+                            ) : (
+                              <FileText className="w-3 h-3 text-[#6347F5]" />
+                            )}
+                            <span className="max-w-[160px] truncate">{att.name}</span>
+                            <span className="font-mono text-[10px] text-[#6B7280]">
+                              ({formatBytes(att.sizeBytes)})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setNewAttachments((prev) => prev.filter((x) => x.id !== att.id))
+                              }
+                              className="text-[#6B7280] hover:text-[#DC2626] cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              <div className="pt-3 border-t border-[#E2E8F0] flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsNewTicketOpen(false)}
-                  className="min-h-[40px] px-4 py-2 rounded-lg border border-[#CBD5E1] text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+                  className="h-9 px-4 rounded-xl border border-[#E5E7EB] bg-white text-xs font-semibold text-[#374151] hover:bg-[#F8F9FB] transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[40px] px-5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1735a3] text-white text-xs font-semibold"
+                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
                 >
                   Submit Support Ticket
                 </button>
@@ -2409,30 +2415,31 @@ export const WorkshopSupportHub: React.FC<WorkshopSupportHubProps> = ({
       {/* Screenshot Lightbox Preview Modal */}
       {previewImage && (
         <div
-          className="fixed inset-0 z-50 bg-[#0F172A]/80 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#0F172A]/50 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={() => setPreviewImage(null)}
         >
           <div
-            className="bg-white rounded-xl border border-[#E2E8F0] max-w-3xl w-full overflow-hidden shadow-2xl"
+            className="bg-white rounded-2xl border border-[#E8EBF0] max-w-3xl w-full overflow-hidden shadow-[0_24px_64px_-16px_rgba(16,24,40,0.22)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#0F172A] truncate">
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
+              <span className="text-sm font-bold text-[#111827] truncate">
                 {previewImage.name}
               </span>
               <button
                 type="button"
                 onClick={() => setPreviewImage(null)}
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9]"
+                aria-label="Close image preview"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 bg-[#0F172A]/5 flex items-center justify-center max-h-[80vh] overflow-auto">
+            <div className="p-5 bg-[#F8F9FB] flex items-center justify-center max-h-[80vh] overflow-auto">
               <img
                 src={previewImage.src}
                 alt={previewImage.name}
-                className="max-w-full max-h-[70vh] rounded-lg object-contain"
+                className="max-w-full max-h-[70vh] rounded-xl border border-[#E8EBF0] object-contain bg-white"
               />
             </div>
           </div>

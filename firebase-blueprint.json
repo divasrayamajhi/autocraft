@@ -150,6 +150,9 @@
         "totalVisits": { "type": "number" },
         "totalSpent": { "type": "number" },
         "data": { "type": "object" },
+        "version": { "type": "integer" },
+        "lastModifiedBy": { "type": "string", "maxLength": 160 },
+        "lastModifiedByRole": { "type": "string", "maxLength": 80 },
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -180,6 +183,9 @@
         "minReorderLevel": { "type": "number" },
         "sellingPrice": { "type": "number" },
         "data": { "type": "object" },
+        "version": { "type": "integer" },
+        "lastModifiedBy": { "type": "string", "maxLength": 160 },
+        "lastModifiedByRole": { "type": "string", "maxLength": 80 },
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -211,6 +217,9 @@
         "isClosed": { "type": "boolean" },
         "grandTotal": { "type": "number" },
         "data": { "type": "object" },
+        "version": { "type": "integer" },
+        "lastModifiedBy": { "type": "string", "maxLength": 160 },
+        "lastModifiedByRole": { "type": "string", "maxLength": 80 },
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -272,6 +281,9 @@
         "discountAmount": { "type": "number" },
         "isLocked": { "type": "boolean" },
         "data": { "type": "object" },
+        "version": { "type": "integer" },
+        "lastModifiedBy": { "type": "string", "maxLength": 160 },
+        "lastModifiedByRole": { "type": "string", "maxLength": 80 },
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -356,6 +368,9 @@
         "date": { "type": "string", "maxLength": 40 },
         "amount": { "type": "number" },
         "data": { "type": "object" },
+        "version": { "type": "integer" },
+        "lastModifiedBy": { "type": "string", "maxLength": 160 },
+        "lastModifiedByRole": { "type": "string", "maxLength": 80 },
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -575,6 +590,9 @@
         "status": { "type": "string", "minLength": 1, "maxLength": 60 },
         "totalAmount": { "type": "number" },
         "data": { "type": "object" },
+        "version": { "type": "integer" },
+        "lastModifiedBy": { "type": "string", "maxLength": 160 },
+        "lastModifiedByRole": { "type": "string", "maxLength": 80 },
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -588,6 +606,44 @@
         "status",
         "totalAmount",
         "data",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecordLock": {
+      "title": "RecordLock",
+      "description": "Soft real-time edit lease indicating which staff member is currently editing a shared ledger or record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordType": {
+          "type": "string",
+          "enum": ["financial_account", "invoice", "manual_invoice", "job_card", "cashier_day_close", "customer", "spare_part"]
+        },
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recordLabel": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "lockedById": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lockedByName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "lockedByRole": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "acquiredAt": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "expiresAt": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "recordType",
+        "recordId",
+        "recordLabel",
+        "lockedById",
+        "lockedByName",
+        "lockedByRole",
+        "sessionId",
+        "acquiredAt",
+        "expiresAt",
         "ownerUid",
         "createdAt",
         "updatedAt"
@@ -674,6 +730,10 @@
     "/sales_billing_records/{recordId}": {
       "schema": { "$ref": "#/entities/SalesBillingRecord" },
       "description": "Manual Invoice Register, payment collections, and non-IRD sales return/credit notes for Sales & Billing tenants."
+    },
+    "/record_locks/{lockId}": {
+      "schema": { "$ref": "#/entities/RecordLock" },
+      "description": "Real-time soft edit leases for shared ledgers, accounts, invoices, and job cards to prevent concurrent edit collisions."
     }
   }
 }

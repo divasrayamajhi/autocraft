@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Cloud, RefreshCw, Download, Upload, RotateCcw, CheckCircle2, AlertCircle, HardDrive } from 'lucide-react';
+import { Cloud, RefreshCw, Download, Upload, RotateCcw, CheckCircle2, AlertCircle, HardDrive, X } from 'lucide-react';
 import { storage, AppDatabase } from '../../services/storageService';
 import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
 
@@ -88,42 +88,51 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-lg w-full border border-[#E8EBF0] overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-[#ECEEF2]">
           <div className="flex items-center space-x-3">
-            <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl">
-              <Cloud className="w-6 h-6" />
+            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+              <Cloud className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 text-lg">Cloud Sync & Data Storage</h3>
-              <p className="text-xs text-slate-500">Local-First Storage with Cloud Replication</p>
+              <h3 className="text-[16px] font-bold text-[#111827] tracking-tight">Cloud Sync &amp; Data Storage</h3>
+              <p className="text-xs text-[#6B7280] mt-0.5">Local-First Storage with Cloud Replication</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100"
+            aria-label="Close cloud sync modal"
+            className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="my-5 space-y-4 text-sm">
+        <div className="p-6 bg-[#F8F9FB] space-y-4 text-sm">
           {/* Active status */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+          <div className="p-4 rounded-xl bg-white border border-[#E8EBF0] flex items-center justify-between gap-3">
             <div>
               <div className="flex items-center space-x-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span className="font-semibold text-slate-800 text-xs">Local Storage Active</span>
+                <span className="w-2.5 h-2.5 rounded-full bg-[#16A34A] animate-pulse"></span>
+                <span className="font-semibold text-[#111827] text-xs">Local Storage Active</span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Last Cloud Sync: <span className="font-mono">{new Date(lastCloudSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+              <p className="text-xs text-[#6B7280] mt-1">
+                Last Cloud Sync: <span className="font-mono text-[#374151]">{new Date(lastCloudSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
               </p>
             </div>
             <button
+              type="button"
               onClick={handleCloudSync}
               disabled={isSyncing}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow-sm transition"
+              className="inline-flex items-center space-x-1.5 h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] disabled:opacity-50 text-white rounded-xl text-xs font-semibold shadow-xs transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
               <span>{isSyncing ? 'Syncing...' : 'Sync Now'}</span>
@@ -131,36 +140,37 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           </div>
 
           {syncStatus === 'success' && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center space-x-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <div className="p-3 bg-[#ECFDF3] border border-[#BBF7D0] rounded-xl text-[#15803D] text-xs flex items-center space-x-2">
+              <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />
               <span>Cloud replica synced successfully with all workshop tables.</span>
             </div>
           )}
 
           {importError && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center space-x-2">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-xl text-[#B91C1C] text-xs flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 text-[#DC2626] shrink-0" />
               <span>{importError}</span>
             </div>
           )}
 
           {/* Backup & Restore controls */}
-          <div className="border-t border-slate-100 pt-4 space-y-3">
-            <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              Data Portability & Backup
+          <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 space-y-3">
+            <h4 className="text-xs font-semibold text-[#374151]">
+              Data Portability &amp; Backup
             </h4>
 
             <div className="grid grid-cols-2 gap-3">
               <button
+                type="button"
                 onClick={handleExportBackup}
-                className="flex items-center justify-center space-x-2 p-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 hover:border-slate-300 transition shadow-sm"
+                className="flex items-center justify-center space-x-2 h-10 px-3 bg-white hover:bg-[#F8F9FB] border border-[#E5E7EB] hover:border-[#6347F5]/50 rounded-xl text-xs font-semibold text-[#374151] transition cursor-pointer"
               >
-                <Download className="w-4 h-4 text-slate-500" />
+                <Download className="w-4 h-4 text-[#6347F5]" />
                 <span>Export JSON</span>
               </button>
 
-              <label className="flex items-center justify-center space-x-2 p-3 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 hover:border-slate-300 transition shadow-sm cursor-pointer">
-                <Upload className="w-4 h-4 text-slate-500" />
+              <label className="flex items-center justify-center space-x-2 h-10 px-3 bg-white hover:bg-[#F8F9FB] border border-[#E5E7EB] hover:border-[#6347F5]/50 rounded-xl text-xs font-semibold text-[#374151] transition cursor-pointer">
+                <Upload className="w-4 h-4 text-[#6347F5]" />
                 <span>Restore JSON</span>
                 <input
                   type="file"
@@ -171,10 +181,11 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               </label>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-1">
               <button
+                type="button"
                 onClick={handleResetDemo}
-                className="w-full flex items-center justify-center space-x-2 py-2 px-3 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-xl transition"
+                className="w-full flex items-center justify-center space-x-2 h-9 px-3 text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2] border border-transparent hover:border-[#FECACA] rounded-xl transition cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset to Factory Demo Workshop Records</span>
@@ -183,10 +194,11 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           </div>
         </div>
 
-        <div className="pt-2 flex justify-end">
+        <div className="px-6 py-4 bg-white border-t border-[#ECEEF2] flex justify-end">
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition"
+            className="h-9 px-4 border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#374151] text-xs font-semibold rounded-xl transition cursor-pointer"
           >
             Close
           </button>

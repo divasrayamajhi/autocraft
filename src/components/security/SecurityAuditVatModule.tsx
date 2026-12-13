@@ -34,6 +34,7 @@ import {
   verifyTenantBackup,
 } from '../../services/tenantBackupMigrationService';
 import { computeUnifiedVatSummary, round2 } from '../../utils/accountingEngine';
+import { formatDiffValue } from '../../utils/auditDiff';
 import { exportTableToExcel, exportTableToHtml, exportTableToWord } from '../../utils/documentExport';
 
 export type SecurityAuditVatSubTab =
@@ -117,9 +118,14 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
   const [statusBanner, setStatusBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [auditSearch, setAuditSearch] = useState('');
+  const [expandedAuditIds, setExpandedAuditIds] = useState<Record<string, boolean>>({});
   const [backups, setBackups] = useState<TenantBackupRecord[]>(() =>
     listTenantBackups(activeTenant?.id)
   );
+
+  const toggleAuditDiff = (id: string) => {
+    setExpandedAuditIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const tenantId = activeTenant?.id || 'local-tenant';
   const tenantSubdomain = activeTenant?.subdomain || 'lavish';
@@ -618,23 +624,83 @@ export const SecurityAuditVatModule: React.FC<SecurityAuditVatModuleProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  filteredAuditLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-mono text-[11px] text-slate-500">
-                        {log.timestamp.replace('T', ' ').slice(0, 19)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-800">{log.actorName}</div>
-                        <div className="text-[10px] text-slate-500">{log.actorRole}</div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-800">{log.module}</div>
-                        <div className="text-[10px] font-mono text-[#2450e6]">{log.action}</div>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-[11px]">{log.entityRef}</td>
-                      <td className="px-4 py-3 text-slate-600">{log.details}</td>
-                    </tr>
-                  ))
+                  filteredAuditLogs.map((log) => {
+                    const hasDiff = Array.isArray(log.changedFields) && log.changedFields.length > 0;
+                    const isExpanded = Boolean(expandedAuditIds[log.id]);
+                    return (
+                      <React.Fragment key={log.id}>
+                        <tr className="hover:bg-slate-50">
+                          <td className="px-4 py-3 font-mono text-[11px] text-slate-500">
+                            {log.timestamp.replace('T', ' ').slice(0, 19)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-slate-800">{log.actorName}</div>
+                            <div className="text-[10px] text-slate-500">{log.actorRole}</div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-slate-800">{log.module}</div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <span className="text-[10px] font-mono text-[#6347F5]">{log.action}</span>
+                              {log.conflictDetected && (
+                                <span className="rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                                  Conflict Blocked
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[11px]">{log.entityRef}</td>
+                          <td className="px-4 py-3 text-slate-600">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <span>{log.details}</span>
+                              {hasDiff && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleAuditDiff(log.id)}
+                                  className="shrink-0 rounded-md border border-[#E8EBF0] bg-[#F8F9FB] px-2 py-0.5 text-[10px] font-semibold text-[#6347F5] transition hover:bg-indigo-50"
+                                >
+                                  {isExpanded
+                                    ? 'Hide Diff'
+                                    : `View Diff (${log.changedFields!.length})`}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                        {hasDiff && isExpanded && (
+                          <tr className="bg-[#F8F9FB]">
+                            <td colSpan={5} className="px-4 py-3">
+                              <div className="rounded-lg border border-[#E8EBF0] bg-white p-3">
+                                <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                  Recorded Field Changes (Before → After)
+                                </div>
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                  {log.changedFields!.map((field) => (
+                                    <div
+                                      key={field}
+                                      className="rounded-md border border-[#E8EBF0] bg-[#F8F9FB] px-2.5 py-1.5 text-[11px]"
+                                    >
+                                      <div className="font-mono text-[10px] font-semibold text-slate-500">
+                                        {field}
+                                      </div>
+                                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                                        <span className="rounded bg-rose-50 px-1.5 py-0.5 text-rose-700 line-through">
+                                          {formatDiffValue(log.beforeSnapshot?.[field])}
+                                        </span>
+                                        <span className="text-slate-400">→</span>
+                                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">
+                                          {formatDiffValue(log.afterSnapshot?.[field])}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })
                 )}
               </tbody>
             </table>

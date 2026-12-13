@@ -113,6 +113,50 @@ export function getFirebaseUpgradeLink(): string {
   return `https://console.firebase.google.com/project/${resolvedFirebaseConfig.projectId}/firestore/databases/${firebaseAppletConfig.firestoreDatabaseId}/data?openUpgradeDialog=true`;
 }
 
+export function isFirestoreQuotaError(error: unknown): boolean {
+  if (!error) return false;
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '').toLowerCase()
+      : '';
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const msg = rawMessage.toLowerCase();
+  return (
+    code.includes('resource-exhausted') ||
+    msg.includes('quota limit exceeded') ||
+    msg.includes('quota exceeded') ||
+    msg.includes('free daily read units') ||
+    msg.includes('free daily write units') ||
+    msg.includes('resource-exhausted')
+  );
+}
+
+export function formatFirestoreUserError(
+  error: unknown,
+  fallback = 'Unable to complete the cloud database request.'
+): string {
+  if (isFirestoreQuotaError(error)) {
+    return `Cloud database free daily read quota has been reached. Quota resets at midnight Pacific Time, or you can upgrade the database in Firebase Console: ${getFirebaseUpgradeLink()}`;
+  }
+  const raw = error instanceof Error ? error.message : String(error || '');
+  if (!raw) return fallback;
+  // Unwrap JSON-serialized FirestoreErrorInfo so raw technical JSON never renders in UI banners
+  if (raw.startsWith('{') && raw.includes('"operationType"')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string; path?: string | null };
+      if (parsed.error) {
+        if (isFirestoreQuotaError(parsed.error)) {
+          return `Cloud database free daily read quota has been reached. Quota resets at midnight Pacific Time, or upgrade in Firebase Console: ${getFirebaseUpgradeLink()}`;
+        }
+        return parsed.path ? `${parsed.error} (${parsed.path})` : parsed.error;
+      }
+    } catch {
+      // Fall through to raw message
+    }
+  }
+  return raw;
+}
+
 async function testConnection(): Promise<void> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));

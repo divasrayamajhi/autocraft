@@ -171,17 +171,25 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-[#FFFFFF] rounded-xl shadow-2xl max-w-xl w-full border border-[#E2E8F0] overflow-hidden my-auto">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-4 overflow-y-auto"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-xl w-full border border-[#E8EBF0] overflow-hidden my-auto flex flex-col max-h-[92vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="bg-[#2450e6] text-white px-5 py-4 flex items-center justify-between">
-          <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#0EA5E9]/20 border border-[#0EA5E9]/40 flex items-center justify-center">
-              <FileText className="w-4 h-4 text-[#0EA5E9]" />
+        <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+              <FileText className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="text-sm font-bold">Generate IRD Tax Invoice (13% VAT)</h3>
-              <p className="text-[11px] text-sky-200 font-mono">
+            <div className="min-w-0">
+              <h3 className="text-[16px] font-bold text-[#111827] tracking-tight truncate">
+                Generate IRD Tax Invoice (13% VAT)
+              </h3>
+              <p className="text-xs text-[#6B7280] font-mono mt-0.5 truncate">
                 {jobCard.jobCardNumber} • {jobCard.vehicle?.registrationNumber} ({jobCard.vehicle?.brand} {jobCard.vehicle?.model})
               </p>
             </div>
@@ -189,342 +197,345 @@ export const GenerateTaxInvoiceModal: React.FC<GenerateTaxInvoiceModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-sky-200 hover:text-white rounded-lg transition"
+            aria-label="Close tax invoice dialog"
+            className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
-          {onlyUnbilledItems && (
-            <div className="bg-emerald-50 border border-emerald-200 text-[#16A34A] px-3.5 py-2.5 rounded-lg text-[11px] font-medium">
-              <strong>Separate Supplementary Invoice:</strong> Earlier Paid Invoice{' '}
-              <span className="font-mono font-bold">{previousPaidInvoiceNumber || ''}</span> remains fully Paid and untouched. This separate invoice bills only the{' '}
-              <strong>{rawLabor.length} new labor</strong> and <strong>{rawParts.length} new part</strong> item(s) added after re-opening.
-            </div>
-          )}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 text-xs">
+          <div className="p-6 bg-[#F8F9FB] space-y-4 overflow-y-auto flex-1">
+            {onlyUnbilledItems && (
+              <div className="bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] px-3.5 py-2.5 rounded-xl text-[11px] font-medium">
+                <strong>Separate Supplementary Invoice:</strong> Earlier Paid Invoice{' '}
+                <span className="font-mono font-bold">{previousPaidInvoiceNumber || ''}</span> remains fully Paid and untouched. This separate invoice bills only the{' '}
+                <strong>{rawLabor.length} new labor</strong> and <strong>{rawParts.length} new part</strong> item(s) added after re-opening.
+              </div>
+            )}
 
-          {/* Financial Preview Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-[#F1F5F9] p-3 rounded-lg border border-[#E2E8F0]">
-            <div>
-              <span className="text-[10px] font-semibold text-[#64748B] uppercase block">Labor</span>
-              <span className="font-mono font-bold text-[#0F172A] tabular-nums">
-                {formatAccountingNPR(laborSubtotal)}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] font-semibold text-[#64748B] uppercase block">Spares</span>
-              <span className="font-mono font-bold text-[#0F172A] tabular-nums">
-                {formatAccountingNPR(partsSubtotal)}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] font-semibold text-[#0284C7] uppercase block">13% VAT</span>
-              <span className="font-mono font-bold text-[#0284C7] tabular-nums">
-                {formatAccountingNPR(vatAmount)}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] font-semibold text-[#2450e6] uppercase block">Grand Total</span>
-              <span className="font-mono font-extrabold text-[#2450e6] tabular-nums text-sm">
-                {formatAccountingNPR(grandTotal)}
-              </span>
-            </div>
-            {discountAmount > 0 && (
-              <div className="col-span-2 sm:col-span-4 pt-2 border-t border-[#CBD5E1] flex items-center justify-between text-[11px]">
-                <span className="text-[#DC2626] font-semibold">
-                  Discount Applied ({discountType === 'percent' ? `${clampedDiscVal}%` : 'Fixed Amount'}):
+            {/* Financial Preview Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white p-4 rounded-xl border border-[#E8EBF0]">
+              <div>
+                <span className="text-[11px] font-semibold text-[#6B7280] block">Labor</span>
+                <span className="font-mono font-bold text-[#111827] tabular-nums">
+                  {formatAccountingNPR(laborSubtotal)}
                 </span>
-                <span className="font-mono font-bold text-[#DC2626]">
-                  - {formatAccountingNPR(discountAmount)} (Taxable: {formatAccountingNPR(taxableAmount)})
+              </div>
+              <div>
+                <span className="text-[11px] font-semibold text-[#6B7280] block">Spares</span>
+                <span className="font-mono font-bold text-[#111827] tabular-nums">
+                  {formatAccountingNPR(partsSubtotal)}
+                </span>
+              </div>
+              <div>
+                <span className="text-[11px] font-semibold text-[#6B7280] block">13% VAT</span>
+                <span className="font-mono font-bold text-[#6347F5] tabular-nums">
+                  {formatAccountingNPR(vatAmount)}
+                </span>
+              </div>
+              <div>
+                <span className="text-[11px] font-semibold text-[#6B7280] block">Grand Total</span>
+                <span className="font-mono font-extrabold text-[#111827] tabular-nums text-sm">
+                  {formatAccountingNPR(grandTotal)}
+                </span>
+              </div>
+              {discountAmount > 0 && (
+                <div className="col-span-2 sm:col-span-4 pt-2.5 border-t border-[#ECEEF2] flex items-center justify-between text-[11px]">
+                  <span className="text-[#DC2626] font-semibold">
+                    Discount Applied ({discountType === 'percent' ? `${clampedDiscVal}%` : 'Fixed Amount'}):
+                  </span>
+                  <span className="font-mono font-bold text-[#DC2626]">
+                    - {formatAccountingNPR(discountAmount)} (Taxable: {formatAccountingNPR(taxableAmount)})
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {grandTotal <= 0.01 && (
+              <div className="bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] px-3.5 py-2.5 rounded-xl text-[11px] font-semibold flex items-center space-x-2">
+                <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                <span>
+                  Free Service — Rs. 0 Payable. This invoice will be automatically marked <strong>Paid</strong> upon generation.
                 </span>
               </div>
             )}
-          </div>
 
-          {grandTotal <= 0.01 && (
-            <div className="bg-emerald-50 border border-emerald-200 text-[#16A34A] px-3.5 py-2 rounded-lg text-[11px] font-semibold flex items-center space-x-2">
-              <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-              <span>
-                Free Service — Rs. 0 Payable. This invoice will be automatically marked <strong>Paid</strong> upon generation.
-              </span>
-            </div>
-          )}
-
-          {/* Billing Entity Switcher */}
-          <div>
-            <label className="block text-[11px] font-bold text-[#64748B] uppercase tracking-wider mb-2">
-              Bill In The Name Of
-            </label>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setBillToCompany(false);
-                  setErrorMsg('');
-                }}
-                className={`p-3 rounded-lg border text-left transition flex items-start space-x-2.5 ${
-                  !billToCompany
-                    ? 'bg-sky-50 border-[#0EA5E9] ring-1 ring-[#0EA5E9]'
-                    : 'bg-[#FFFFFF] border-[#E2E8F0] hover:bg-[#F8FAFC]'
-                }`}
-              >
-                <User
-                  className={`w-4 h-4 mt-0.5 flex-shrink-0 ${
-                    !billToCompany ? 'text-[#0284C7]' : 'text-[#64748B]'
-                  }`}
-                />
-                <div>
-                  <div className="font-bold text-[#0F172A]">Individual Customer</div>
-                  <div className="text-[10px] text-[#64748B] mt-0.5">
-                    Bill in vehicle owner&apos;s name ({jobCard.customerName})
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setBillToCompany(true);
-                  setErrorMsg('');
-                }}
-                className={`p-3 rounded-lg border text-left transition flex items-start space-x-2.5 ${
-                  billToCompany
-                    ? 'bg-sky-50 border-[#0EA5E9] ring-1 ring-[#0EA5E9]'
-                    : 'bg-[#FFFFFF] border-[#E2E8F0] hover:bg-[#F8FAFC]'
-                }`}
-              >
-                <Building2
-                  className={`w-4 h-4 mt-0.5 flex-shrink-0 ${
-                    billToCompany ? 'text-[#0284C7]' : 'text-[#64748B]'
-                  }`}
-                />
-                <div>
-                  <div className="font-bold text-[#0F172A]">Bill in Company Name</div>
-                  <div className="text-[10px] text-[#64748B] mt-0.5">
-                    Add Company Name, VAT/PAN, Address &amp; Phone
-                  </div>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          {errorMsg && (
-            <div className="bg-red-50 border border-red-200 text-[#DC2626] px-3 py-2 rounded-lg text-xs font-semibold">
-              {errorMsg}
-            </div>
-          )}
-
-          {/* Individual Details OR Company Billing Details */}
-          {billToCompany ? (
-            <div className="bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
-                <div className="flex items-center space-x-1.5 text-[#2450e6] font-bold">
-                  <Building2 className="w-4 h-4 text-[#0284C7]" />
-                  <span>Company VAT / PAN Billing Details</span>
-                </div>
-                <span className="text-[10px] text-[#64748B]">
-                  Vehicle Owner: <strong className="text-[#0F172A]">{jobCard.customerName}</strong>
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Company Name <span className="text-[#DC2626]">*</span>
-                  </label>
-                  <div className="relative">
-                    <Building2 className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={companyName}
-                      onChange={(e) => setCompanyName(e.target.value)}
-                      placeholder="e.g. Himalayan Traders & Logistics Pvt. Ltd."
-                      className="w-full pl-8 pr-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Company VAT / PAN Number <span className="text-[#DC2626]">*</span>
-                  </label>
-                  <div className="relative">
-                    <Hash className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={companyPanVat}
-                      onChange={(e) => setCompanyPanVat(e.target.value)}
-                      placeholder="e.g. 601234567"
-                      className="w-full pl-8 pr-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Company Phone Number <span className="text-[#DC2626]">*</span>
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={companyPhone}
-                      onChange={(e) => setCompanyPhone(e.target.value)}
-                      placeholder="e.g. +977-1-4220192"
-                      className="w-full pl-8 pr-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-[#0F172A] mb-1">
-                    Company Address <span className="text-[#DC2626]">*</span>
-                  </label>
-                  <div className="relative">
-                    <MapPin className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={companyAddress}
-                      onChange={(e) => setCompanyAddress(e.target.value)}
-                      placeholder="e.g. Durbar Marg, Ward No. 1, Kathmandu, Nepal"
-                      className="w-full pl-8 pr-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="font-bold text-[#0F172A]">{jobCard.customerName}</div>
-                  <div className="text-[11px] text-[#64748B] font-mono">{jobCard.customerPhone}</div>
-                </div>
-                <span className="px-2 py-0.5 bg-[#F1F5F9] text-[#64748B] rounded text-[10px] font-semibold">
-                  Individual Consumer Bill
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E2E8F0]">
-                <div>
-                  <label className="block font-semibold text-[#64748B] mb-1">
-                    Buyer PAN (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={individualPan}
-                    onChange={(e) => setIndividualPan(e.target.value)}
-                    placeholder="Optional 9-digit PAN"
-                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#64748B] mb-1">
-                    Address (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={individualAddress}
-                    onChange={(e) => setIndividualAddress(e.target.value)}
-                    placeholder="City / Street address"
-                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2450e6]"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Discount Option (% or Amount) & Payment Method Preference */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-[#0F172A] mb-1 flex items-center space-x-1">
-                <Percent className="w-3.5 h-3.5 text-[#0284C7]" />
-                <span>Invoice Discount (% or NPR)</span>
+            {/* Billing Entity Switcher */}
+            <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 space-y-3">
+              <label className="block text-xs font-semibold text-[#374151]">
+                Bill In The Name Of
               </label>
-              <div className="flex items-stretch space-x-1.5">
-                <div className="inline-flex rounded-lg border border-[#CBD5E1] bg-white p-0.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDiscountType('percent');
-                      setDiscountValue((v) => Math.min(100, Math.max(0, v)));
-                    }}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
-                      discountType === 'percent'
-                        ? 'bg-[#2450e6] text-white'
-                        : 'text-[#64748B] hover:text-[#0F172A]'
-                    }`}
-                  >
-                    %
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDiscountType('amount')}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
-                      discountType === 'amount'
-                        ? 'bg-[#2450e6] text-white'
-                        : 'text-[#64748B] hover:text-[#0F172A]'
-                    }`}
-                  >
-                    NPR
-                  </button>
-                </div>
-                <input
-                  type="number"
-                  min={0}
-                  max={discountType === 'percent' ? 100 : undefined}
-                  step="any"
-                  value={discountValue === 0 ? '' : discountValue}
-                  onChange={(e) => {
-                    const parsed = parseFloat(e.target.value);
-                    if (isNaN(parsed) || parsed < 0) {
-                      setDiscountValue(0);
-                    } else {
-                      setDiscountValue(discountType === 'percent' ? Math.min(100, parsed) : parsed);
-                    }
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBillToCompany(false);
+                    setErrorMsg('');
                   }}
-                  placeholder={discountType === 'percent' ? '0%' : '0 NPR'}
-                  className="w-full px-3 py-1.5 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-mono font-bold text-[#0F172A] outline-none focus:ring-2 focus:ring-[#2450e6]"
-                />
+                  className={`p-3 rounded-xl border text-left transition flex items-start space-x-2.5 cursor-pointer ${
+                    !billToCompany
+                      ? 'bg-[#F4F2FF] border-[#6347F5] ring-1 ring-[#6347F5]/20'
+                      : 'bg-white border-[#E5E7EB] hover:bg-[#F8F9FB]'
+                  }`}
+                >
+                  <User
+                    className={`w-4 h-4 mt-0.5 flex-shrink-0 ${
+                      !billToCompany ? 'text-[#6347F5]' : 'text-[#6B7280]'
+                    }`}
+                  />
+                  <div>
+                    <div className="font-bold text-[#111827]">Individual Customer</div>
+                    <div className="text-[11px] text-[#6B7280] mt-0.5">
+                      Bill in vehicle owner&apos;s name ({jobCard.customerName})
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBillToCompany(true);
+                    setErrorMsg('');
+                  }}
+                  className={`p-3 rounded-xl border text-left transition flex items-start space-x-2.5 cursor-pointer ${
+                    billToCompany
+                      ? 'bg-[#F4F2FF] border-[#6347F5] ring-1 ring-[#6347F5]/20'
+                      : 'bg-white border-[#E5E7EB] hover:bg-[#F8F9FB]'
+                  }`}
+                >
+                  <Building2
+                    className={`w-4 h-4 mt-0.5 flex-shrink-0 ${
+                      billToCompany ? 'text-[#6347F5]' : 'text-[#6B7280]'
+                    }`}
+                  />
+                  <div>
+                    <div className="font-bold text-[#111827]">Bill in Company Name</div>
+                    <div className="text-[11px] text-[#6B7280] mt-0.5">
+                      Add Company Name, VAT/PAN, Address &amp; Phone
+                    </div>
+                  </div>
+                </button>
               </div>
             </div>
 
-            <div>
-              <label className="block font-semibold text-[#0F172A] mb-1">
-                Expected / Preferred Payment Mode
-              </label>
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as NepalPaymentMethod)}
-                className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E2E8F0] rounded-lg font-medium text-[#0F172A] outline-none focus:ring-2 focus:ring-[#2450e6]"
-              >
-                <option value="Fonepay">Fonepay QR</option>
-                <option value="Cash">Cash</option>
-                <option value="NepalPay">NepalPay / connectIPS</option>
-                <option value="Bank Transfer">Bank Transfer / Cheque</option>
-                <option value="eSewa">eSewa</option>
-                <option value="Khalti">Khalti</option>
-              </select>
+            {errorMsg && (
+              <div className="bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] px-3.5 py-2.5 rounded-xl text-xs font-semibold">
+                {errorMsg}
+              </div>
+            )}
+
+            {/* Individual Details OR Company Billing Details */}
+            {billToCompany ? (
+              <div className="bg-white border border-[#E8EBF0] rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between border-b border-[#ECEEF2] pb-2.5">
+                  <div className="flex items-center space-x-1.5 text-[#6347F5] font-bold">
+                    <Building2 className="w-4 h-4" />
+                    <span>Company VAT / PAN Billing Details</span>
+                  </div>
+                  <span className="text-[11px] text-[#6B7280]">
+                    Vehicle Owner: <strong className="text-[#111827]">{jobCard.customerName}</strong>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-[#374151] mb-1.5">
+                      Company Name <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <div className="relative">
+                      <Building2 className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={companyName}
+                        onChange={(e) => setCompanyName(e.target.value)}
+                        placeholder="e.g. Himalayan Traders & Logistics Pvt. Ltd."
+                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#374151] mb-1.5">
+                      Company VAT / PAN Number <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <div className="relative">
+                      <Hash className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={companyPanVat}
+                        onChange={(e) => setCompanyPanVat(e.target.value)}
+                        placeholder="e.g. 601234567"
+                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#374151] mb-1.5">
+                      Company Phone Number <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={companyPhone}
+                        onChange={(e) => setCompanyPhone(e.target.value)}
+                        placeholder="e.g. +977-1-4220192"
+                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-[#374151] mb-1.5">
+                      Company Address <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <div className="relative">
+                      <MapPin className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={companyAddress}
+                        onChange={(e) => setCompanyAddress(e.target.value)}
+                        placeholder="e.g. Durbar Marg, Ward No. 1, Kathmandu, Nepal"
+                        className="w-full pl-8 pr-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white border border-[#E8EBF0] rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="font-bold text-[#111827]">{jobCard.customerName}</div>
+                    <div className="text-[11px] text-[#6B7280] font-mono">{jobCard.customerPhone}</div>
+                  </div>
+                  <span className="px-2.5 py-0.5 bg-[#F8F9FB] border border-[#E5E7EB] text-[#6B7280] rounded-lg text-[10px] font-semibold">
+                    Individual Consumer Bill
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-[#ECEEF2]">
+                  <div>
+                    <label className="block font-semibold text-[#374151] mb-1.5">
+                      Buyer PAN (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={individualPan}
+                      onChange={(e) => setIndividualPan(e.target.value)}
+                      placeholder="Optional 9-digit PAN"
+                      className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-mono text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#374151] mb-1.5">
+                      Address (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={individualAddress}
+                      onChange={(e) => setIndividualAddress(e.target.value)}
+                      placeholder="City / Street address"
+                      className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Discount Option (% or Amount) & Payment Method Preference */}
+            <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-[#374151] mb-1.5 flex items-center space-x-1">
+                  <Percent className="w-3.5 h-3.5 text-[#6347F5]" />
+                  <span>Invoice Discount (% or NPR)</span>
+                </label>
+                <div className="flex items-stretch space-x-1.5">
+                  <div className="inline-flex rounded-xl border border-[#E5E7EB] bg-[#F8F9FB] p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDiscountType('percent');
+                        setDiscountValue((v) => Math.min(100, Math.max(0, v)));
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                        discountType === 'percent'
+                          ? 'bg-[#6347F5] text-white'
+                          : 'text-[#6B7280] hover:text-[#111827]'
+                      }`}
+                    >
+                      %
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDiscountType('amount')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                        discountType === 'amount'
+                          ? 'bg-[#6347F5] text-white'
+                          : 'text-[#6B7280] hover:text-[#111827]'
+                      }`}
+                    >
+                      NPR
+                    </button>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={discountType === 'percent' ? 100 : undefined}
+                    step="any"
+                    value={discountValue === 0 ? '' : discountValue}
+                    onChange={(e) => {
+                      const parsed = parseFloat(e.target.value);
+                      if (isNaN(parsed) || parsed < 0) {
+                        setDiscountValue(0);
+                      } else {
+                        setDiscountValue(discountType === 'percent' ? Math.min(100, parsed) : parsed);
+                      }
+                    }}
+                    placeholder={discountType === 'percent' ? '0%' : '0 NPR'}
+                    className="w-full px-3 py-1.5 bg-white border border-[#E5E7EB] rounded-xl font-mono font-bold text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#374151] mb-1.5">
+                  Expected / Preferred Payment Mode
+                </label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value as NepalPaymentMethod)}
+                  className="w-full px-3 py-2 bg-white border border-[#E5E7EB] rounded-xl font-medium text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
+                >
+                  <option value="Fonepay">Fonepay QR</option>
+                  <option value="Cash">Cash</option>
+                  <option value="NepalPay">NepalPay / connectIPS</option>
+                  <option value="Bank Transfer">Bank Transfer / Cheque</option>
+                  <option value="eSewa">eSewa</option>
+                  <option value="Khalti">Khalti</option>
+                </select>
+              </div>
             </div>
           </div>
 
           {/* Actions */}
-          <div className="flex items-center justify-end space-x-2 pt-3 border-t border-[#E2E8F0]">
+          <div className="flex items-center justify-end space-x-2.5 px-6 py-4 bg-white border-t border-[#ECEEF2] shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-[#E2E8F0] text-[#0F172A] rounded-lg font-semibold hover:bg-[#F1F5F9] transition"
+              className="h-9 px-4 border border-[#E5E7EB] bg-white text-[#374151] rounded-xl font-semibold hover:bg-[#F8F9FB] transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg font-bold flex items-center space-x-1.5 transition"
+              className="h-9 px-5 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl font-semibold flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>Generate Official IRD Tax Invoice</span>

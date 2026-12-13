@@ -1585,141 +1585,157 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
       {/* Create New Support Ticket Modal */}
       {isNewModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          className="fixed inset-0 z-50 bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4"
           onClick={() => setIsNewModalOpen(false)}
         >
           <div
-            className="bg-white rounded-xl border border-[#E2E8F0] w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden shadow-xl"
+            className="bg-white rounded-2xl border border-[#E8EBF0] w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between shrink-0">
-              <div>
-                <h3 className="text-sm font-bold text-[#0F172A]">Create Technical Support Ticket</h3>
-                <p className="text-xs text-[#64748B]">
-                  Generates a tracked reference number, SLA timer, and syncs live to the workshop
-                </p>
+            <div className="bg-white px-6 py-4 border-b border-[#ECEEF2] flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <Headphones className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-[16px] font-bold text-[#111827] tracking-tight leading-tight">
+                    Create Technical Support Ticket
+                  </h3>
+                  <p className="text-xs text-[#6B7280] mt-0.5">
+                    Generates a tracked reference number, SLA timer, and syncs live to the workshop
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsNewModalOpen(false)}
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9]"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateTicket} className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Workshop Tenant</label>
-                <select
-                  value={newTenantSubdomain}
-                  onChange={(e) => setNewTenantSubdomain(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-                >
-                  {tenants.map((t) => (
-                    <option key={t.id} value={t.subdomain}>
-                      {t.companyName} ({t.subdomain}.{APP_ROOT_DOMAIN})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Category</label>
-                  <select
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value as SupportCategory)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-                  >
-                    {SUPPORT_TICKET_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">Priority &amp; SLA</label>
-                  <select
-                    value={newPriority}
-                    onChange={(e) => setNewPriority(e.target.value as SupportPriority)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white"
-                  >
-                    <option value="Critical">Critical (15m SLA)</option>
-                    <option value="High">High (1h SLA)</option>
-                    <option value="Medium">Medium (4h SLA)</option>
-                    <option value="Low">Low (24h SLA)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Subject</label>
-                <input
-                  type="text"
-                  required
-                  value={newSubject}
-                  onChange={(e) => setNewSubject(e.target.value)}
-                  placeholder="Concise summary of the technical issue..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1]"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-[#0F172A] mb-1">Issue Details</label>
-                <textarea
-                  rows={3}
-                  required
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  placeholder="Include error message, invoice/job card number, or reproduction steps..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1]"
-                />
-              </div>
-
-              <div>
-                <input
-                  ref={newTicketFileRef}
-                  type="file"
-                  multiple
-                  accept="image/*,video/*,.pdf,.csv,.json,.txt,.log"
-                  onChange={handleAttachNewTicketFiles}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => newTicketFileRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-[#94A3B8] text-[#475569] hover:border-[#0EA5E9]"
-                >
-                  <Paperclip className="w-3.5 h-3.5 text-[#0284C7]" />
-                  <span>Attach Screenshots / Videos / Logs</span>
-                </button>
-                {newAttachments.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    {newAttachments.map((att) => (
-                      <span
-                        key={att.id}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 border border-sky-200 text-[11px]"
-                      >
-                        {att.name}
-                      </span>
-                    ))}
+            <form onSubmit={handleCreateTicket} className="flex flex-col flex-1 overflow-hidden text-xs">
+              <div className="p-6 overflow-y-auto flex-1 bg-[#F8F9FB]">
+                <div className="bg-white rounded-xl border border-[#E8EBF0] p-4 space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">Workshop Tenant</label>
+                    <select
+                      value={newTenantSubdomain}
+                      onChange={(e) => setNewTenantSubdomain(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                    >
+                      {tenants.map((t) => (
+                        <option key={t.id} value={t.subdomain}>
+                          {t.companyName} ({t.subdomain}.{APP_ROOT_DOMAIN})
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1.5">Category</label>
+                      <select
+                        value={newCategory}
+                        onChange={(e) => setNewCategory(e.target.value as SupportCategory)}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      >
+                        {SUPPORT_TICKET_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#374151] mb-1.5">Priority &amp; SLA</label>
+                      <select
+                        value={newPriority}
+                        onChange={(e) => setNewPriority(e.target.value as SupportPriority)}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                      >
+                        <option value="Critical">Critical (15m SLA)</option>
+                        <option value="High">High (1h SLA)</option>
+                        <option value="Medium">Medium (4h SLA)</option>
+                        <option value="Low">Low (24h SLA)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Subject <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newSubject}
+                      onChange={(e) => setNewSubject(e.target.value)}
+                      placeholder="Concise summary of the technical issue..."
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#374151] mb-1.5">
+                      Issue Details <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <textarea
+                      rows={3}
+                      required
+                      value={newDescription}
+                      onChange={(e) => setNewDescription(e.target.value)}
+                      placeholder="Include error message, invoice/job card number, or reproduction steps..."
+                      className="w-full px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#111827] outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+                    />
+                  </div>
+
+                  <div>
+                    <input
+                      ref={newTicketFileRef}
+                      type="file"
+                      multiple
+                      accept="image/*,video/*,.pdf,.csv,.json,.txt,.log"
+                      onChange={handleAttachNewTicketFiles}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => newTicketFileRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-dashed border-[#D1D5DB] bg-[#F8F9FB] text-[#4B5563] hover:border-[#6347F5] hover:text-[#6347F5] transition cursor-pointer"
+                    >
+                      <Paperclip className="w-3.5 h-3.5 text-[#6347F5]" />
+                      <span>Attach Screenshots / Videos / Logs</span>
+                    </button>
+                    {newAttachments.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {newAttachments.map((att) => (
+                          <span
+                            key={att.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] text-[11px] font-medium"
+                          >
+                            {att.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              <div className="pt-3 border-t border-[#E2E8F0] flex justify-end gap-2">
+              <div className="bg-white border-t border-[#ECEEF2] px-6 py-4 flex items-center justify-end gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsNewModalOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-[#CBD5E1] text-[#475569] font-semibold"
+                  className="h-9 px-4 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#374151] font-semibold transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#2450e6] text-white font-semibold"
+                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white font-semibold shadow-xs transition cursor-pointer"
                 >
                   Create Ticket
                 </button>
@@ -1732,30 +1748,36 @@ export const LiveSupportDesk: React.FC<LiveSupportDeskProps> = ({
       {/* Screenshot Lightbox Preview Modal */}
       {previewImage && (
         <div
-          className="fixed inset-0 z-50 bg-[#0F172A]/80 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={() => setPreviewImage(null)}
         >
           <div
-            className="bg-white rounded-xl border border-[#E2E8F0] max-w-3xl w-full overflow-hidden shadow-2xl"
+            className="bg-white rounded-2xl border border-[#E8EBF0] max-w-4xl w-full overflow-hidden shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#0F172A] truncate">
-                {previewImage.name}
-              </span>
+            <div className="bg-white px-6 py-4 border-b border-[#ECEEF2] flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+                  <ImageIcon className="w-4 h-4" />
+                </div>
+                <span className="text-sm font-bold text-[#111827] truncate">
+                  {previewImage.name}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setPreviewImage(null)}
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-[#F1F5F9]"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
+                aria-label="Close preview"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 bg-[#0F172A]/5 flex items-center justify-center max-h-[80vh] overflow-auto">
+            <div className="p-6 bg-[#F8F9FB] flex items-center justify-center max-h-[80vh] overflow-auto">
               <img
                 src={previewImage.src}
                 alt={previewImage.name}
-                className="max-w-full max-h-[70vh] rounded-lg object-contain"
+                className="max-w-full max-h-[70vh] rounded-xl border border-[#E8EBF0] bg-white object-contain"
               />
             </div>
           </div>

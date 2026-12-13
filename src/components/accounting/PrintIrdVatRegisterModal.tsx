@@ -66,46 +66,49 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
   };
 
   return (
-    <div className="print-modal-root fixed inset-0 z-50 overflow-y-auto bg-[#0F172A]/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6">
-      <div className="bg-[#FFFFFF] w-full max-w-5xl rounded-xl shadow-2xl border border-[#E2E8F0] overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="print-modal-root fixed inset-0 z-50 overflow-y-auto bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6">
+      <div className="bg-white w-full max-w-5xl rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] border border-[#E8EBF0] overflow-hidden flex flex-col max-h-[92vh]">
         {/* Modal Toolbar */}
-        <div className="bg-[#2450e6] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="bg-white border-b border-[#ECEEF2] px-6 py-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-lg bg-[#0EA5E9] flex items-center justify-center text-white">
-              <Printer className="w-4 h-4" />
+            <div className="w-10 h-10 rounded-xl bg-[#F4F2FF] border border-[#E4DEFF] text-[#6347F5] flex items-center justify-center shrink-0">
+              <Printer className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white leading-tight">
+              <h3 className="text-[15px] font-bold text-[#111827] tracking-tight leading-tight">
                 Nepal IRD Statutory VAT Register (Schedule 13 / Form VAT-01)
               </h3>
-              <p className="text-[11px] text-sky-200">
+              <p className="text-xs text-[#6B7280] mt-0.5">
                 Period: {filterMonth === 'All' ? `FY ${fiscalYear} B.S.` : filterMonth}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex bg-white/10 p-1 rounded-lg border border-white/10 text-xs">
+            <div className="flex bg-[#F8F9FB] p-1 rounded-xl border border-[#E5E7EB] text-xs">
               <button
+                type="button"
                 onClick={() => setActiveView('sales')}
-                className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer ${
-                  activeView === 'sales' ? 'bg-white text-[#2450e6] font-semibold' : 'text-white/85 hover:text-white'
+                className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
+                  activeView === 'sales' ? 'bg-white text-[#6347F5] shadow-xs' : 'text-[#6B7280] hover:text-[#111827]'
                 }`}
               >
                 Sales Register
               </button>
               <button
+                type="button"
                 onClick={() => setActiveView('purchase')}
-                className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer ${
-                  activeView === 'purchase' ? 'bg-white text-[#2450e6] font-semibold' : 'text-white/85 hover:text-white'
+                className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
+                  activeView === 'purchase' ? 'bg-white text-[#6347F5] shadow-xs' : 'text-[#6B7280] hover:text-[#111827]'
                 }`}
               >
                 Purchase Register
               </button>
               <button
+                type="button"
                 onClick={() => setActiveView('vat_return')}
-                className={`px-3 py-1.5 rounded-md font-medium transition cursor-pointer ${
-                  activeView === 'vat_return' ? 'bg-white text-[#2450e6] font-semibold' : 'text-white/85 hover:text-white'
+                className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
+                  activeView === 'vat_return' ? 'bg-white text-[#6347F5] shadow-xs' : 'text-[#6B7280] hover:text-[#111827]'
                 }`}
               >
                 VAT Return
@@ -113,24 +116,27 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
             </div>
 
             <button
+              type="button"
               onClick={handlePrint}
-              className="px-4 py-2 bg-white hover:bg-[#EEF2FF] text-[#2450e6] rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer"
+              className="h-9 px-4 bg-[#6347F5] hover:bg-[#5236E0] text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 shadow-xs transition cursor-pointer"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-3.5 h-3.5" />
               <span>Print A4 / PDF</span>
             </button>
 
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 text-white/80 hover:text-white rounded-lg hover:bg-white/10 transition cursor-pointer"
+              aria-label="Close VAT register preview"
+              className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Document Body */}
-        <div className="overflow-y-auto flex-1 bg-[#F1F5F9] p-4 sm:p-6">
+        <div className="overflow-y-auto flex-1 bg-[#F8F9FB] p-4 sm:p-6">
           <div
             ref={printAreaRef}
             className="a4-sheet p-6 sm:p-8 print:p-0 text-[#0F172A] bg-[#FFFFFF] border border-[#E2E8F0] print:border-0 font-sans text-xs"

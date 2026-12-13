@@ -17,11 +17,24 @@ import {
   Headphones,
   Briefcase,
   Lock,
-  ShoppingCart
+  ShoppingCart,
+  FileBarChart2,
+  Search,
+  PanelLeftClose,
+  PanelLeftOpen,
+  BadgeCheck,
 } from 'lucide-react';
 import { UserRole, WorkshopProfile, UserAccount } from '../types';
-import { TenantInfo, hasTenantModule, isIrdBillingMode, TenantModuleKey } from '../services/apiClient';
-import { BrandLogo } from './common/BrandLogo';
+import {
+  TenantInfo,
+  getEnabledReportCategories,
+  hasTenantModule,
+  isIrdBillingMode,
+  TenantModuleKey,
+} from '../services/apiClient';
+import { BrandLogo, BRAND_FAVICON_SRC } from './common/BrandLogo';
+import { canViewReport, resolveReportPermissions } from '../reports/permissions';
+import { REPORT_REGISTRY } from '../reports/registry';
 
 export type TabType =
   | 'dashboard'
@@ -33,6 +46,7 @@ export type TabType =
   | 'purchase'
   | 'customers'
   | 'accounting'
+  | 'reports'
   | 'security_audit_vat'
   | 'trade_reports'
   | 'analytics'
@@ -122,6 +136,13 @@ export const MODULE_SUBTABS: Partial<Record<TabType, NavigationSubTabConfig[]>> 
     { id: 'vat_purchases', label: 'VAT Purchase Register' },
     { id: 'vat_return', label: 'VAT Return Summary' },
   ],
+  reports: [
+    { id: 'finance', label: 'Finance & Accounting' },
+    { id: 'sales', label: 'Sales' },
+    { id: 'purchase', label: 'Purchase' },
+    { id: 'inventory', label: 'Stock (Inventory)' },
+    { id: 'service', label: 'Service (Customer)' },
+  ],
   security_audit_vat: [
     { id: 'rbac', label: 'Role-Based User Rights' },
     { id: 'locks', label: 'Voucher & Auditor Locks' },
@@ -174,6 +195,8 @@ export interface NavigationProps {
   onLogout?: () => void;
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
   isCloudSynced?: boolean;
   onOpenCloudModal?: () => void;
 }
@@ -201,9 +224,12 @@ export const Navigation: React.FC<NavigationProps> = ({
   onLogout,
   isMobileOpen = false,
   onCloseMobile,
+  isCollapsed = false,
+  onToggleCollapse,
   isCloudSynced = true,
   onOpenCloudModal
 }) => {
+  const [navSearch, setNavSearch] = useState('');
   const [expandedModule, setExpandedModule] = useState<TabType | null>(() => {
     const normalized = activeTab === 'admin' ? 'admin_settings' : activeTab;
     return MODULE_SUBTABS[normalized]?.length ? normalized : null;
@@ -292,6 +318,13 @@ export const Navigation: React.FC<NavigationProps> = ({
       allowedRoles: ['Admin', 'Cashier']
     },
     {
+      id: 'reports',
+      label: 'Reports',
+      group: 'Finance & Controls',
+      icon: FileBarChart2,
+      allowedRoles: ['Admin', 'Service Advisor', 'Technician', 'Inventory Manager', 'Cashier']
+    },
+    {
       id: 'security_audit_vat',
       label: 'Security, Audit & VAT',
       group: 'Finance & Controls',
@@ -340,73 +373,143 @@ export const Navigation: React.FC<NavigationProps> = ({
   ];
 
   const irdMode = isIrdBillingMode(activeTenant);
+  const enabledReportCategorySet = new Set(getEnabledReportCategories(activeTenant));
+  const reportPermissions = resolveReportPermissions({ user: currentUser, role: userRole });
+  const permittedReportCategories = new Set(
+    REPORT_REGISTRY.filter(
+      (r) =>
+        r.coverageStatus !== 'blocked' &&
+        enabledReportCategorySet.has(r.category) &&
+        canViewReport(reportPermissions, r)
+    ).map((r) => r.category)
+  );
 
-  const visibleItems = navItems.filter((item) => {
-    if (!item.allowedRoles.includes(userRole)) return false;
+  const hasAnyFinanceModule =
+    irdMode ||
+    hasTenantModule(activeTenant, 'sales_billing') ||
+    hasTenantModule(activeTenant, 'accounting') ||
+    hasTenantModule(activeTenant, 'security_audit_vat') ||
+    hasTenantModule(activeTenant, 'trade_reports') ||
+    hasTenantModule(activeTenant, 'analytics');
 
-    // Invoicing & IRD Tax is ONLY visible for IRD-integrated tenants
-    if (item.id === 'billing') {
-      return irdMode;
-    }
+  const visibleItems = navItems
+    .map((item) =>
+      item.id === 'reports' && !hasAnyFinanceModule
+        ? { ...item, group: 'Operations' as const }
+        : item
+    )
+    .filter((item) => {
+      if (!item.allowedRoles.includes(userRole)) return false;
 
-    if (
-      item.id === 'dashboard' ||
-      item.id === 'jobcards' ||
-      item.id === 'support' ||
-      item.id === 'admin_settings' ||
-      item.id === 'admin'
-    ) {
-      return true;
-    }
+      // Invoicing & IRD Tax is ONLY visible for IRD-integrated tenants
+      if (item.id === 'billing') {
+        return irdMode;
+      }
 
-    // Purchase hub is enabled whenever Sales/Billing or Inventory is enabled
-    if (item.id === 'purchase') {
-      return (
-        hasTenantModule(activeTenant, 'sales_billing') ||
-        hasTenantModule(activeTenant, 'inventory')
-      );
-    }
+      if (item.id === 'reports') {
+        return permittedReportCategories.size > 0;
+      }
 
-    // Core modules (sales_billing, accounting, security_audit_vat, trade_reports, customers, inventory, warranty, analytics)
-    // are available to BOTH Non-IRD and IRD-integrated tenants per their tenant module entitlement!
-    return hasTenantModule(activeTenant, item.id as TenantModuleKey);
-  });
+      if (
+        item.id === 'dashboard' ||
+        item.id === 'jobcards' ||
+        item.id === 'support' ||
+        item.id === 'admin_settings' ||
+        item.id === 'admin'
+      ) {
+        return true;
+      }
+
+      // Purchase finance hub requires Sales & Purchase (`sales_billing`) to be active
+      if (item.id === 'purchase') {
+        return hasTenantModule(activeTenant, 'sales_billing');
+      }
+
+      // Core modules (sales_billing, accounting, security_audit_vat, trade_reports, customers, inventory, warranty, analytics)
+      // are available to BOTH Non-IRD and IRD-integrated tenants strictly per their tenant module entitlement.
+      return hasTenantModule(activeTenant, item.id as TenantModuleKey);
+    });
+
+  const trimmedSearch = navSearch.trim().toLowerCase();
+
+  const getSubTabsForItem = (itemId: TabType): NavigationSubTabConfig[] => {
+    const rawSubTabs = MODULE_SUBTABS[itemId] || [];
+    const resolved =
+      itemId === 'sales_billing'
+        ? rawSubTabs.map((sub) =>
+            sub.id === 'manual_invoices' && irdMode
+              ? { id: 'tax_invoices', label: 'Sales Invoices (IRD)' }
+              : sub
+          )
+        : itemId === 'reports'
+          ? rawSubTabs.filter((sub) =>
+              permittedReportCategories.has(
+                sub.id as 'finance' | 'sales' | 'purchase' | 'inventory' | 'service'
+              )
+            )
+          : rawSubTabs;
+    if (!trimmedSearch) return resolved;
+    return resolved.filter((s) => s.label.toLowerCase().includes(trimmedSearch));
+  };
+
+  const searchFilteredItems = trimmedSearch
+    ? visibleItems.filter((item) => {
+        if (item.label.toLowerCase().includes(trimmedSearch)) return true;
+        return getSubTabsForItem(item.id).length > 0;
+      })
+    : visibleItems;
+
+  const groupLabels: Record<NavItemConfig['group'], string> = {
+    Operations: 'Main',
+    'Finance & Controls': 'Finance & Insights',
+    System: 'System',
+  };
 
   const groupOrder: Array<NavItemConfig['group']> = ['Operations', 'Finance & Controls', 'System'];
   const groupedItems = groupOrder
     .map((group) => ({
       group,
-      items: visibleItems.filter((item) => item.group === group)
+      label: groupLabels[group],
+      items: searchFilteredItems.filter((item) => item.group === group),
     }))
     .filter((section) => section.items.length > 0);
 
-  const getBadgeStyle = (tone: NavItemConfig['badgeTone'], isActive: boolean) => {
-    if (isActive) {
-      return 'bg-white/20 text-white';
+  const getBadgeStyle = (tone: NavItemConfig['badgeTone']) => {
+    if (tone === 'danger' || tone === 'amber') {
+      return 'bg-[#EF4444] text-white';
     }
-    if (tone === 'danger') {
-      return 'bg-red-50 text-[#DC2626] border border-red-200';
-    }
-    if (tone === 'amber') {
-      return 'bg-amber-50 text-[#B45309] border border-amber-200';
-    }
-    return 'bg-[#EEF2FF] text-[#2450e6] border border-[#C7D2FE]';
+    return 'bg-[#F4F2FF] text-[#6347F5] border border-[#E4DEFF]';
   };
 
   const renderSidebarContent = () => (
-    <div className="flex flex-col h-full bg-[#FFFFFF] text-[#0F172A]">
-      {/* Pure White Brand Header for Crisp Logo Visibility */}
-      <div className="px-4 py-4 border-b border-[#E2E8F0] bg-[#FFFFFF]">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0 flex-1 flex items-center">
-            <BrandLogo size="md" className="h-10 sm:h-11 w-auto max-w-full" />
+    <div className="flex flex-col h-full bg-[#FAFAFB] text-[#111827]">
+      {/* Clean Brand Lockup + Top-Docked Collapse Control */}
+      <div className={`relative px-4 py-3.5 border-b border-[#ECEEF2] bg-[#FAFAFB] ${isCollapsed ? 'lg:px-2.5' : ''}`}>
+        <div className="flex items-center justify-between gap-2 min-h-[38px]">
+          <div className={`min-w-0 flex items-center gap-2.5 ${isCollapsed ? 'lg:justify-center lg:w-full' : 'flex-1'}`}>
+            {isCollapsed ? (
+              <div
+                className="hidden lg:flex w-9 h-9 rounded-xl bg-white border border-[#E8EBF0] shadow-[0_1px_2px_rgba(16,24,40,0.06)] items-center justify-center overflow-hidden p-0.5 shrink-0"
+                title="AutoCraft Pro"
+              >
+                <img
+                  src={BRAND_FAVICON_SRC}
+                  alt="AutoCraft Pro"
+                  className="w-full h-full object-cover rounded-lg select-none"
+                  draggable={false}
+                />
+              </div>
+            ) : null}
+            <div className={isCollapsed ? 'lg:hidden' : 'min-w-0'}>
+              <BrandLogo size="sm" className="h-8 sm:h-9 w-auto max-w-[165px]" />
+            </div>
           </div>
 
           {onCloseMobile && (
             <button
               id="sidebar-btn-close-mobile"
               onClick={onCloseMobile}
-              className="lg:hidden p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition self-start"
+              className="lg:hidden p-1.5 rounded-lg text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] transition self-start"
               aria-label="Close navigation menu"
             >
               <X className="w-5 h-5" />
@@ -414,170 +517,248 @@ export const Navigation: React.FC<NavigationProps> = ({
           )}
         </div>
 
-        {/* Fiscal Year & PAN/VAT Metadata Row */}
-        <div className="mt-2.5 pt-2.5 border-t border-[#F1F5F9] text-[11px] text-[#64748B]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate">
-              FY <strong className="text-[#0F172A] font-mono tabular-nums">{profile?.fiscalYear || '2081/82'}</strong>
-            </span>
-            <span className="truncate">
-              PAN <strong className="text-[#0F172A] font-mono tabular-nums">{profile?.panVatNumber || '609812453'}</strong>
-            </span>
+        {/* Consistent Top-Edge Sidebar Collapse / Expand Toggle (Never at Bottom) */}
+        {onToggleCollapse && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            className="hidden lg:inline-flex items-center justify-center w-6 h-6 rounded-md bg-white border border-[#E5E7EB] text-[#6B7280] hover:text-[#6347F5] hover:border-[#C4B5FD] shadow-[0_1px_3px_rgba(16,24,40,0.08)] transition absolute top-5 -right-3 z-50 cursor-pointer"
+            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {isCollapsed ? (
+              <PanelLeftOpen className="w-3.5 h-3.5" />
+            ) : (
+              <PanelLeftClose className="w-3.5 h-3.5" />
+            )}
+          </button>
+        )}
+
+        {/* Live Quick Search Input (Reference Image 2) */}
+        <div className={`mt-3 ${isCollapsed ? 'lg:hidden' : ''}`}>
+          <div className="relative flex items-center">
+            <Search className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-3 pointer-events-none" />
+            <input
+              type="text"
+              value={navSearch}
+              onChange={(e) => setNavSearch(e.target.value)}
+              placeholder="Search menu..."
+              className="w-full h-9 pl-8 pr-10 rounded-lg bg-white border border-[#E5E7EB] text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15 transition"
+            />
+            {navSearch ? (
+              <button
+                type="button"
+                onClick={() => setNavSearch('')}
+                className="absolute right-2.5 text-[#9CA3AF] hover:text-[#374151] cursor-pointer"
+                aria-label="Clear menu search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-[#F3F4F6] border border-[#E5E7EB] text-[10px] font-mono text-[#6B7280] absolute right-2 pointer-events-none">
+                /
+              </kbd>
+            )}
           </div>
         </div>
       </div>
 
-      {/* SAP / Salesforce Grouped ERP Navigation */}
-      <nav className="flex-1 overflow-y-auto px-3 py-3.5 space-y-4 scrollbar-clean">
-        {groupedItems.map((section) => (
-          <div key={section.group} className="space-y-1">
-            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-              {section.group}
-            </p>
-            {section.items.map((item) => {
-              const Icon = item.icon;
-              const isActive =
-                activeTab === item.id || (item.id === 'admin_settings' && activeTab === 'admin');
-              const rawSubTabs = MODULE_SUBTABS[item.id] || [];
-              const subTabs =
-                item.id === 'sales_billing'
-                  ? rawSubTabs.map((sub) =>
-                      sub.id === 'manual_invoices' && irdMode
-                        ? { id: 'tax_invoices', label: 'Sales Invoices (IRD)' }
-                        : sub
-                    )
-                  : rawSubTabs;
-              const hasSubTabs = subTabs.length > 0;
-              const isExpanded = expandedModule === item.id;
-              const currentSubTab = activeSubTabs[item.id] || (subTabs[0]?.id ?? '');
+      {/* Grouped Minimal SaaS Navigation (Reference Image 1 & 2) */}
+      <nav className={`flex-1 overflow-y-auto py-3.5 space-y-5 scrollbar-clean ${isCollapsed ? 'lg:px-2 px-3' : 'px-3'}`}>
+        {groupedItems.length === 0 ? (
+          <div className="px-3 py-6 text-center text-xs text-[#6B7280]">
+            No matching modules found.
+          </div>
+        ) : (
+          groupedItems.map((section) => (
+            <div key={section.group} className="space-y-1">
+              <p
+                className={`px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9CA3AF] ${
+                  isCollapsed ? 'lg:hidden' : ''
+                }`}
+              >
+                {section.label}
+              </p>
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const isActive =
+                  activeTab === item.id || (item.id === 'admin_settings' && activeTab === 'admin');
+                const subTabs = getSubTabsForItem(item.id);
+                const fullSubTabs = MODULE_SUBTABS[item.id] || [];
+                const hasSubTabs = fullSubTabs.length > 0 && (item.id !== 'reports' || subTabs.length > 0);
+                const isExpanded =
+                  !isCollapsed &&
+                  (Boolean(trimmedSearch && subTabs.length > 0) || expandedModule === item.id);
+                const currentSubTab = activeSubTabs[item.id] || (subTabs[0]?.id ?? '');
 
-              return (
-                <div key={item.id} className="space-y-0.5">
-                  <div className="flex items-center gap-1">
-                    <button
-                      id={`sidebar-btn-${item.id}`}
-                      type="button"
-                      onClick={() => {
-                        onTabChange(item.id);
-                        setExpandedModule(hasSubTabs ? item.id : null);
-                        if (onCloseMobile && !hasSubTabs) onCloseMobile();
-                      }}
-                      className={`flex-1 flex items-center justify-between px-3 py-2 rounded-lg text-[13px] transition-colors group text-left cursor-pointer ${
-                        isActive
-                          ? 'bg-[#2450e6] text-white font-semibold shadow-xs'
-                          : 'text-[#334155] hover:text-[#0F172A] hover:bg-[#F1F5F9] font-medium'
-                      }`}
-                    >
-                      <div className="flex items-center space-x-2.5 min-w-0">
-                        <Icon
-                          className={`w-4 h-4 flex-shrink-0 ${
-                            isActive ? 'text-white' : 'text-[#64748B] group-hover:text-[#2450e6]'
-                          }`}
-                        />
-                        <span className="truncate leading-tight">{item.label}</span>
-                      </div>
+                return (
+                  <div key={item.id} className="relative space-y-0.5">
+                    {/* Sleek 3px Left Active Accent Indicator (Reference Image 2) */}
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-3 top-2 bottom-2 w-[3px] rounded-r-full bg-[#6347F5]"
+                      />
+                    )}
 
-                      <div className="flex items-center space-x-1.5 flex-shrink-0 ml-2">
-                        {typeof item.badge === 'number' && item.badge > 0 && (
-                          <span
-                            className={`text-[10px] min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded font-mono tabular-nums font-semibold ${getBadgeStyle(
-                              item.badgeTone,
-                              isActive
-                            )}`}
-                          >
-                            {item.badge}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-
-                    {hasSubTabs && (
+                    <div className="flex items-center gap-0.5">
                       <button
+                        id={`sidebar-btn-${item.id}`}
                         type="button"
-                        onClick={() => toggleModuleExpand(item.id)}
-                        aria-label={`Toggle ${item.label} sub-tabs`}
-                        className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                        title={isCollapsed ? item.label : undefined}
+                        onClick={() => {
+                          onTabChange(item.id);
+                          if (!isCollapsed) {
+                            setExpandedModule(hasSubTabs ? item.id : null);
+                          }
+                          if (onCloseMobile && !hasSubTabs) onCloseMobile();
+                        }}
+                        className={`flex-1 flex items-center ${
+                          isCollapsed ? 'lg:justify-center lg:px-2' : 'justify-between px-2.5'
+                        } py-2 rounded-lg text-[13px] transition-all group text-left cursor-pointer ${
                           isActive
-                            ? 'text-[#2450e6] bg-[#EEF2FF] hover:bg-[#E0E7FF]'
-                            : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]'
+                            ? 'bg-[#FFFFFF] text-[#111827] font-semibold border border-[#E6E8EE] shadow-[0_1px_2px_rgba(16,24,40,0.05)]'
+                            : 'text-[#4B5563] hover:text-[#111827] hover:bg-white/75 border border-transparent font-medium'
                         }`}
                       >
-                        {isExpanded ? (
-                          <ChevronDown className="w-4 h-4" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4" />
-                        )}
+                        <div className={`flex items-center min-w-0 ${isCollapsed ? 'lg:justify-center' : 'space-x-2.5'}`}>
+                          <Icon
+                            className={`w-[17px] h-[17px] flex-shrink-0 transition-colors ${
+                              isActive
+                                ? 'text-[#6347F5]'
+                                : 'text-[#6B7280] group-hover:text-[#111827]'
+                            }`}
+                          />
+                          <span className={`truncate leading-tight ${isCollapsed ? 'lg:hidden' : ''}`}>
+                            {item.label}
+                          </span>
+                        </div>
+
+                        <div
+                          className={`flex items-center space-x-1.5 flex-shrink-0 ml-2 ${
+                            isCollapsed ? 'lg:hidden' : ''
+                          }`}
+                        >
+                          {typeof item.badge === 'number' && item.badge > 0 && (
+                            <span
+                              className={`text-[10px] min-w-[19px] h-[19px] px-1.5 flex items-center justify-center rounded-full font-mono tabular-nums font-semibold ${getBadgeStyle(
+                                item.badgeTone
+                              )}`}
+                            >
+                              {item.badge}
+                            </span>
+                          )}
+                          {hasSubTabs && !isCollapsed && (
+                            <span
+                              role="button"
+                              tabIndex={-1}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleModuleExpand(item.id);
+                              }}
+                              aria-label={`Toggle ${item.label} sub-tabs`}
+                              className="p-0.5 rounded text-[#9CA3AF] hover:text-[#111827] transition"
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              )}
+                            </span>
+                          )}
+                        </div>
                       </button>
+                    </div>
+
+                    {hasSubTabs && isExpanded && (
+                      <div className="ml-4 pl-3 border-l border-[#E5E7EB] py-1 space-y-0.5">
+                        {(trimmedSearch ? subTabs : getSubTabsForItem(item.id)).map((sub) => {
+                          const isSubActive = isActive && currentSubTab === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              onClick={() => {
+                                setExpandedModule(item.id);
+                                if (onSelectSubTab) {
+                                  onSelectSubTab(item.id, sub.id);
+                                } else {
+                                  onTabChange(item.id);
+                                }
+                                if (onCloseMobile) onCloseMobile();
+                              }}
+                              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] leading-snug text-left transition-colors cursor-pointer ${
+                                isSubActive
+                                  ? 'bg-[#F4F2FF] text-[#6347F5] font-semibold'
+                                  : 'text-[#6B7280] hover:text-[#111827] hover:bg-white/80 font-medium'
+                              }`}
+                            >
+                              <span className="truncate">{sub.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
-
-                  {hasSubTabs && isExpanded && (
-                    <div className="ml-3.5 pl-3 border-l-2 border-[#E2E8F0] py-1.5 space-y-1">
-                      {subTabs.map((sub) => {
-                        const isSubActive = isActive && currentSubTab === sub.id;
-                        return (
-                          <button
-                            key={sub.id}
-                            type="button"
-                            onClick={() => {
-                              setExpandedModule(item.id);
-                              if (onSelectSubTab) {
-                                onSelectSubTab(item.id, sub.id);
-                              } else {
-                                onTabChange(item.id);
-                              }
-                              if (onCloseMobile) onCloseMobile();
-                            }}
-                            className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13.5px] leading-snug text-left transition-colors cursor-pointer ${
-                              isSubActive
-                                ? 'bg-[#EEF2FF] text-[#2450e6] font-semibold'
-                                : 'text-[#334155] hover:text-[#0F172A] hover:bg-[#F8FAFC] font-medium'
-                            }`}
-                          >
-                            <span className="truncate flex items-center gap-2.5">
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                  isSubActive ? 'bg-[#2450e6]' : 'bg-[#94A3B8]'
-                                }`}
-                              />
-                              <span className="truncate">{sub.label}</span>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        ))}
+                );
+              })}
+            </div>
+          ))
+        )}
       </nav>
 
-      {/* Clean Light Footer for User Profile & Cloud Sync */}
-      <div className="p-3 border-t border-[#E2E8F0] space-y-2 bg-[#F8FAFC]">
+      {/* Pinned Clean User Profile & Sync Footer (Reference Image 1 & 2) */}
+      <div className={`p-3 border-t border-[#ECEEF2] bg-[#FAFAFB] space-y-2 ${isCollapsed ? 'lg:px-2' : ''}`}>
+        {onOpenCloudModal && !isCollapsed && (
+          <button
+            id="sidebar-btn-cloud-sync"
+            onClick={onOpenCloudModal}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] text-[#4B5563] hover:text-[#111827] hover:bg-white border border-transparent hover:border-[#E8EBF0] transition cursor-pointer"
+          >
+            <div className="flex items-center space-x-2 min-w-0">
+              <Cloud className={`w-3.5 h-3.5 shrink-0 ${isCloudSynced ? 'text-[#16A34A]' : 'text-[#F97316]'}`} />
+              <span className="font-medium truncate">
+                FY <span className="font-mono tabular-nums">{profile?.fiscalYear || '2081/82'}</span> · {isCloudSynced ? 'Synced' : 'Pending'}
+              </span>
+            </div>
+            <span className="text-[11px] text-[#6347F5] font-semibold shrink-0">Backup</span>
+          </button>
+        )}
+
         {currentUser && (
-          <div className="flex items-center justify-between p-2 rounded-lg bg-[#FFFFFF] border border-[#E2E8F0]">
-            <div className="flex items-center space-x-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#EEF2FF] text-[#2450e6] border border-[#C7D2FE] flex items-center justify-center font-semibold text-xs uppercase flex-shrink-0">
-                {currentUser.name.slice(0, 2)}
+          <div
+            className={`flex items-center ${
+              isCollapsed ? 'lg:justify-center lg:p-1.5' : 'justify-between p-2'
+            } rounded-xl bg-white border border-[#E8EBF0] shadow-[0_1px_2px_rgba(16,24,40,0.03)]`}
+          >
+            <div className={`flex items-center min-w-0 ${isCollapsed ? 'lg:justify-center' : 'space-x-2.5'}`}>
+              <div className="relative w-8 h-8 rounded-full bg-gradient-to-br from-[#6347F5] to-[#8B74F9] text-white flex items-center justify-center font-bold text-[11px] uppercase flex-shrink-0">
+                {currentUser.name
+                  .split(' ')
+                  .map((p) => p[0])
+                  .join('')
+                  .slice(0, 2)}
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold truncate leading-tight text-[#0F172A]">
-                  {currentUser.name}
-                </p>
-                <p className="text-[11px] text-[#64748B] truncate mt-0.5">
+              <div className={`min-w-0 ${isCollapsed ? 'lg:hidden' : ''}`}>
+                <div className="flex items-center gap-1">
+                  <p className="text-xs font-semibold truncate leading-tight text-[#111827]">
+                    {currentUser.name}
+                  </p>
+                  <BadgeCheck className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />
+                </div>
+                <p className="text-[11px] text-[#6B7280] truncate mt-0.5">
                   {currentUser.role}
                 </p>
               </div>
             </div>
 
-            {onLogout && (
+            {onLogout && !isCollapsed && (
               <button
                 id="sidebar-btn-logout"
                 onClick={onLogout}
-                className="p-1.5 text-[#64748B] hover:text-[#DC2626] hover:bg-red-50 rounded-md transition cursor-pointer"
+                className="p-1.5 text-[#6B7280] hover:text-[#EF4444] hover:bg-rose-50 rounded-lg transition cursor-pointer shrink-0"
                 title="Log Out of System"
+                aria-label="Log Out of System"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -585,17 +766,16 @@ export const Navigation: React.FC<NavigationProps> = ({
           </div>
         )}
 
-        {onOpenCloudModal && (
+        {onLogout && isCollapsed && (
           <button
-            id="sidebar-btn-cloud-sync"
-            onClick={onOpenCloudModal}
-            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] text-[#475569] hover:text-[#0F172A] hover:bg-[#FFFFFF] border border-transparent hover:border-[#E2E8F0] transition cursor-pointer"
+            id="sidebar-btn-logout-collapsed"
+            type="button"
+            onClick={onLogout}
+            className="hidden lg:flex w-full items-center justify-center py-2 rounded-lg text-[#6B7280] hover:text-[#EF4444] hover:bg-rose-50 transition cursor-pointer"
+            title="Log Out of System"
+            aria-label="Log Out of System"
           >
-            <div className="flex items-center space-x-2">
-              <Cloud className={`w-3.5 h-3.5 ${isCloudSynced ? 'text-[#16A34A]' : 'text-[#F59E0B]'}`} />
-              <span className="font-medium">{isCloudSynced ? 'Data Synced' : 'Sync Pending'}</span>
-            </div>
-            <span className="text-[11px] text-[#2450e6] font-semibold">Backup</span>
+            <LogOut className="w-4 h-4" />
           </button>
         )}
       </div>
@@ -607,7 +787,7 @@ export const Navigation: React.FC<NavigationProps> = ({
       {isMobileOpen && (
         <div
           id="sidebar-mobile-backdrop"
-          className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-xs z-40 lg:hidden transition-opacity print:hidden"
+          className="fixed inset-0 bg-[#111827]/40 backdrop-blur-[1px] z-40 lg:hidden transition-opacity print:hidden"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
@@ -615,7 +795,9 @@ export const Navigation: React.FC<NavigationProps> = ({
 
       <aside
         id="app-fixed-sidebar"
-        className={`fixed top-0 left-0 bottom-0 z-40 w-64 xl:w-72 bg-[#FFFFFF] border-r border-[#E2E8F0] flex flex-col select-none transition-transform duration-200 ease-in-out print:hidden ${
+        className={`fixed top-0 left-0 bottom-0 z-40 ${
+          isCollapsed ? 'w-64 lg:w-[76px]' : 'w-64 xl:w-[264px]'
+        } bg-[#FAFAFB] border-r border-[#ECEEF2] flex flex-col select-none transition-all duration-200 ease-in-out print:hidden ${
           isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >

@@ -56,6 +56,8 @@ import { formatNPR, printElement } from '../../utils/printDocument';
 import { EstimateBillData } from './PrintEstimateBillModal';
 import { SalesPurchaseExtrasPanel } from './SalesPurchaseExtrasPanel';
 import { FinancialAccountSelector } from '../common/FinancialAccountSelector';
+import { RecordLockBanner } from '../common/RecordLockBanner';
+import { useWorkspaceRecordLock } from '../../context/ConcurrencyContext';
 import {
   computeCustomerSubLedgerBalance,
   computeDocumentOutstanding,
@@ -330,6 +332,50 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [printReturnRecord, setPrintReturnRecord] = useState<ManualSalesReturnRecord | null>(null);
   const returnPrintRef = useRef<HTMLDivElement>(null);
+
+  const activeLockedManualInv =
+    showManualModal && editingManualInvoice
+      ? editingManualInvoice
+      : collectTargetInv || null;
+
+  const manualInvoiceLock = useWorkspaceRecordLock({
+    recordType: 'manual_invoice',
+    recordId: activeLockedManualInv?.id,
+    recordLabel: activeLockedManualInv
+      ? `${activeLockedManualInv.erpSalesId} (${activeLockedManualInv.customerName})`
+      : '',
+    enabled: Boolean(activeLockedManualInv),
+  });
+
+  const liveEditingManualInv = useMemo(
+    () =>
+      editingManualInvoice
+        ? manualInvoices.find((m) => m.id === editingManualInvoice.id) || null
+        : null,
+    [editingManualInvoice, manualInvoices]
+  );
+
+  const isStaleEditingManualInv = Boolean(
+    showManualModal &&
+      editingManualInvoice &&
+      liveEditingManualInv &&
+      (liveEditingManualInv.version ?? 0) > (editingManualInvoice.version ?? 0)
+  );
+
+  const liveCollectTargetInv = useMemo(
+    () =>
+      collectTargetInv
+        ? manualInvoices.find((m) => m.id === collectTargetInv.id) || null
+        : null,
+    [collectTargetInv, manualInvoices]
+  );
+
+  const isStaleCollectTargetInv = Boolean(
+    collectTargetInv &&
+      liveCollectTargetInv &&
+      ((liveCollectTargetInv.version ?? 0) > (collectTargetInv.version ?? 0) ||
+        Math.abs((liveCollectTargetInv.balanceDue ?? 0) - (collectTargetInv.balanceDue ?? 0)) > 0.01)
+  );
 
   // Manual Invoice Form State
   const [mErpSalesId, setMErpSalesId] = useState('');
@@ -2613,27 +2659,49 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
       {/* MODAL: ADD / EDIT MANUAL INVOICE REGISTER                    */}
       {/* ============================================================ */}
       {showManualModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl shadow-2xl border border-[#E2E8F0] w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] border border-[#E8EBF0] w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-[#0F172A]">
+                <h3 className="text-[16px] font-bold text-[#111827]">
                   {editingManualInvoice ? 'Edit Manual Invoice Entry' : 'Log Physical Invoice in Manual Register'}
                 </h3>
-                <p className="text-xs text-[#64748B]">
+                <p className="text-xs text-[#6B7280] mt-0.5">
                   Records your pre-printed / physical bill for ERP tracking. Does not generate an electronic IRD tax invoice.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowManualModal(false)}
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveManualInvoice} className="overflow-y-auto p-5 space-y-4 text-xs">
+            <form onSubmit={handleSaveManualInvoice} className="overflow-y-auto p-6 space-y-4 bg-[#F8F9FB] text-xs">
+              {editingManualInvoice && (
+                <RecordLockBanner
+                  isLockedByOther={manualInvoiceLock.isLockedByOther}
+                  lockHolder={manualInvoiceLock.lockHolder}
+                  canTakeOver={manualInvoiceLock.canTakeOver}
+                  onTakeOver={manualInvoiceLock.takeOverLock}
+                  isStaleVersion={isStaleEditingManualInv}
+                  staleModifiedBy={liveEditingManualInv?.lastModifiedBy}
+                  staleModifiedByRole={liveEditingManualInv?.lastModifiedByRole}
+                  onReloadLatest={
+                    liveEditingManualInv
+                      ? () => {
+                          setEditingManualInvoice(liveEditingManualInv);
+                          setMPhysicalNo(liveEditingManualInv.physicalInvoiceNumber);
+                          setMDate(liveEditingManualInv.invoiceDate);
+                          setMCustomerName(liveEditingManualInv.customerName);
+                          setMNotes(liveEditingManualInv.notes || '');
+                        }
+                      : undefined
+                  }
+                />
+              )}
               {mFormError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-semibold flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -2957,7 +3025,11 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#0B2F49] text-white font-semibold"
+                  disabled={
+                    Boolean(editingManualInvoice) &&
+                    (manualInvoiceLock.isLockedByOther || isStaleEditingManualInv)
+                  }
+                  className="px-5 py-2 rounded-lg bg-[#2450e6] hover:bg-[#0B2F49] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold"
                 >
                   {editingManualInvoice ? 'Update Register Entry' : 'Save to Manual Invoice Register'}
                 </button>
@@ -2971,23 +3043,23 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
       {/* MODAL: CREATE ESTIMATE / QUOTATION                           */}
       {/* ============================================================ */}
       {showEstimateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl shadow-2xl border border-[#E2E8F0] w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] border border-[#E8EBF0] w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-[#0F172A]">Prepare Estimate / Quotation (VAT Included)</h3>
-                <p className="text-xs text-[#64748B]">Build a customer estimate from a Job Card or spare parts catalog.</p>
+                <h3 className="text-[16px] font-bold text-[#111827]">Prepare Estimate / Quotation (VAT Included)</h3>
+                <p className="text-xs text-[#6B7280] mt-0.5">Build a customer estimate from a Job Card or spare parts catalog.</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowEstimateModal(false)}
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveEstimate} className="overflow-y-auto p-5 space-y-4 text-xs">
+            <form onSubmit={handleSaveEstimate} className="overflow-y-auto p-6 space-y-4 bg-[#F8F9FB] text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-[#334155] mb-1">Import from Job Card (Optional)</label>
@@ -3230,33 +3302,50 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
       {/* MODAL: COLLECT PAYMENT                                       */}
       {/* ============================================================ */}
       {collectTargetInv && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl shadow-2xl border border-[#E2E8F0] w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] border border-[#E8EBF0] w-full max-w-lg overflow-hidden">
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-[#0F172A]">Collect Payment</h3>
-                <p className="text-xs text-[#64748B] font-mono">
+                <h3 className="text-[16px] font-bold text-[#111827]">Collect Payment</h3>
+                <p className="text-xs text-[#6B7280] font-mono mt-0.5">
                   {collectTargetInv.erpSalesId} · Bill #{collectTargetInv.physicalInvoiceNumber}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCollectTargetInv(null)}
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100"
+                className="w-8 h-8 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitPayment} className="p-5 space-y-3.5 text-xs">
-              <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex justify-between">
+            <form onSubmit={handleSubmitPayment} className="p-6 space-y-4 bg-[#F8F9FB] text-xs">
+              <RecordLockBanner
+                isLockedByOther={manualInvoiceLock.isLockedByOther}
+                lockHolder={manualInvoiceLock.lockHolder}
+                canTakeOver={manualInvoiceLock.canTakeOver}
+                onTakeOver={manualInvoiceLock.takeOverLock}
+                isStaleVersion={isStaleCollectTargetInv}
+                staleModifiedBy={liveCollectTargetInv?.lastModifiedBy}
+                staleModifiedByRole={liveCollectTargetInv?.lastModifiedByRole}
+                onReloadLatest={
+                  liveCollectTargetInv
+                    ? () => {
+                        setCollectTargetInv(liveCollectTargetInv);
+                        setPayAmount(String(liveCollectTargetInv.balanceDue));
+                      }
+                    : undefined
+                }
+              />
+              <div className="p-3.5 rounded-xl bg-white border border-[#E8EBF0] flex justify-between">
                 <div>
-                  <p className="text-[#64748B]">Customer</p>
-                  <p className="font-bold text-[#0F172A]">{collectTargetInv.customerName}</p>
+                  <p className="text-[#6B7280]">Customer</p>
+                  <p className="font-bold text-[#111827]">{collectTargetInv.customerName}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[#64748B]">Balance Due</p>
-                  <p className="font-mono font-bold text-rose-600 text-sm">
+                  <p className="text-[#6B7280]">Balance Due</p>
+                  <p className="font-mono font-bold text-[#DC2626] text-sm tabular-nums">
                     NPR {formatNPR(collectTargetInv.balanceDue)}
                   </p>
                 </div>
@@ -3264,7 +3353,7 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-[#334155] mb-1">Amount Received (NPR) *</label>
+                  <label className="block font-semibold text-[#374151] mb-1.5">Amount Received (NPR) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -3272,34 +3361,34 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
                     max={collectTargetInv.balanceDue}
                     value={payAmount}
                     onChange={(e) => setPayAmount(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] font-mono font-bold"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white font-mono font-bold outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#334155] mb-1">Payment Date</label>
+                  <label className="block font-semibold text-[#374151] mb-1.5">Payment Date</label>
                   <input
                     type="date"
                     value={payDate}
                     onChange={(e) => setPayDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1]"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                     required
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-[#334155] mb-1">Payment Method</label>
+                <label className="block font-semibold text-[#374151] mb-1.5">Payment Method</label>
                 <div className="grid grid-cols-4 gap-2">
                   {(['Cash', 'Bank', 'QR', 'Credit'] as SalesCollectionMethod[]).map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => setPayMethod(m)}
-                      className={`py-2 rounded-lg font-semibold border transition ${
+                      className={`py-2 rounded-xl font-semibold border transition cursor-pointer ${
                         payMethod === m
-                          ? 'bg-[#2450e6] text-white border-[#2450e6]'
-                          : 'bg-white text-[#475569] border-[#CBD5E1] hover:bg-slate-50'
+                          ? 'bg-[#6347F5] text-white border-[#6347F5] shadow-xs'
+                          : 'bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F8F9FB]'
                       }`}
                     >
                       {m}
@@ -3309,38 +3398,39 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-[#334155] mb-1">Transaction / QR / Cheque Ref</label>
+                <label className="block font-semibold text-[#374151] mb-1.5">Transaction / QR / Cheque Ref</label>
                 <input
                   type="text"
                   value={payRef}
                   onChange={(e) => setPayRef(e.target.value)}
                   placeholder="e.g. Fonepay-982341 / Bank Deposit Slip"
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-[#334155] mb-1">Notes</label>
+                <label className="block font-semibold text-[#374151] mb-1.5">Notes</label>
                 <input
                   type="text"
                   value={payNotes}
                   onChange={(e) => setPayNotes(e.target.value)}
                   placeholder="Optional payment note"
-                  className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white outline-none focus:border-[#6347F5] focus:ring-2 focus:ring-[#6347F5]/15"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+              <div className="flex justify-end gap-2.5 pt-4 border-t border-[#ECEEF2]">
                 <button
                   type="button"
                   onClick={() => setCollectTargetInv(null)}
-                  className="px-4 py-2 rounded-lg border border-[#CBD5E1] text-[#475569] font-semibold"
+                  className="h-9 px-4 rounded-xl border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F8F9FB] font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                  disabled={manualInvoiceLock.isLockedByOther || isStaleCollectTargetInv}
+                  className="h-9 px-5 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold shadow-xs cursor-pointer"
                 >
                   Confirm Payment
                 </button>
@@ -3354,23 +3444,23 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
       {/* MODAL: RECORD SALES RETURN / MANUAL CREDIT NOTE              */}
       {/* ============================================================ */}
       {showReturnModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl shadow-2xl border border-[#E2E8F0] w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] border border-[#E8EBF0] w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-[#0F172A]">Record Sales Return / Manual Credit Note</h3>
-                <p className="text-xs text-[#64748B]">Audited Non-IRD return, cancellation, or billing adjustment record.</p>
+                <h3 className="text-[16px] font-bold text-[#111827]">Record Sales Return / Manual Credit Note</h3>
+                <p className="text-xs text-[#6B7280] mt-0.5">Audited Non-IRD return, cancellation, or billing adjustment record.</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowReturnModal(false)}
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100"
+                className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer shrink-0"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitSalesReturn} className="overflow-y-auto p-5 space-y-3.5 text-xs">
+            <form onSubmit={handleSubmitSalesReturn} className="overflow-y-auto p-6 space-y-4 bg-[#F8F9FB] text-xs">
               {retError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
                   {retError}
@@ -3571,44 +3661,44 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
       {/* MODAL: ATTACHMENT PREVIEW                                    */}
       {/* ============================================================ */}
       {previewAttachmentInv && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/70 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl shadow-2xl border border-[#E2E8F0] w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] border border-[#E8EBF0] w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-[#0F172A]">
+                <h3 className="text-[15px] font-bold text-[#111827]">
                   Scanned Invoice Attachment — {previewAttachmentInv.erpSalesId}
                 </h3>
-                <p className="text-xs text-[#64748B] font-mono">
+                <p className="text-xs text-[#6B7280] font-mono mt-0.5">
                   Physical Invoice #{previewAttachmentInv.physicalInvoiceNumber} · {previewAttachmentInv.attachmentName}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewAttachmentInv(null)}
-                className="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100"
+                className="w-8 h-8 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 overflow-y-auto flex-1 bg-[#F8FAFC] flex items-center justify-center">
+            <div className="p-6 overflow-y-auto flex-1 bg-[#F8F9FB] flex items-center justify-center">
               {previewAttachmentInv.attachmentDataUrl &&
               previewAttachmentInv.attachmentMimeType?.startsWith('image/') ? (
                 <img
                   src={previewAttachmentInv.attachmentDataUrl}
                   alt={previewAttachmentInv.attachmentName || 'Scanned physical invoice'}
-                  className="max-w-full max-h-[68vh] rounded-lg border border-[#E2E8F0] shadow-xs"
+                  className="max-w-full max-h-[68vh] rounded-xl border border-[#E8EBF0]"
                 />
               ) : previewAttachmentInv.attachmentDataUrl &&
                 previewAttachmentInv.attachmentMimeType === 'application/pdf' ? (
                 <iframe
                   src={previewAttachmentInv.attachmentDataUrl}
                   title="Scanned PDF Invoice"
-                  className="w-full h-[65vh] rounded-lg border border-[#E2E8F0]"
+                  className="w-full h-[65vh] rounded-xl border border-[#E8EBF0]"
                 />
               ) : (
-                <div className="text-center py-10 space-y-2 text-xs text-[#64748B]">
-                  <Eye className="w-8 h-8 mx-auto text-[#94A3B8]" />
-                  <p className="font-semibold text-[#0F172A]">{previewAttachmentInv.attachmentName}</p>
+                <div className="text-center py-10 space-y-2 text-xs text-[#6B7280]">
+                  <Eye className="w-8 h-8 mx-auto text-[#9CA3AF]" />
+                  <p className="font-semibold text-[#111827]">{previewAttachmentInv.attachmentName}</p>
                   <p>File reference recorded in the Manual Invoice Register. Upload a scan image to preview inline.</p>
                 </div>
               )}
@@ -3621,31 +3711,31 @@ export const SalesBillingModule: React.FC<SalesBillingModuleProps> = ({
       {/* MODAL: PRINTABLE NON-IRD RETURN / CREDIT NOTE SLIP           */}
       {/* ============================================================ */}
       {printReturnRecord && (
-        <div className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/65 p-4">
-          <div className="bg-white rounded-xl shadow-2xl border border-[#E2E8F0] max-w-xl w-full overflow-hidden">
-            <div className="print:hidden px-5 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between">
-              <span className="text-xs font-bold text-[#0F172A] font-mono">
+        <div className="print-modal-root fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4">
+          <div className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] border border-[#E8EBF0] max-w-2xl w-full overflow-hidden">
+            <div className="print:hidden px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
+              <span className="text-sm font-bold text-[#111827] font-mono">
                 Return Voucher #{printReturnRecord.returnNumber}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => printElement(returnPrintRef.current, `Return-${printReturnRecord.returnNumber}`)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold"
+                  className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl bg-[#6347F5] hover:bg-[#5236E0] text-white text-xs font-semibold shadow-xs cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" /> Print
                 </button>
                 <button
                   type="button"
                   onClick={() => setPrintReturnRecord(null)}
-                  className="p-1.5 rounded-lg text-[#64748B] hover:bg-slate-100"
+                  className="w-9 h-9 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FB] text-[#6B7280] hover:text-[#111827] flex items-center justify-center transition cursor-pointer"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="p-6 bg-[#F8FAFC]">
+            <div className="p-6 bg-[#F8F9FB]">
               <div ref={returnPrintRef} className="bg-white p-6 border border-[#E2E8F0] text-xs space-y-4">
                 <div className="text-center border-b-2 border-slate-900 pb-3">
                   <h2 className="text-base font-black uppercase text-slate-900">
