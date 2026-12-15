@@ -354,9 +354,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-[#6B7280] mt-0.5">
-                {isIrdMode
-                  ? 'Procure replacement spare parts, fluids, and filters with Nepal IRD 13% VAT'
-                  : 'Procure replacement spare parts, fluids, and filters with 13% VAT'}
+                Operational stock replenishment order (Non-IRD &mdash; enter supplier tax bills in Purchase &rarr; Purchase Bills for IRD Input VAT)
               </p>
             </div>
           </div>
@@ -388,9 +386,9 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
           <div className="p-3.5 bg-[#EEF2FF] border border-[#C7D2FE] rounded-xl flex items-start gap-2.5 text-[#374151]">
             <Package className="w-4 h-4 text-[#2450e6] shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-[#111827]">Inventory Stock Accounting Rule</p>
+              <p className="font-semibold text-[#111827]">Stock Procurement Rule (Non-IRD Document)</p>
               <p className="text-[11px] text-[#6B7280] mt-0.5">
-                Creating or saving a Purchase Order as <strong>Draft</strong>, <strong>Pending</strong>, or <strong>Ordered</strong> does <u>NOT</u> increase stock levels. Inventory stock increases only when spare parts are physically checked and marked as <strong>&ldquo;Received&rdquo;</strong>.
+                Purchase Orders are operational stock orders and are <u>NOT</u> linked to IRD VAT registers. Stock increases only when marked <strong>&ldquo;Received&rdquo;</strong>. To claim 13% Input Tax Credit in the Purchase Book, enter the supplier&apos;s actual tax invoice under <strong>Purchase &rarr; Purchase Bills</strong>.
               </p>
             </div>
           </div>

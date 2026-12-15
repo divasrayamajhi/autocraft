@@ -47,6 +47,7 @@ import { PaginationBar } from '../common/PaginationBar';
 import {
   formatAccountingNPR,
   isCreditNoteInvoice,
+  isEnteredPurchaseBill,
   isInvoiceSyncedToCbms,
   isPurchaseOrderItcEligible,
   round2,
@@ -243,8 +244,22 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
 
   const monthScopedPurchases = useMemo(() => {
     if (filterMonth === 'All') return purchaseOrders;
-    return purchaseOrders.filter((po) => (po.date || '').startsWith(filterMonth));
+    return purchaseOrders.filter((po) => (po.supplierInvoiceDate || po.date || '').startsWith(filterMonth));
   }, [purchaseOrders, filterMonth]);
+
+  // ONLY entered Supplier Purchase Bills belong in the IRD Statutory Purchase Book (Stock POs are excluded)
+  const monthScopedPurchaseBills = useMemo(
+    () => monthScopedPurchases.filter((po) => isEnteredPurchaseBill(po)),
+    [monthScopedPurchases]
+  );
+
+  const unbilledStockPosCount = useMemo(
+    () =>
+      monthScopedPurchases.filter(
+        (po) => !isEnteredPurchaseBill(po) && po.status !== 'Cancelled'
+      ).length,
+    [monthScopedPurchases]
+  );
 
   // Filtered Sales Invoices (search + month)
   const filteredInvoices = useMemo(() => {
@@ -260,18 +275,20 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
     });
   }, [monthScopedInvoices, searchQuery]);
 
-  // Filtered Purchase Orders (search + month)
+  // Filtered Supplier Purchase Bills (search + month) — strictly excludes non-IRD Stock Purchase Orders
   const filteredPurchases = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return monthScopedPurchases.filter((po) => {
+    return monthScopedPurchaseBills.filter((po) => {
       if (!q) return true;
       return (
+        (po.billNumber || '').toLowerCase().includes(q) ||
         (po.poNumber || '').toLowerCase().includes(q) ||
+        (po.linkedPoNumber || '').toLowerCase().includes(q) ||
         (po.supplierName || '').toLowerCase().includes(q) ||
         (po.supplierPanVat || '').toLowerCase().includes(q)
       );
     });
-  }, [monthScopedPurchases, searchQuery]);
+  }, [monthScopedPurchaseBills, searchQuery]);
 
   // Filtered GL Accounts
   const filteredGlAccounts = useMemo(() => {
@@ -738,20 +755,31 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
   };
 
   const exportPurchaseBookCsv = () => {
-    const headers = ['Date', 'PO / Bill #', 'Supplier Name', 'Supplier PAN', 'Total Purchase (NPR)', 'Exempt', 'Taxable Purchase', '13% Input VAT', 'Status', 'ITC Eligible'];
+    const headers = [
+      'Supplier Invoice Date',
+      'Supplier Tax Bill #',
+      'Linked Stock PO',
+      'Supplier Name',
+      'Supplier PAN',
+      'Total Bill (NPR)',
+      'Exempt',
+      'Taxable Purchase',
+      '13% Input VAT (ITC)',
+      'ITC Eligibility',
+    ];
     const rows = filteredPurchases.map((po) => {
       const eligible = isPurchaseOrderItcEligible(po);
       return [
-        po.date,
-        po.poNumber,
+        po.supplierInvoiceDate || po.date,
+        po.billNumber || po.poNumber,
+        po.linkedPoNumber || '',
         `"${po.supplierName.replace(/"/g, '""')}"`,
         po.supplierPanVat || '',
         po.totalAmount ?? 0,
         0,
         po.taxableAmount ?? po.subtotal ?? 0,
         eligible ? (po.vatTotal ?? 0) : 0,
-        po.status,
-        eligible ? 'Claimable' : 'Pending Receipt',
+        eligible ? 'Claimable Supplier Tax Bill' : 'Non-VAT Bill',
       ];
     });
     const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
@@ -885,9 +913,9 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
             {formatAccountingNPR(vatMetrics.claimableInputVat)}
           </div>
           <span className="text-[11px] text-[#64748B] block mt-0.5 truncate">
-            {vatMetrics.pendingInputVat > 0
-              ? `+${formatAccountingNPR(vatMetrics.pendingInputVat)} pending receipt`
-              : 'Received Supplier Bills Only'}
+            {unbilledStockPosCount > 0
+              ? `${unbilledStockPosCount} unbilled stock PO(s) excluded`
+              : 'Entered Supplier Bills Only'}
           </span>
         </div>
 
@@ -905,10 +933,66 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
             )}
           </div>
           <span className="text-[11px] text-[#64748B] block mt-0.5">
-            {vatMetrics.netVatPayable > 0 ? 'Due by 25th of next BS month' : 'Credit offset to next cycle'}
+            {vatMetrics.netVatPayable > 0 ? 'Sales VAT − Purchase VAT (Due 25th BS)' : 'Excess ITC carried to next cycle'}
           </span>
         </div>
       </div>
+
+      {/* Electronic Invoice Procedure 2082 — 4 Statutory Registers & VAT Return Quick Bar */}
+      {(activeTab === 'vat_sales' ||
+        activeTab === 'vat_sales_returns' ||
+        activeTab === 'vat_purchases' ||
+        activeTab === 'vat_purchase_returns' ||
+        activeTab === 'vat_180_day_ordinance' ||
+        activeTab === 'vat_return') && (
+        <div className="bg-[#FFFFFF] p-3 rounded-xl border border-[#E2E8F0] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+              Electronic Invoice Procedure 2082 &mdash; 4 Mandatory IRD Registers &amp; Month-End Return
+            </span>
+            <span className="text-[11px] font-mono text-[#0F172A]">
+              Month-End: <strong className="text-[#2450e6]">{formatAccountingNPR(vatMetrics.netOutputVat)}</strong> Sales VAT &minus;{' '}
+              <strong className="text-[#16A34A]">{formatAccountingNPR(vatMetrics.claimableInputVat)}</strong> Purchase VAT ={' '}
+              <strong className={vatMetrics.netVatPayable > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'}>
+                {vatMetrics.netVatPayable > 0
+                  ? `${formatAccountingNPR(vatMetrics.netVatPayable)} Payable`
+                  : `${formatAccountingNPR(vatMetrics.carryForwardItc)} Credit`}
+              </strong>
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: 'vat_sales', label: '1. Sales Book (Auto)' },
+                { id: 'vat_sales_returns', label: '2. Sales Return Register' },
+                { id: 'vat_purchases', label: '3. Purchase Book (Entered Bills)' },
+                { id: 'vat_purchase_returns', label: '4. Purchase Return Register' },
+                {
+                  id: 'vat_180_day_ordinance',
+                  label:
+                    vatOrdinanceSummary.disallowedCount > 0
+                      ? `180-Day Rule (${vatOrdinanceSummary.disallowedCount} Due)`
+                      : '180-Day Rule (2083)',
+                },
+                { id: 'vat_return', label: 'Month-End VAT Return (VAT-01)' },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => selectTab(item.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  activeTab === item.id
+                    ? 'bg-[#2450e6] text-white'
+                    : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Active Section Heading (Sub-tabs controlled from Sidebar) */}
       <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0]">
@@ -926,12 +1010,12 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 Schedule 13: Statutory Sales Register (Sales Book)
               </h3>
               <p className="text-xs text-[#64748B]">
-                Value Added Tax Rules 2052, Rule 23(1) • PAN: <strong className="font-mono text-[#0F172A]">{profile.panVatNumber}</strong>
+                Builds itself automatically &mdash; every IRD Tax Invoice&apos;s date, number, customer PAN, taxable amount, and 13% Output VAT enters automatically (Electronic Invoice Procedure 2082 &bull; PAN: <strong className="font-mono text-[#0F172A]">{profile.panVatNumber}</strong>).
               </p>
             </div>
             <span className="px-2.5 py-1 bg-emerald-50 text-[#16A34A] text-[11px] font-semibold rounded-lg border border-emerald-200 flex items-center space-x-1 self-start">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>IRD CBMS Compliant</span>
+              <span>Auto-Built &middot; IRD CBMS</span>
             </span>
           </div>
 
@@ -1098,7 +1182,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 Schedule 13: Statutory Purchase Register (Purchase Book)
               </h3>
               <p className="text-xs text-[#64748B]">
-                Per Nepal VAT Act 2052 Sec. 17: Only <strong>Received / Billed</strong> supplier tax invoices qualify for 13% Input Tax Credit (ITC).
+                Does <strong>not</strong> auto-build from Stock Purchase Orders. Enter your suppliers&apos; tax bills in <strong>Purchase &rarr; Purchase Bills</strong> so 13% VAT appears here as Input Tax Credit (Electronic Invoice Procedure 2082).
               </p>
             </div>
             <span className="px-2.5 py-1 bg-emerald-50 text-[#16A34A] text-[11px] font-semibold rounded-lg border border-emerald-200 self-start">
@@ -1106,12 +1190,21 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
             </span>
           </div>
 
+          {unbilledStockPosCount > 0 && (
+            <div className="px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                <strong>{unbilledStockPosCount} operational Stock Purchase Order(s)</strong> are excluded from this IRD Purchase Book. Stock POs are non-IRD; enter the supplier&apos;s tax bill in <strong>Purchase &rarr; Purchase Bills</strong> to claim 13% Input VAT.
+              </span>
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search PO / Bill #, supplier name, or supplier PAN..."
+                placeholder="Search Supplier Tax Bill #, linked PO #, supplier name, or supplier PAN..."
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
@@ -1151,14 +1244,14 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-[#F8FAFC] text-[#64748B] uppercase text-[11px] font-semibold border-b border-[#E2E8F0]">
-                  <th className="p-3">Date</th>
-                  <th className="p-3">Supplier Bill / PO #</th>
+                  <th className="p-3">Inv Date</th>
+                  <th className="p-3">Supplier Tax Bill #</th>
                   <th className="p-3">Supplier Name</th>
                   <th className="p-3 text-center">Supplier PAN / VAT</th>
                   <th className="p-3 text-right">Total Amount</th>
                   <th className="p-3 text-right">Taxable Purchase</th>
                   <th className="p-3 text-right">13% Input VAT (ITC)</th>
-                  <th className="p-3 text-center">ITC Eligibility</th>
+                  <th className="p-3 text-center">ITC Status</th>
                   <th className="p-3 text-center">180-Day Rule (2083)</th>
                 </tr>
               </thead>
@@ -1166,7 +1259,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 {filteredPurchases.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="p-8 text-center text-[#64748B]">
-                      No purchase records found for the selected filter.
+                      No Supplier Purchase Bills entered for this period. Enter your suppliers&apos; tax invoices under <strong>Purchase &rarr; Purchase Bills</strong> to claim 13% Input VAT credit.
                     </td>
                   </tr>
                 ) : (
@@ -1179,8 +1272,17 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
 
                     return (
                       <tr key={po.id} className={`hover:bg-[#F8FAFC] ${!eligible ? 'opacity-70 bg-[#F8FAFC]/50' : ''}`}>
-                        <td className="p-3 font-mono text-[#64748B] whitespace-nowrap">{po.date}</td>
-                        <td className="p-3 font-mono font-bold text-[#0284C7] whitespace-nowrap">{po.poNumber}</td>
+                        <td className="p-3 font-mono text-[#64748B] whitespace-nowrap">
+                          {po.supplierInvoiceDate || po.date}
+                        </td>
+                        <td className="p-3 font-mono font-bold text-[#2450e6] whitespace-nowrap">
+                          {po.billNumber || po.poNumber}
+                          {po.linkedPoNumber && (
+                            <span className="block text-[10px] font-normal text-[#64748B]">
+                              Stock PO: {po.linkedPoNumber}
+                            </span>
+                          )}
+                        </td>
                         <td className="p-3 font-semibold text-[#0F172A]">{po.supplierName}</td>
                         <td className="p-3 text-center font-mono text-[#64748B]">{po.supplierPanVat || '—'}</td>
                         <td className="p-3 text-right font-mono tabular-nums font-bold text-[#0F172A] whitespace-nowrap">
@@ -1197,10 +1299,10 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                             className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
                               eligible
                                 ? 'bg-emerald-50 text-[#16A34A] border-emerald-200'
-                                : 'bg-amber-50 text-[#B45309] border-amber-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
                             }`}
                           >
-                            {eligible ? `${po.status} • ITC Eligible` : `${po.status} • Non-ITC`}
+                            {eligible ? 'VAT Bill · ITC Claimable' : 'Non-VAT Bill'}
                           </span>
                         </td>
                         <td className="p-3 text-center whitespace-nowrap">
@@ -1244,7 +1346,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
               <tfoot>
                 <tr className="bg-[#F8FAFC] font-bold text-[#0F172A] border-t-2 border-[#CBD5E1]">
                   <td colSpan={4} className="p-3 text-right uppercase text-[11px]">
-                    Claimable ITC Total (Received Bills Only):
+                    Claimable ITC Total (Entered Supplier Bills Only):
                   </td>
                   <td className="p-3 text-right font-mono tabular-nums">
                     {formatAccountingNPR(visiblePurchaseTotals.grand)}
@@ -1269,7 +1371,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 setPageSize(size);
                 setPurchasePage(1);
               }}
-              itemLabel="purchase orders"
+              itemLabel="supplier purchase bills"
             />
           </div>
         </div>
@@ -1341,17 +1443,51 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
             </div>
           </div>
 
+          {/* Month-End Statutory Formula Banner */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-[#EEF2FF] border border-[#C7D2FE]">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#475569] block">
+                1. Sales VAT (Net of Sales Returns)
+              </span>
+              <span className="text-lg font-bold font-mono tabular-nums text-[#2450e6]">
+                {formatAccountingNPR(vatMetrics.netOutputVat)}
+              </span>
+            </div>
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#475569] block">
+                &minus; 2. Purchase VAT (Entered Bills &minus; Returns &minus; 180d)
+              </span>
+              <span className="text-lg font-bold font-mono tabular-nums text-[#16A34A]">
+                {formatAccountingNPR(vatMetrics.claimableInputVat)}
+              </span>
+            </div>
+            <div className="sm:border-l sm:border-[#C7D2FE] sm:pl-3">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#475569] block">
+                = {vatMetrics.netVatPayable > 0 ? 'Net VAT You Pay (IRD)' : 'Excess ITC Carry-Forward'}
+              </span>
+              <span
+                className={`text-lg font-bold font-mono tabular-nums ${
+                  vatMetrics.netVatPayable > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'
+                }`}
+              >
+                {formatAccountingNPR(
+                  vatMetrics.netVatPayable > 0 ? vatMetrics.netVatPayable : vatMetrics.carryForwardItc
+                )}
+              </span>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
             <div className="border border-[#E2E8F0] rounded-xl p-4 space-y-2.5 bg-[#F8FAFC]">
               <h4 className="font-bold text-[#2450e6] uppercase tracking-wider text-[11px] pb-1.5 border-b border-[#E2E8F0]">
-                Section A: Sales &amp; Output VAT (13%)
+                Section A: Sales &amp; Output VAT (13%) &mdash; Auto-Built
               </h4>
               <div className="flex justify-between">
                 <span className="text-[#64748B]">Gross Taxable Sales:</span>
                 <span className="font-mono font-semibold tabular-nums">{formatAccountingNPR(vatMetrics.grossTaxableSales)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#64748B]">Less: Credit Notes / Returns:</span>
+                <span className="text-[#64748B]">Less: Sales Return Register (Credit Notes):</span>
                 <span className="font-mono font-semibold text-[#DC2626] tabular-nums">-{formatAccountingNPR(vatMetrics.creditNoteTaxable)}</span>
               </div>
               <div className="flex justify-between">
@@ -1366,14 +1502,14 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
 
             <div className="border border-[#E2E8F0] rounded-xl p-4 space-y-2.5 bg-[#F8FAFC]">
               <h4 className="font-bold text-[#16A34A] uppercase tracking-wider text-[11px] pb-1.5 border-b border-[#E2E8F0]">
-                Section B: Purchases &amp; Input Tax Credit (13%)
+                Section B: Entered Supplier Purchase Bills &amp; ITC (13%)
               </h4>
               <div className="flex justify-between">
-                <span className="text-[#64748B]">Eligible Taxable Purchases (Received):</span>
+                <span className="text-[#64748B]">Entered Supplier Tax Bills (Taxable):</span>
                 <span className="font-mono font-bold tabular-nums">{formatAccountingNPR(vatMetrics.grossClaimableTaxablePurchases)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#64748B]">Less: Purchase Returns / Debit Notes (ITC Reversed):</span>
+                <span className="text-[#64748B]">Less: Purchase Return Register (ITC Reversed):</span>
                 <span className="font-mono font-semibold text-[#DC2626] tabular-nums">
                   -{formatAccountingNPR(vatMetrics.purchaseReturnVat)}
                 </span>
@@ -1391,7 +1527,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#64748B]">Unreceived / Ordered POs (Excluded):</span>
+                <span className="text-[#64748B]">Unbilled Stock Purchase Orders (Excluded):</span>
                 <span className="font-mono text-[#64748B] tabular-nums">{formatAccountingNPR(vatMetrics.pendingTaxablePurchases)}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-[#E2E8F0] font-bold text-[#16A34A] text-sm">

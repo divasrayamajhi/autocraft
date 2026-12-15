@@ -2740,21 +2740,72 @@ export default function App() {
       }
     });
 
-    // Post balanced GRN Purchase Voucher (Dr Inventory 1200 + Dr Input VAT 1250 / Cr Accounts Payable 2010)
-    const alreadyReceived = (db.purchaseOrders || []).some(
-      po => po.id === updatedPO.id && po.status === 'Received'
-    );
-    const poJv = !alreadyReceived
-      ? buildPurchaseReceiptJournalEntry(updatedPO, (db.journalEntries || []).length)
-      : null;
-    const updatedJournalEntries = poJv ? [poJv, ...(db.journalEntries || [])] : (db.journalEntries || []);
-    const updatedGlAccounts = poJv ? applyJournalEntryToAccounts(db.glAccounts || [], poJv) : (db.glAccounts || []);
-
+    // Stock Purchase Orders are operational procurement documents and are NOT IRD-linked.
+    // Receiving a Stock PO updates inventory stock only. Input VAT (1250) and Accounts Payable (2010)
+    // are posted when the actual Supplier Purchase Bill is entered in Purchase -> Purchase Bills.
     updateDb({
       purchaseOrders: updatedPOs,
       parts: updatedParts,
+    });
+  };
+
+  /**
+   * Enters an IRD-linked Supplier Purchase Bill (either standalone or linked to a received Stock PO).
+   * Posts balanced GL Purchase Voucher (Dr Inventory/Purchases 1200 + Dr Nepal IRD Input VAT 1250 / Cr AP 2010)
+   * so Input Tax Credit appears in the VAT Purchase Register ONLY after the supplier's tax bill is entered.
+   */
+  const handleEnterPurchaseBill = (bill: PurchaseOrder, linkedStockPoId?: string) => {
+    const nowIso = new Date().toISOString();
+    const normalizedBill: PurchaseOrder = {
+      ...bill,
+      isPurchaseBill: true,
+      isVatBill: bill.isVatBill !== false,
+      status: 'Received',
+      purchaseBillEnteredAt: bill.purchaseBillEnteredAt || nowIso,
+      purchaseBillEnteredBy: bill.purchaseBillEnteredBy || currentUser.name,
+      updatedAt: nowIso,
+    };
+
+    const existingList = db.purchaseOrders || [];
+    let updatedPOs: PurchaseOrder[];
+    if (linkedStockPoId && existingList.some((p) => p.id === linkedStockPoId)) {
+      // Upgrade the received Stock PO in-place with the entered Supplier Tax Bill details
+      updatedPOs = existingList.map((p) =>
+        p.id === linkedStockPoId
+          ? {
+              ...p,
+              ...normalizedBill,
+              id: p.id,
+              poNumber: p.poNumber,
+              linkedPoId: p.id,
+              linkedPoNumber: p.poNumber,
+            }
+          : p
+      );
+    } else if (existingList.some((p) => p.id === normalizedBill.id)) {
+      updatedPOs = existingList.map((p) => (p.id === normalizedBill.id ? normalizedBill : p));
+    } else {
+      updatedPOs = [normalizedBill, ...existingList];
+    }
+
+    const billTarget =
+      linkedStockPoId
+        ? updatedPOs.find((p) => p.id === linkedStockPoId) || normalizedBill
+        : normalizedBill;
+
+    // Prevent duplicate GL voucher posting via idempotent postingKey
+    const candidateKey = `purchase_order::${billTarget.id || billTarget.billNumber || billTarget.poNumber}`;
+    const alreadyPosted = (db.journalEntries || []).some((j) => j.postingKey === candidateKey);
+    const billJv = !alreadyPosted
+      ? buildPurchaseReceiptJournalEntry(billTarget, (db.journalEntries || []).length)
+      : null;
+    const updatedJournalEntries = billJv ? [billJv, ...(db.journalEntries || [])] : (db.journalEntries || []);
+    const updatedGlAccounts = billJv ? applyJournalEntryToAccounts(db.glAccounts || [], billJv) : (db.glAccounts || []);
+
+    updateDb({
+      purchaseOrders: updatedPOs,
       journalEntries: updatedJournalEntries,
-      glAccounts: updatedGlAccounts
+      glAccounts: updatedGlAccounts,
     });
   };
 
@@ -5242,6 +5293,7 @@ export default function App() {
                 onSaveSupplier={handleSaveSupplier}
                 onCreatePurchaseOrder={handleCreatePurchaseOrder}
                 onUpdatePurchaseOrder={handleUpdatePurchaseOrder}
+                onEnterPurchaseBill={handleEnterPurchaseBill}
                 onReceivePurchaseOrder={(poId) => {
                   const po = (db.purchaseOrders || []).find((p) => p.id === poId);
                   if (po) handleReceivePurchaseOrder(po);

@@ -1195,7 +1195,12 @@ const INITIAL_PURCHASE_ORDERS: PurchaseOrder[] = [
   {
     id: 'PO-81-001',
     poNumber: 'PO-2081-001',
+    billNumber: 'SUP-TAX-83-0142',
+    isPurchaseBill: true,
+    isVatBill: true,
+    linkedPoNumber: 'PO-2081-001',
     date: '2026-09-08',
+    supplierInvoiceDate: '2026-09-08',
     expectedDeliveryDate: '2026-09-10',
     supplierName: 'Continental Spares Trading Pvt. Ltd.',
     supplierPanVat: '301298451',
@@ -1236,7 +1241,12 @@ const INITIAL_PURCHASE_ORDERS: PurchaseOrder[] = [
   {
     id: 'PO-81-002',
     poNumber: 'PO-2081-002',
+    billNumber: 'SUP-TAX-83-0298',
+    isPurchaseBill: true,
+    isVatBill: true,
+    linkedPoNumber: 'PO-2081-002',
     date: '2026-09-12',
+    supplierInvoiceDate: '2026-09-12',
     expectedDeliveryDate: '2026-09-14',
     supplierName: 'Pioneer Motocorp Spares Distributor',
     supplierPanVat: '602384912',
@@ -1266,6 +1276,7 @@ const INITIAL_PURCHASE_ORDERS: PurchaseOrder[] = [
   {
     id: 'PO-81-003',
     poNumber: 'PO-2081-003',
+    isPurchaseBill: false,
     date: '2026-09-18',
     expectedDeliveryDate: '2026-09-22',
     supplierName: 'Apex Automotive Importers Nepal',

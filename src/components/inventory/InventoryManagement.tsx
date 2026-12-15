@@ -927,14 +927,17 @@ export const InventoryManagement: React.FC<InventoryManagementProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="flex items-center space-x-2">
-                  <h3 className="text-sm font-bold text-slate-900">Spares Purchase Orders </h3>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
-                    {isIrdMode ? 'Nepal IRD 13% VAT & Stock Accounting' : '13% VAT & Stock Procurement'}
+                  <h3 className="text-sm font-bold text-slate-900">Spares Purchase Orders</h3>
+                  <span className="text-[11px] font-medium text-slate-500">
+                    &middot; Operational Stock Procurement (Non-IRD)
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Manage vendor procurement orders with complete lifecycle: Draft → Pending → Ordered → Received. 
-                  <strong className="text-blue-900 ml-1">Creating a PO does not increase stock; stock updates only upon receipt verification.</strong>
+                  Manage vendor stock replenishment: Draft &rarr; Pending &rarr; Ordered &rarr; Received.{' '}
+                  <strong className="text-slate-800">
+                    Stock Purchase Orders are NOT IRD-linked.
+                  </strong>{' '}
+                  Receiving a PO updates inventory stock only &mdash; to claim 13% Input VAT credit, enter the supplier&apos;s tax bill in <strong>Purchase &rarr; Purchase Bills</strong>.
                 </p>
               </div>
 

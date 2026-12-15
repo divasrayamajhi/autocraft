@@ -197,7 +197,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                 Government of Nepal | Ministry of Finance | Inland Revenue Department
               </p>
               <p className="text-xs font-bold text-[#0F172A]">
-                Value Added Tax Rules 2052, Rule 23(1) Statutory Tax Register
+                Electronic Invoice Procedure 2082 &amp; Value Added Tax Rules 2052, Rule 23(1)
               </p>
               <h1 className="text-lg font-bold text-[#2450e6] mt-1 uppercase tracking-tight">
                 {activeView === 'sales' && 'Schedule 13: Sales Register (Sales Book)'}
@@ -367,21 +367,21 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
               </table>
             )}
 
-            {/* VIEW 2: PURCHASE BOOK (ONLY ITC-ELIGIBLE RECEIVED BILLS SUMMED) */}
+            {/* VIEW 2: PURCHASE BOOK (ONLY ENTERED SUPPLIER TAX BILLS — NON-IRD STOCK POs EXCLUDED) */}
             {activeView === 'purchase' && (
               <div className="space-y-3">
                 <p className="text-[11px] text-[#64748B]">
-                  Note: Per Nepal VAT Act 2052 Section 17 &amp; Ordinance of {VAT_ORDINANCE_2083_BS_LABEL}, only Received / Billed supplier tax invoices paid within 180 days (or written advance agreement limit) retain full Input Tax Credit.
+                  Note: Per Electronic Invoice Procedure 2082, Nepal VAT Act 2052 Sec. 17 &amp; Ordinance of {VAT_ORDINANCE_2083_BS_LABEL}, only entered Supplier Tax Bills (never unbilled Stock Purchase Orders) appear in this Purchase Book and retain 13% Input Tax Credit if settled within 180 days (or written advance agreement limit).
                 </p>
                 <table className="w-full border-collapse border border-[#CBD5E1] text-[11px]">
                   <thead>
                     <tr className="bg-[#F1F5F9] text-[#0F172A] font-bold">
                       <th className="border border-[#CBD5E1] p-2 text-center">S.N.</th>
-                      <th className="border border-[#CBD5E1] p-2">Date</th>
-                      <th className="border border-[#CBD5E1] p-2">Supplier Bill / PO #</th>
+                      <th className="border border-[#CBD5E1] p-2">Inv Date</th>
+                      <th className="border border-[#CBD5E1] p-2">Supplier Tax Bill #</th>
                       <th className="border border-[#CBD5E1] p-2">Supplier Name</th>
                       <th className="border border-[#CBD5E1] p-2 text-center">Supplier PAN</th>
-                      <th className="border border-[#CBD5E1] p-2 text-right">Total Purchase</th>
+                      <th className="border border-[#CBD5E1] p-2 text-right">Total Bill</th>
                       <th className="border border-[#CBD5E1] p-2 text-right">Taxable Purchase</th>
                       <th className="border border-[#CBD5E1] p-2 text-right">Input VAT (13%)</th>
                       <th className="border border-[#CBD5E1] p-2 text-center">ITC Status</th>
@@ -396,8 +396,13 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                       return (
                         <tr key={po.id}>
                           <td className="border border-[#CBD5E1] p-2 text-center font-mono">{idx + 1}</td>
-                          <td className="border border-[#CBD5E1] p-2 font-mono whitespace-nowrap">{po.date}</td>
-                          <td className="border border-[#CBD5E1] p-2 font-mono font-bold">{po.poNumber}</td>
+                          <td className="border border-[#CBD5E1] p-2 font-mono whitespace-nowrap">{po.supplierInvoiceDate || po.date}</td>
+                          <td className="border border-[#CBD5E1] p-2 font-mono font-bold">
+                            {po.billNumber || po.poNumber}
+                            {po.linkedPoNumber && (
+                              <span className="block text-[9px] font-normal text-[#64748B]">PO: {po.linkedPoNumber}</span>
+                            )}
+                          </td>
                           <td className="border border-[#CBD5E1] p-2">{po.supplierName}</td>
                           <td className="border border-[#CBD5E1] p-2 text-center font-mono">{po.supplierPanVat || '—'}</td>
                           <td className="border border-[#CBD5E1] p-2 text-right font-mono font-bold">{formatAccountingNPR(grand)}</td>
@@ -413,7 +418,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                   <tfoot>
                     <tr className="bg-[#F1F5F9] font-bold text-[#0F172A] border-t-2 border-[#2450e6]">
                       <td colSpan={5} className="border border-[#CBD5E1] p-2.5 text-right uppercase">
-                        Received Purchases Total (NPR):
+                        Entered Supplier Tax Bills Total (NPR):
                       </td>
                       <td className="border border-[#CBD5E1] p-2.5 text-right font-mono">{formatAccountingNPR(totalGrossPurchases)}</td>
                       <td className="border border-[#CBD5E1] p-2.5 text-right font-mono">{formatAccountingNPR(grossTaxablePurchases)}</td>
@@ -433,7 +438,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                     <th className="border border-[#CBD5E1] p-2 text-center">S.N.</th>
                     <th className="border border-[#CBD5E1] p-2">Date (B.S. / A.D.)</th>
                     <th className="border border-[#CBD5E1] p-2">Debit Note #</th>
-                    <th className="border border-[#CBD5E1] p-2">Original Bill / PO #</th>
+                    <th className="border border-[#CBD5E1] p-2">Supplier Tax Bill #</th>
                     <th className="border border-[#CBD5E1] p-2">Supplier Name</th>
                     <th className="border border-[#CBD5E1] p-2 text-center">Supplier PAN</th>
                     <th className="border border-[#CBD5E1] p-2">Reason</th>
@@ -516,7 +521,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                   </div>
                   <div className="p-4 space-y-2 text-xs">
                     <div className="flex justify-between py-1 border-b border-[#F1F5F9]">
-                      <span>5. Eligible Received Taxable Purchases (Gross):</span>
+                      <span>5. Entered Supplier Tax Bills (Gross Taxable — Stock POs Excluded):</span>
                       <span className="font-mono font-bold">{formatAccountingNPR(grossTaxablePurchases)}</span>
                     </div>
                     <div className="flex justify-between py-1 border-b border-[#F1F5F9]">

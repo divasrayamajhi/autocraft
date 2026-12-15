@@ -540,6 +540,7 @@ export function buildInputVatAddBackJournalEntry(
     sourceDocument: assessment.billNumber,
     postingKey: `VAT180-ADDBACK-${assessment.poId}`,
     voucherType: 'Reversal',
+    totalAmount: amount,
     createdBy,
     lines: [
       {

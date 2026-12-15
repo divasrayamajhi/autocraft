@@ -717,6 +717,14 @@ export interface PurchaseOrder {
   paymentStatus?: 'Paid' | 'Partially Paid' | 'Unpaid';
   documentStatus?: DocumentLifecycleStatus;
   currencyCode?: string;
+  // IRD Purchase Bill Separation: Stock Purchase Orders are operational (non-IRD).
+  // ONLY explicitly entered Supplier Purchase Bills (isPurchaseBill: true) enter the IRD Purchase Book & ITC.
+  isPurchaseBill?: boolean;
+  isVatBill?: boolean; // True = 13% VAT Tax Invoice; False = Non-VAT / PAN bill
+  linkedPoId?: string;
+  linkedPoNumber?: string;
+  purchaseBillEnteredAt?: string;
+  purchaseBillEnteredBy?: string;
   // Nepal VAT Ordinance (23 Mangsir 2083 B.S.) — 180-Day Unpaid Supplier ITC Rule & Advance Written Agreement Exception
   supplierInvoiceDate?: string; // Explicit supplier tax invoice date (YYYY-MM-DD); defaults to PO date
   writtenPaymentAgreement?: boolean; // Written agreement made in advance setting payment period > 180 days

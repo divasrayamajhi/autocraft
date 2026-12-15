@@ -115,13 +115,30 @@ export const getNepalFiscalYear = (adDateStr?: string): string => {
 };
 
 /**
- * Nepal VAT Act 2052 Section 17 & Rule 39:
- * Input Tax Credit (ITC) is ONLY claimable on Received / Billed supplier tax invoices.
- * Draft, Ordered, Pending, or Cancelled Purchase Orders are NOT eligible for ITC.
+ * Distinguishes operational Stock Purchase Orders (NOT IRD-linked) from
+ * entered Supplier Purchase Bills (IRD VAT-linked).
+ *
+ * A record is an entered Supplier Purchase Bill ONLY when explicitly marked
+ * `isPurchaseBill === true` OR when an explicit supplier `billNumber` was recorded
+ * (and not explicitly flagged `isPurchaseBill === false`).
+ */
+export const isEnteredPurchaseBill = (po: PurchaseOrder): boolean => {
+  if (po.isPurchaseBill === false) return false;
+  if (po.isPurchaseBill === true) return true;
+  return Boolean(po.billNumber && po.billNumber.trim().length > 0);
+};
+
+/**
+ * Nepal VAT Act 2052 Section 17 & Electronic Invoice Procedure 2082:
+ * Stock Purchase Orders are NOT IRD-linked and NEVER grant Input Tax Credit (ITC).
+ * ITC is ONLY claimable on entered Supplier Tax Bills (Purchase Bills) with 13% VAT.
  */
 export const isPurchaseOrderItcEligible = (po: PurchaseOrder): boolean => {
   const st = (po.status || '').toLowerCase();
-  return st === 'received' || st === 'billed' || st === 'partially received';
+  if (st === 'cancelled' || st === 'draft') return false;
+  if (!isEnteredPurchaseBill(po)) return false;
+  if (po.isVatBill === false) return false;
+  return round2(Number(po.vatTotal || 0)) > 0;
 };
 
 export const isCreditNoteInvoice = (inv: Invoice): boolean => {
@@ -760,16 +777,17 @@ export const buildPurchaseReceiptJournalEntry = (
     });
   }
 
-  const poDate = (po.date || new Date().toISOString()).slice(0, 10);
+  const poDate = (po.supplierInvoiceDate || po.date || new Date().toISOString()).slice(0, 10);
+  const docRef = po.billNumber || po.poNumber;
   return {
-    id: generateUniqueId('JV-PO'),
+    id: generateUniqueId('JV-PB'),
     entryNumber: makeVoucherNumber(existingEntriesCount, 'PV', poDate),
     date: poDate,
-    sourceDocument: po.poNumber,
+    sourceDocument: docRef,
     documentSource: 'purchase_order',
-    postingKey: makePostingKey('purchase_order', po.id || po.poNumber),
+    postingKey: makePostingKey('purchase_order', po.id || docRef),
     voucherType: 'Purchase',
-    narration: `Goods Received Note (GRN) for ${po.poNumber} from ${po.supplierName} (PAN: ${po.supplierPanVat || 'N/A'})`,
+    narration: `Supplier Purchase Bill ${docRef}${po.linkedPoNumber ? ` (Ref PO: ${po.linkedPoNumber})` : ''} from ${po.supplierName} (PAN: ${po.supplierPanVat || 'N/A'})`,
     totalAmount: round2(lines.reduce((s, l) => s + l.debit, 0)),
     lines,
   };

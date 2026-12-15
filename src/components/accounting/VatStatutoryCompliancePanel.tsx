@@ -466,7 +466,7 @@ export const VatStatutoryCompliancePanel: React.FC<VatStatutoryCompliancePanelPr
                 IRD Statutory Sales Return Register (Credit Note Book)
               </h3>
               <p className="text-xs text-[#64748B] mt-0.5">
-                Nepal VAT Rules 2052, Rule 23(1) &middot; Integrated with IRD CBMS <span className="font-mono font-semibold text-[#2450e6]">/api/billreturn</span> &middot; PAN {profile.panVatNumber}
+                Electronic Invoice Procedure 2082 &amp; VAT Rules 2052, Rule 23(1) &middot; Dedicated Sales Return Register synced with IRD CBMS <span className="font-mono font-semibold text-[#2450e6]">/api/billreturn</span> &middot; PAN {profile.panVatNumber}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -665,7 +665,7 @@ export const VatStatutoryCompliancePanel: React.FC<VatStatutoryCompliancePanelPr
                 IRD Statutory Purchase Return Register (Supplier Debit Note Book)
               </h3>
               <p className="text-xs text-[#64748B] mt-0.5">
-                Nepal VAT Act 2052 &middot; Input Tax Credit (13% ITC) reversed on supplier returns is automatically deducted from Schedule 10 Form VAT-01.
+                Electronic Invoice Procedure 2082 &amp; Nepal VAT Act 2052 &middot; Dedicated Purchase Return Register linked to entered Supplier Purchase Bills (13% ITC reversal deducted from Form VAT-01).
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -747,7 +747,7 @@ export const VatStatutoryCompliancePanel: React.FC<VatStatutoryCompliancePanelPr
                 <tr className="bg-[#F8FAFC] text-[#64748B] uppercase text-[11px] font-semibold border-b border-[#E2E8F0]">
                   <th className="p-3">Date (B.S. / A.D.)</th>
                   <th className="p-3">Debit Note #</th>
-                  <th className="p-3">Original Bill / PO #</th>
+                  <th className="p-3">Supplier Tax Bill #</th>
                   <th className="p-3">Supplier &amp; PAN</th>
                   <th className="p-3">Return Reason</th>
                   <th className="p-3 text-right">Taxable Returned</th>
