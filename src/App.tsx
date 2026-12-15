@@ -5241,6 +5241,7 @@ export default function App() {
                 onSubTabChange={(sub) => handleModuleSubTabChange('purchase', sub)}
                 onSaveSupplier={handleSaveSupplier}
                 onCreatePurchaseOrder={handleCreatePurchaseOrder}
+                onUpdatePurchaseOrder={handleUpdatePurchaseOrder}
                 onReceivePurchaseOrder={(poId) => {
                   const po = (db.purchaseOrders || []).find((p) => p.id === poId);
                   if (po) handleReceivePurchaseOrder(po);
@@ -5309,10 +5310,15 @@ export default function App() {
               glAccounts={db.glAccounts || []}
               journalEntries={db.journalEntries || []}
               purchaseOrders={db.purchaseOrders || []}
+              purchaseReturns={db.purchaseReturns || []}
+              manualSalesReturns={db.manualSalesReturns || []}
+              paymentAllocations={db.paymentAllocations || []}
               currentUserName={currentUser.name}
               isIrdMode={isIrdMode}
               onAddJournalEntry={handleAddJournalEntry}
               onAddGLAccount={handleAddGLAccount}
+              onUpdatePurchaseOrder={handleUpdatePurchaseOrder}
+              onVerifyAndSyncCbms={handleVerifyAndSyncCbms}
               onUpsertBankRecon={handleUpsertBankRecon}
               onSaveFinancialAccount={handleSaveFinancialAccount}
               onToggleFinancialAccountActive={handleToggleFinancialAccountActive}

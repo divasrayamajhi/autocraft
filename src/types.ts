@@ -126,6 +126,7 @@ export interface WorkshopProfile {
   irdCbmsEnabled: boolean;
   irdApiUrl: string;
   irdUsername: string;
+  irdCbmsEnvironment?: 'uat' | 'production';
   currencySymbol: string; // 'Rs.'
   currencyCode: string; // 'NPR'
   defaultVatRate: number; // 13%
@@ -716,6 +717,18 @@ export interface PurchaseOrder {
   paymentStatus?: 'Paid' | 'Partially Paid' | 'Unpaid';
   documentStatus?: DocumentLifecycleStatus;
   currencyCode?: string;
+  // Nepal VAT Ordinance (23 Mangsir 2083 B.S.) — 180-Day Unpaid Supplier ITC Rule & Advance Written Agreement Exception
+  supplierInvoiceDate?: string; // Explicit supplier tax invoice date (YYYY-MM-DD); defaults to PO date
+  writtenPaymentAgreement?: boolean; // Written agreement made in advance setting payment period > 180 days
+  agreedPaymentTermDays?: number; // Contracted payment days (> 180 when writtenPaymentAgreement is true)
+  agreementDate?: string; // Date written agreement was signed (must be <= supplier invoice date to qualify)
+  agreementReference?: string; // Contract / MoU reference number
+  vatInputClaimedPeriod?: string; // YYYY-MM period in which ITC was originally deducted
+  vatReversalPosted?: boolean; // True once the 180-day add-back journal voucher is posted
+  vatReversalJournalId?: string;
+  vatReversalPeriod?: string; // Period in which 180 days (or agreed period) expired
+  vatReversalAmount?: number;
+  vatReversalPostedAt?: string;
 }
 
 export interface InsuranceClaim {
@@ -1262,6 +1275,10 @@ export interface CbmsSubmissionLog {
   httpStatus?: number;
   errorCode?: string;
   message: string;
+  endpoint?: '/api/bill' | '/api/billreturn' | '/api/health';
+  environment?: 'uat' | 'production' | 'uat_validation';
+  requestPayloadSummary?: string;
+  rawResponseCode?: string;
 }
 
 // --- ENCRYPTED TENANT BACKUP & ZERO-LOSS MIGRATION TYPES ---

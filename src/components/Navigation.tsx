@@ -133,7 +133,10 @@ export const MODULE_SUBTABS: Partial<Record<TabType, NavigationSubTabConfig[]>> 
     { id: 'balance_sheet', label: 'Balance Sheet' },
     { id: 'cash_flow', label: 'Cash Flow & Merged Report' },
     { id: 'vat_sales', label: 'VAT Sales Register' },
+    { id: 'vat_sales_returns', label: 'Sales Return Register' },
     { id: 'vat_purchases', label: 'VAT Purchase Register' },
+    { id: 'vat_purchase_returns', label: 'Purchase Return Register' },
+    { id: 'vat_180_day_ordinance', label: '180-Day VAT Rule (2083)' },
     { id: 'vat_return', label: 'VAT Return Summary' },
   ],
   reports: [

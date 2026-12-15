@@ -178,6 +178,7 @@ export const STANDARD_GL_ACCOUNT_TEMPLATES: Omit<GLAccount, 'currentBalance'>[] 
   { accountCode: '6020', accountName: 'Petty Cash & Workshop Operating Expenses', category: 'Expense', subCategory: 'Overheads' },
   { accountCode: '6080', accountName: 'Cash Over / Short Variance', category: 'Expense', subCategory: 'Overheads' },
   { accountCode: '6090', accountName: 'Invoice Rounding Adjustment', category: 'Expense', subCategory: 'Overheads' },
+  { accountCode: '6095', accountName: 'Disallowed Input VAT Expense (Ord. 23 Mangsir 2083)', category: 'Expense', subCategory: 'Statutory Tax Adjustments' },
 ];
 
 /**

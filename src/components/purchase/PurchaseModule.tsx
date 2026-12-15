@@ -5,15 +5,18 @@ import {
   ArrowUpRight,
   Building2,
   CheckCircle2,
+  FileSignature,
   FileSpreadsheet,
   FileText,
   Layers,
   Plus,
   Receipt,
   RotateCcw,
+  ShieldCheck,
   ShoppingCart,
   Undo2,
   Wallet,
+  X,
 } from 'lucide-react';
 import {
   ExpenseRecord,
@@ -41,6 +44,11 @@ import {
   suggestOldestDueFirstAllocations,
 } from '../../utils/allocationEngine';
 import { FinancialAccountSelector } from '../common/FinancialAccountSelector';
+import {
+  evaluatePurchaseBillVatOrdinance,
+  STANDARD_PAYMENT_LIMIT_DAYS,
+  VAT_ORDINANCE_2083_BS_LABEL,
+} from '../../utils/vatOrdinance2083';
 
 export type PurchaseSubTab =
   | 'suppliers'
@@ -78,6 +86,7 @@ export interface PurchaseModuleProps {
   onSubTabChange?: (subTab: string) => void;
   onSaveSupplier: (supplier: SupplierRecord) => void;
   onCreatePurchaseOrder: (po: PurchaseOrder) => void;
+  onUpdatePurchaseOrder?: (updatedPO: PurchaseOrder) => void;
   onReceivePurchaseOrder: (poId: string) => void;
   onAddPurchaseReturn: (ret: PurchaseReturnRecord) => void;
   onRecordSupplierPayment: (
@@ -116,6 +125,7 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
   onSubTabChange,
   onSaveSupplier,
   onCreatePurchaseOrder,
+  onUpdatePurchaseOrder,
   onReceivePurchaseOrder,
   onAddPurchaseReturn,
   onRecordSupplierPayment,
@@ -174,7 +184,21 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
   const [poQty, setPoQty] = useState('5');
   const [poUnitCost, setPoUnitCost] = useState('1200');
   const [poBillNo, setPoBillNo] = useState('');
+  const [poInvoiceDate, setPoInvoiceDate] = useState(new Date().toISOString().slice(0, 10));
+  const [poWrittenAgreement, setPoWrittenAgreement] = useState(false);
+  const [poAgreedTermDays, setPoAgreedTermDays] = useState('240');
+  const [poAgreementDate, setPoAgreementDate] = useState(new Date().toISOString().slice(0, 10));
+  const [poAgreementRef, setPoAgreementRef] = useState('');
   const [poReceiveImmediately, setPoReceiveImmediately] = useState(false);
+
+  // Inline Written Agreement Modal state for existing Purchase Bills
+  const [editingAgreementPo, setEditingAgreementPo] = useState<PurchaseOrder | null>(null);
+  const [editHasAgreement, setEditHasAgreement] = useState(true);
+  const [editAgreedDays, setEditAgreedDays] = useState('240');
+  const [editAgreementDate, setEditAgreementDate] = useState('');
+  const [editAgreementRef, setEditAgreementRef] = useState('');
+  const [editInvoiceDate, setEditInvoiceDate] = useState('');
+  const [editAgreementError, setEditAgreementError] = useState<string | null>(null);
 
   // Purchase Return state
   const [prPoId, setPrPoId] = useState('');
@@ -357,20 +381,45 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
     const subtotal = round2(qty * unitCost);
     const vatTotal = round2(subtotal * 0.13);
     const totalAmount = round2(subtotal + vatTotal);
-    const today = new Date().toISOString().slice(0, 10);
-    const due = new Date(Date.now() + (sup.paymentTermsDays || 30) * 86400000).toISOString().slice(0, 10);
+    const today = (poInvoiceDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const parsedAgreedDays = parseInt(poAgreedTermDays, 10) || 0;
+    if (poWrittenAgreement) {
+      if (parsedAgreedDays <= STANDARD_PAYMENT_LIMIT_DAYS) {
+        setErrorMsg('Written advance payment agreement must specify more than 180 days.');
+        return;
+      }
+      if (!poAgreementDate || poAgreementDate > today) {
+        setErrorMsg(
+          `Written agreement date (${poAgreementDate || 'missing'}) must be on or before the supplier tax invoice date (${today}) per Ordinance of ${VAT_ORDINANCE_2083_BS_LABEL}.`
+        );
+        return;
+      }
+      if (!poAgreementRef.trim()) {
+        setErrorMsg('Enter a written contract / agreement reference number for IRD VAT compliance.');
+        return;
+      }
+    }
+    const effectiveTermsDays = poWrittenAgreement ? parsedAgreedDays : sup.paymentTermsDays || 30;
+    const due = new Date(new Date(today).getTime() + effectiveTermsDays * 86400000).toISOString().slice(0, 10);
     const po: PurchaseOrder = {
       id: generateUniqueId('PO'),
       poNumber: `PO-${new Date().getFullYear().toString().slice(-2)}-${String(purchaseOrders.length + 1).padStart(4, '0')}`,
       billNumber: poBillNo.trim() || undefined,
       date: today,
+      supplierInvoiceDate: today,
       dueDate: due,
       supplierId: sup.id,
       supplierName: sup.name,
       supplierContact: sup.phone,
       supplierAddress: sup.address,
       supplierPanVat: sup.panVatNumber,
-      paymentTerms: `Net ${sup.paymentTermsDays || 30} Days`,
+      paymentTerms: poWrittenAgreement
+        ? `Written Agreement (${parsedAgreedDays} Days)`
+        : `Net ${sup.paymentTermsDays || 30} Days`,
+      writtenPaymentAgreement: poWrittenAgreement || undefined,
+      agreedPaymentTermDays: poWrittenAgreement ? parsedAgreedDays : undefined,
+      agreementDate: poWrittenAgreement ? poAgreementDate : undefined,
+      agreementReference: poWrittenAgreement ? poAgreementRef.trim() : undefined,
       status: poReceiveImmediately ? 'Received' : 'Ordered',
       items: [
         {
@@ -397,10 +446,61 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
     };
     onCreatePurchaseOrder(po);
     setPoBillNo('');
+    setPoWrittenAgreement(false);
+    setPoAgreementRef('');
     setBanner(
       poReceiveImmediately
         ? `Purchase Bill ${po.poNumber} received & posted to Inventory (1200) + VAT Input (1250) / AP (2010).`
         : `Purchase Order ${po.poNumber} created for ${sup.name}. Click "Receive & Post Bill" to post GRN.`
+    );
+  };
+
+  const openBillAgreementEditor = (po: PurchaseOrder) => {
+    const invDt = (po.supplierInvoiceDate || po.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    setEditingAgreementPo(po);
+    setEditInvoiceDate(invDt);
+    setEditHasAgreement(Boolean(po.writtenPaymentAgreement));
+    setEditAgreedDays(String(po.agreedPaymentTermDays || 240));
+    setEditAgreementDate((po.agreementDate || invDt).slice(0, 10));
+    setEditAgreementRef(po.agreementReference || '');
+    setEditAgreementError(null);
+  };
+
+  const handleSaveBillAgreement = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAgreementPo || !onUpdatePurchaseOrder) return;
+    setEditAgreementError(null);
+    const invDt = (editInvoiceDate || editingAgreementPo.date).slice(0, 10);
+    const days = parseInt(editAgreedDays, 10) || 0;
+    if (editHasAgreement) {
+      if (days <= STANDARD_PAYMENT_LIMIT_DAYS) {
+        setEditAgreementError('Agreed payment term must exceed 180 days.');
+        return;
+      }
+      if (!editAgreementDate || editAgreementDate > invDt) {
+        setEditAgreementError(
+          `Agreement date (${editAgreementDate || 'missing'}) must be on or before the tax invoice date (${invDt}).`
+        );
+        return;
+      }
+      if (!editAgreementRef.trim()) {
+        setEditAgreementError('Enter the written agreement / contract reference number.');
+        return;
+      }
+    }
+    onUpdatePurchaseOrder({
+      ...editingAgreementPo,
+      supplierInvoiceDate: invDt,
+      writtenPaymentAgreement: editHasAgreement,
+      agreedPaymentTermDays: editHasAgreement ? days : undefined,
+      agreementDate: editHasAgreement ? editAgreementDate : undefined,
+      agreementReference: editHasAgreement ? editAgreementRef.trim() : undefined,
+    });
+    setEditingAgreementPo(null);
+    setBanner(
+      editHasAgreement
+        ? `Updated written advance agreement (${days} days) on ${editingAgreementPo.poNumber}.`
+        : `Cleared written agreement exception on ${editingAgreementPo.poNumber}; standard 180-day limit applies.`
     );
   };
 
@@ -897,13 +997,69 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
                 />
               </div>
             </div>
-            <input
-              type="text"
-              placeholder="Supplier Invoice / Bill # (optional)"
-              value={poBillNo}
-              onChange={(e) => setPoBillNo(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Supplier Bill # (optional)"
+                value={poBillNo}
+                onChange={(e) => setPoBillNo(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+              />
+              <input
+                type="date"
+                title="Supplier Tax Invoice Date (starts 180-day VAT clock)"
+                value={poInvoiceDate}
+                onChange={(e) => setPoInvoiceDate(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
+              />
+            </div>
+
+            {/* Ordinance of 23 Mangsir 2083: Written Advance Payment Agreement Exception */}
+            <div className="p-2.5 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF]/60 space-y-2">
+              <label className="flex items-center gap-2 text-[11px] font-semibold text-[#1E3A8A] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={poWrittenAgreement}
+                  onChange={(e) => setPoWrittenAgreement(e.target.checked)}
+                  className="accent-[#2450e6]"
+                />
+                <span>Written advance agreement &gt;180 days (Ord. {VAT_ORDINANCE_2083_BS_LABEL})</span>
+              </label>
+              {poWrittenAgreement && (
+                <div className="space-y-2 pt-1">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Agreed Days (&gt;180)</label>
+                      <input
+                        type="number"
+                        min={181}
+                        max={1095}
+                        value={poAgreedTermDays}
+                        onChange={(e) => setPoAgreedTermDays(e.target.value)}
+                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">Agreement Date (&le; Inv)</label>
+                      <input
+                        type="date"
+                        value={poAgreementDate}
+                        onChange={(e) => setPoAgreementDate(e.target.value)}
+                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-mono"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Written Agreement / Contract Ref #"
+                    value={poAgreementRef}
+                    onChange={(e) => setPoAgreementRef(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                  />
+                </div>
+              )}
+            </div>
+
             <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -912,7 +1068,7 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
               />
               <span>Receive goods immediately (post GRN to GL 1200 + 1250 / 2010)</span>
             </label>
-            <button type="submit" className="w-full py-2 bg-[#2450e6] hover:bg-blue-700 text-white text-xs font-semibold rounded-lg">
+            <button type="submit" className="w-full py-2 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-lg">
               Create Purchase Order
             </button>
           </form>
@@ -999,40 +1155,85 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
                   <th className="px-4 py-2.5 text-right">Allocated</th>
                   <th className="px-4 py-2.5 text-right">Outstanding</th>
                   <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5">180-Day VAT Rule (2083)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {purchaseBills.map(({ po, allocated, outstanding, paymentStatus, isOverdue }) => (
-                  <tr key={po.id}>
-                    <td className="px-4 py-2.5 font-mono font-semibold text-[#2450e6]">
-                      {po.billNumber || po.poNumber}
-                      {po.billNumber && <span className="block text-[10px] text-slate-400">{po.poNumber}</span>}
-                    </td>
-                    <td className="px-4 py-2.5 font-medium">{po.supplierName}</td>
-                    <td className="px-4 py-2.5 text-slate-600">
-                      {po.date}
-                      {po.dueDate && <span className="block text-[10px]">Due: {po.dueDate}</span>}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono">{formatAccountingNPR(po.totalAmount)}</td>
-                    <td className="px-4 py-2.5 text-right font-mono text-emerald-700">{formatAccountingNPR(allocated)}</td>
-                    <td className="px-4 py-2.5 text-right font-mono font-bold text-slate-900">{formatAccountingNPR(outstanding)}</td>
-                    <td className="px-4 py-2.5">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          paymentStatus === 'Paid'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : isOverdue
-                              ? 'bg-rose-50 text-rose-700'
-                              : paymentStatus === 'Partially Paid'
-                                ? 'bg-amber-50 text-amber-800'
-                                : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {isOverdue ? `${paymentStatus} · Overdue` : paymentStatus}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {purchaseBills.map(({ po, allocated, outstanding, paymentStatus, isOverdue }) => {
+                  const vatCheck = evaluatePurchaseBillVatOrdinance(
+                    po,
+                    paymentAllocations,
+                    supplierPayments,
+                    purchaseReturns
+                  );
+                  return (
+                    <tr key={po.id}>
+                      <td className="px-4 py-2.5 font-mono font-semibold text-[#2450e6]">
+                        {po.billNumber || po.poNumber}
+                        {po.billNumber && <span className="block text-[10px] text-slate-400">{po.poNumber}</span>}
+                      </td>
+                      <td className="px-4 py-2.5 font-medium">{po.supplierName}</td>
+                      <td className="px-4 py-2.5 text-slate-600">
+                        {po.supplierInvoiceDate || po.date}
+                        {po.dueDate && <span className="block text-[10px]">Due: {po.dueDate}</span>}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono">{formatAccountingNPR(po.totalAmount)}</td>
+                      <td className="px-4 py-2.5 text-right font-mono text-emerald-700">{formatAccountingNPR(allocated)}</td>
+                      <td className="px-4 py-2.5 text-right font-mono font-bold text-slate-900">{formatAccountingNPR(outstanding)}</td>
+                      <td className="px-4 py-2.5">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            paymentStatus === 'Paid'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : isOverdue
+                                ? 'bg-rose-50 text-rose-700'
+                                : paymentStatus === 'Partially Paid'
+                                  ? 'bg-amber-50 text-amber-800'
+                                  : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {isOverdue ? `${paymentStatus} · Overdue` : paymentStatus}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              vatCheck.status === 'Disallowed - Add-Back Required'
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                : vatCheck.status === 'Protected by Written Agreement'
+                                ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                : vatCheck.status === 'Expiring Soon'
+                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                : vatCheck.status === 'Paid Within Limit'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-[#EEF2FF] text-[#2450e6]'
+                            }`}
+                          >
+                            {vatCheck.status === 'Disallowed - Add-Back Required'
+                              ? `Add-Back ${formatAccountingNPR(vatCheck.disallowedInputVat)}`
+                              : vatCheck.status === 'Protected by Written Agreement'
+                              ? `Agmt (${vatCheck.effectiveLimitDays}d)`
+                              : vatCheck.status === 'Paid Within Limit'
+                              ? `Paid ≤${vatCheck.effectiveLimitDays}d`
+                              : `${vatCheck.daysRemaining}d left`}
+                          </span>
+                          {onUpdatePurchaseOrder && (
+                            <button
+                              type="button"
+                              onClick={() => openBillAgreementEditor(po)}
+                              title="Record or edit written advance payment agreement (>180 days)"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[10px] font-semibold text-slate-700"
+                            >
+                              <FileSignature className="w-3 h-3 text-[#2450e6]" />
+                              {po.writtenPaymentAgreement ? 'Edit Agmt' : 'Agmt'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1726,6 +1927,113 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Written Advance Payment Agreement Modal (Ord. 23 Mangsir 2083) */}
+      {editingAgreementPo && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900">
+                  Written Advance Payment Agreement &mdash; {editingAgreementPo.billNumber || editingAgreementPo.poNumber}
+                </h4>
+                <p className="text-xs text-slate-500">
+                  {editingAgreementPo.supplierName} &middot; Nepal VAT Ordinance ({VAT_ORDINANCE_2083_BS_LABEL})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingAgreementPo(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveBillAgreement} className="p-5 space-y-3.5 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Supplier Tax Invoice Date (A.D.)</label>
+                <input
+                  type="date"
+                  value={editInvoiceDate}
+                  onChange={(e) => setEditInvoiceDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                  required
+                />
+              </div>
+              <label className="flex items-center gap-2 p-3 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editHasAgreement}
+                  onChange={(e) => setEditHasAgreement(e.target.checked)}
+                  className="accent-[#2450e6]"
+                />
+                <span className="font-semibold text-slate-800">
+                  Written agreement executed in advance for &gt;180 days payment term
+                </span>
+              </label>
+              {editHasAgreement && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Agreed Term (Days &gt; 180)</label>
+                    <input
+                      type="number"
+                      min={181}
+                      max={1095}
+                      value={editAgreedDays}
+                      onChange={(e) => setEditAgreedDays(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Agreement Date (&le; Invoice)</label>
+                    <input
+                      type="date"
+                      value={editAgreementDate}
+                      onChange={(e) => setEditAgreementDate(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"
+                      required
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block font-semibold text-slate-700 mb-1">Contract / Agreement Reference #</label>
+                    <input
+                      type="text"
+                      placeholder="e.g., SUP-AGMT-2083-012"
+                      value={editAgreementRef}
+                      onChange={(e) => setEditAgreementRef(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+              {editAgreementError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium">
+                  {editAgreementError}
+                </div>
+              )}
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingAgreementPo(null)}
+                  className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold flex items-center gap-1.5"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Save Agreement
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

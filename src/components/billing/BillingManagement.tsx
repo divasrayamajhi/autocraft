@@ -40,6 +40,7 @@ import {
 import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
 import { useWorkspaceRecordLock } from '../../context/ConcurrencyContext';
 import { RecordLockBanner } from '../common/RecordLockBanner';
+import { transmitDocumentToIrdCbms } from '../../services/irdCbmsService';
 
 import { CbmsCompliancePanel } from './CbmsCompliancePanel';
 
@@ -300,27 +301,22 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
     }, 1000);
   };
 
-  const handleLockAndSyncIrd = (inv: Invoice) => {
-    const cbmsAck = generateUniqueId('CBMS-NPL');
-    const syncedInv: Invoice = {
-      ...inv,
-      isLocked: true,
-      irdSyncDetails: {
-        isSynced: true,
-        syncedAt: new Date().toISOString(),
-        cbmsAckNumber: cbmsAck,
-        fiscalYear: inv.fiscalYear || profile?.fiscalYear || '2083/84',
-      },
-      irdCompliance: {
-        isTransmittedToCbms: true,
-        cbmsSyncTimestamp: new Date().toISOString(),
-        irdAcknowledgementCode: cbmsAck,
-        fiscalYearTag: inv.fiscalYear || profile?.fiscalYear || '2083/84',
-        sellerPan: workshopPan,
-      },
-    };
-    onUpdateInvoice(syncedInv);
-    notify(`Invoice ${inv.invoiceNumber} transmitted & locked with Nepal IRD CBMS.`);
+  const handleLockAndSyncIrd = async (inv: Invoice) => {
+    const outcome = await transmitDocumentToIrdCbms(
+      inv,
+      profile,
+      profile?.irdCbmsEnvironment || 'uat'
+    );
+    if (onVerifyAndSyncCbms) {
+      onVerifyAndSyncCbms(outcome.updatedInvoice, outcome.log);
+    } else {
+      onUpdateInvoice(outcome.updatedInvoice);
+    }
+    notify(
+      outcome.success
+        ? `${inv.invoiceNumber} transmitted via ${outcome.endpoint} (${outcome.log.cbmsAckNumber || 'OK'}).`
+        : `${inv.invoiceNumber} CBMS sync failed: ${outcome.log.message}`
+    );
   };
 
   const handleSubmitCreditNote = (e: React.FormEvent) => {

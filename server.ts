@@ -54,6 +54,7 @@ import {
   type TenantAuthenticatedRequest,
 } from './src/server/middleware/tenantAuth.ts';
 import { createFinanceRouter } from './src/server/routes/financeRoutes.ts';
+import { createIrdCbmsRouter } from './src/server/routes/irdCbmsRoutes.ts';
 import { createReportRouter } from './src/server/routes/reportRoutes.ts';
 import {
   createBackupSchema,
@@ -255,6 +256,13 @@ async function startServer() {
       }
     );
   }
+
+  // =========================================================================
+  // 2B. NEPAL IRD CBMS REAL-TIME API PROXY (/api/ird/cbms/*)
+  //     Credentials stay strictly server-side; outbound host allowlisted to *.ird.gov.np
+  // =========================================================================
+  app.use('/api/ird/cbms', apiIpRateLimiter, createIrdCbmsRouter());
+
 
   // =========================================================================
   // 3. TENANT-ISOLATED PROTECTED /api/* ROUTES

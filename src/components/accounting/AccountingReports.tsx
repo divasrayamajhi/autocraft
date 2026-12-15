@@ -3,10 +3,14 @@ import {
   BankReconciliationEntry,
   CashierDayCloseRecord,
   CashierVoucher,
+  CbmsSubmissionLog,
   ExpenseRecord,
   FinancialAccount,
   Invoice,
   ManualInvoiceRecord,
+  ManualSalesReturnRecord,
+  PaymentAllocation,
+  PurchaseReturnRecord,
   SalesPaymentReceipt,
   SparePart,
   SupplierPaymentRecord,
@@ -32,8 +36,10 @@ import {
   Layers,
   X,
   AlertTriangle,
+  RotateCcw,
+  Scale,
 } from 'lucide-react';
-import { PrintIrdVatRegisterModal } from './PrintIrdVatRegisterModal';
+import { PrintIrdVatRegisterModal, PrintVatRegisterView } from './PrintIrdVatRegisterModal';
 import { CreateJournalVoucherModal } from './CreateJournalVoucherModal';
 import { CreateGLAccountModal } from './CreateGLAccountModal';
 import { DraggableTabBar } from '../common/DraggableTabBar';
@@ -45,9 +51,14 @@ import {
   isPurchaseOrderItcEligible,
   round2,
 } from '../../utils/accountingEngine';
+import {
+  summarizeVatOrdinancePortfolio,
+  VAT_ORDINANCE_2083_BS_LABEL,
+} from '../../utils/vatOrdinance2083';
 
 import { FinancialAccountingExtrasPanel } from './FinancialAccountingExtrasPanel';
 import { FinancialAccountsPanel } from './FinancialAccountsPanel';
+import { VatStatutoryCompliancePanel } from './VatStatutoryCompliancePanel';
 import { DaybookView } from '../billing/DaybookView';
 
 interface AccountingReportsProps {
@@ -67,10 +78,15 @@ interface AccountingReportsProps {
   glAccounts: GLAccount[];
   journalEntries: GLJournalEntry[];
   purchaseOrders?: PurchaseOrder[];
+  purchaseReturns?: PurchaseReturnRecord[];
+  manualSalesReturns?: ManualSalesReturnRecord[];
+  paymentAllocations?: PaymentAllocation[];
   currentUserName?: string;
   isIrdMode?: boolean;
   onAddJournalEntry?: (entry: GLJournalEntry) => void;
   onAddGLAccount?: (account: GLAccount) => void;
+  onUpdatePurchaseOrder?: (updatedPO: PurchaseOrder) => void;
+  onVerifyAndSyncCbms?: (updatedInv: Invoice, log: CbmsSubmissionLog) => void;
   onUpsertBankRecon?: (entry: BankReconciliationEntry) => void;
   onSaveFinancialAccount?: (input: FinancialAccountInput, existingId?: string) => { success: boolean; error?: string };
   onToggleFinancialAccountActive?: (accountId: string) => { success: boolean; error?: string };
@@ -86,7 +102,10 @@ type AccountingTab =
   | 'cashier_daybook'
   | 'financial_accounts'
   | 'vat_sales'
+  | 'vat_sales_returns'
   | 'vat_purchases'
+  | 'vat_purchase_returns'
+  | 'vat_180_day_ordinance'
   | 'vat_return'
   | 'gl_accounts'
   | 'cash_bank_vouchers'
@@ -106,7 +125,10 @@ const VALID_ACCOUNTING_TABS: AccountingTab[] = [
   'cashier_daybook',
   'financial_accounts',
   'vat_sales',
+  'vat_sales_returns',
   'vat_purchases',
+  'vat_purchase_returns',
+  'vat_180_day_ordinance',
   'vat_return',
   'gl_accounts',
   'cash_bank_vouchers',
@@ -139,10 +161,15 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
   glAccounts = [],
   journalEntries = [],
   purchaseOrders = [],
+  purchaseReturns = [],
+  manualSalesReturns = [],
+  paymentAllocations = [],
   currentUserName,
   isIrdMode = true,
   onAddJournalEntry,
   onAddGLAccount,
+  onUpdatePurchaseOrder,
+  onVerifyAndSyncCbms,
   onUpsertBankRecon,
   onSaveFinancialAccount,
   onToggleFinancialAccountActive,
@@ -182,7 +209,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
 
   // Modals
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
-  const [printModalType, setPrintModalType] = useState<'sales' | 'purchase' | 'vat_return'>('sales');
+  const [printModalType, setPrintModalType] = useState<PrintVatRegisterView>('sales');
   const [isNewVoucherModalOpen, setIsNewVoucherModalOpen] = useState(false);
   const [isNewAccountModalOpen, setIsNewAccountModalOpen] = useState(false);
 
@@ -277,7 +304,29 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
     });
   }, [journalEntries, searchQuery]);
 
-  // Chartered Accountant VAT Computations (Month-Scoped, Separating Credit Notes & Non-ITC POs)
+  // Nepal VAT Ordinance of 23 Mangsir 2083 B.S. (180-Day Unpaid Supplier Input VAT Portfolio)
+  const vatOrdinanceSummary = useMemo(
+    () =>
+      summarizeVatOrdinancePortfolio(
+        purchaseOrders,
+        paymentAllocations,
+        supplierPayments,
+        purchaseReturns
+      ),
+    [purchaseOrders, paymentAllocations, supplierPayments, purchaseReturns]
+  );
+
+  const monthScopedPurchaseReturns = useMemo(() => {
+    if (filterMonth === 'All') return purchaseReturns;
+    return purchaseReturns.filter((pr) => (pr.date || '').startsWith(filterMonth));
+  }, [purchaseReturns, filterMonth]);
+
+  const monthScopedManualSalesReturns = useMemo(() => {
+    if (filterMonth === 'All') return manualSalesReturns;
+    return manualSalesReturns.filter((sr) => (sr.date || '').startsWith(filterMonth));
+  }, [manualSalesReturns, filterMonth]);
+
+  // Chartered Accountant VAT Computations (Month-Scoped, Separating Credit Notes, Purchase Returns & 180-Day Ordinance Add-Backs)
   const vatMetrics = useMemo(() => {
     let grossTaxableSales = 0;
     let creditNoteTaxable = 0;
@@ -304,8 +353,8 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
     const netOutputVat = round2(grossOutputVat - creditNoteVat);
 
     // Purchase ITC: STRICTLY ONLY Received / Billed Supplier Bills (Nepal VAT Act 2052 Sec 17)
-    let claimableTaxablePurchases = 0;
-    let claimableInputVat = 0;
+    let grossClaimableTaxablePurchases = 0;
+    let grossClaimableInputVat = 0;
     let claimableGrossPurchases = 0;
     let pendingTaxablePurchases = 0;
     let pendingInputVat = 0;
@@ -316,14 +365,38 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
       const grand = Number(po.totalAmount ?? round2(taxable + vat));
 
       if (isPurchaseOrderItcEligible(po)) {
-        claimableTaxablePurchases = round2(claimableTaxablePurchases + taxable);
-        claimableInputVat = round2(claimableInputVat + vat);
+        grossClaimableTaxablePurchases = round2(grossClaimableTaxablePurchases + taxable);
+        grossClaimableInputVat = round2(grossClaimableInputVat + vat);
         claimableGrossPurchases = round2(claimableGrossPurchases + grand);
       } else {
         pendingTaxablePurchases = round2(pendingTaxablePurchases + taxable);
         pendingInputVat = round2(pendingInputVat + vat);
       }
     });
+
+    // Deduct Supplier Purchase Returns / Debit Notes
+    const purchaseReturnTaxable = round2(
+      monthScopedPurchaseReturns.reduce((s, r) => s + Number(r.subtotal || 0), 0)
+    );
+    const purchaseReturnVat = round2(
+      monthScopedPurchaseReturns.reduce((s, r) => s + Number(r.vatAmount || 0), 0)
+    );
+
+    // Deduct 180-Day Ordinance Disallowed Input VAT (add-back in the exact return period where 180d ends, or total if All)
+    const disallowed180DayVat = round2(
+      vatOrdinanceSummary.assessments.reduce((sum, a) => {
+        if (a.disallowedInputVat <= 0) return sum;
+        if (filterMonth === 'All' || a.addBackPeriodAd === filterMonth) {
+          return round2(sum + a.disallowedInputVat);
+        }
+        return sum;
+      }, 0)
+    );
+
+    const claimableTaxablePurchases = round2(Math.max(0, grossClaimableTaxablePurchases - purchaseReturnTaxable));
+    const claimableInputVat = round2(
+      Math.max(0, grossClaimableInputVat - purchaseReturnVat - disallowed180DayVat)
+    );
 
     const netVatPayable = round2(Math.max(0, netOutputVat - claimableInputVat));
     const carryForwardItc = round2(Math.max(0, claimableInputVat - netOutputVat));
@@ -336,6 +409,11 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
       creditNoteVat,
       netOutputVat,
       netGrossSales,
+      grossClaimableTaxablePurchases,
+      grossClaimableInputVat,
+      purchaseReturnTaxable,
+      purchaseReturnVat,
+      disallowed180DayVat,
       claimableTaxablePurchases,
       claimableInputVat,
       claimableGrossPurchases,
@@ -344,7 +422,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
       netVatPayable,
       carryForwardItc,
     };
-  }, [monthScopedInvoices, monthScopedPurchases]);
+  }, [monthScopedInvoices, monthScopedPurchases, monthScopedPurchaseReturns, vatOrdinanceSummary, filterMonth]);
 
   // Filtered Table Totals (so footer always matches visible rows)
   const visibleSalesTotals = useMemo(() => {
@@ -702,7 +780,15 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
     { id: 'balance_sheet', label: 'Balance Sheet', tag: balanceSheetData.isBalanced ? 'Balanced' : 'Check', icon: FileSpreadsheet },
     { id: 'cash_flow', label: 'Cash Flow & Merged', tag: 'CF', icon: TrendingUp },
     { id: 'vat_sales', label: 'VAT Sales Book', tag: 'Sched 13', icon: FileCheck },
+    { id: 'vat_sales_returns', label: 'Sales Return Register', tag: 'CN Book', icon: RotateCcw },
     { id: 'vat_purchases', label: 'VAT Purchase Book', tag: 'Sched 13', icon: Receipt },
+    { id: 'vat_purchase_returns', label: 'Purchase Return Register', tag: 'DN Book', icon: BookOpen },
+    {
+      id: 'vat_180_day_ordinance',
+      label: '180-Day VAT Rule (2083)',
+      tag: vatOrdinanceSummary.disallowedCount > 0 ? `${vatOrdinanceSummary.disallowedCount} Due` : 'Ord 2083',
+      icon: Scale,
+    },
     { id: 'vat_return', label: 'VAT Return (VAT-01)', tag: 'Sched 10', icon: ShieldCheck },
   ];
 
@@ -734,7 +820,11 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 setPrintModalType(
                   activeTab === 'vat_purchases'
                     ? 'purchase'
-                    : activeTab === 'vat_return'
+                    : activeTab === 'vat_sales_returns'
+                    ? 'sales_returns'
+                    : activeTab === 'vat_purchase_returns'
+                    ? 'purchase_returns'
+                    : activeTab === 'vat_return' || activeTab === 'vat_180_day_ordinance'
                     ? 'vat_return'
                     : 'sales'
                 );
@@ -1069,12 +1159,13 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                   <th className="p-3 text-right">Taxable Purchase</th>
                   <th className="p-3 text-right">13% Input VAT (ITC)</th>
                   <th className="p-3 text-center">ITC Eligibility</th>
+                  <th className="p-3 text-center">180-Day Rule (2083)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
                 {filteredPurchases.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-[#64748B]">
+                    <td colSpan={9} className="p-8 text-center text-[#64748B]">
                       No purchase records found for the selected filter.
                     </td>
                   </tr>
@@ -1084,6 +1175,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                     const taxable = Number(po.taxableAmount ?? po.subtotal ?? 0);
                     const vat = Number(po.vatTotal ?? 0);
                     const grand = Number(po.totalAmount ?? round2(taxable + vat));
+                    const assessment = vatOrdinanceSummary.byPoId[po.id];
 
                     return (
                       <tr key={po.id} className={`hover:bg-[#F8FAFC] ${!eligible ? 'opacity-70 bg-[#F8FAFC]/50' : ''}`}>
@@ -1111,6 +1203,39 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                             {eligible ? `${po.status} • ITC Eligible` : `${po.status} • Non-ITC`}
                           </span>
                         </td>
+                        <td className="p-3 text-center whitespace-nowrap">
+                          {!assessment ? (
+                            <span className="text-[10px] text-[#64748B]">—</span>
+                          ) : assessment.status === 'Disallowed - Add-Back Required' ? (
+                            <button
+                              type="button"
+                              onClick={() => selectTab('vat_180_day_ordinance')}
+                              className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                            >
+                              Add-Back {formatAccountingNPR(assessment.disallowedInputVat)}
+                            </button>
+                          ) : assessment.status === 'Protected by Written Agreement' ? (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              Agmt ({assessment.effectiveLimitDays}d)
+                            </span>
+                          ) : assessment.status === 'Expiring Soon' ? (
+                            <button
+                              type="button"
+                              onClick={() => selectTab('vat_180_day_ordinance')}
+                              className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                            >
+                              {assessment.daysRemaining}d left
+                            </button>
+                          ) : assessment.status === 'Paid Within Limit' ? (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                              Paid &le;{assessment.effectiveLimitDays}d
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#EEF2FF] text-[#2450e6]">
+                              {assessment.daysRemaining}d left
+                            </span>
+                          )}
+                        </td>
                       </tr>
                     );
                   })
@@ -1131,6 +1256,7 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                     {formatAccountingNPR(visiblePurchaseTotals.vat)}
                   </td>
                   <td className="p-3 text-center text-[10px] text-[#16A34A]">Sec. 17 Verified</td>
+                  <td className="p-3 text-center text-[10px] text-[#2450e6]">Ord. 2083</td>
                 </tr>
               </tfoot>
             </table>
@@ -1147,6 +1273,36 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
             />
           </div>
         </div>
+      )}
+
+      {/* STATUTORY RETURN REGISTERS & 180-DAY VAT ORDINANCE (23 MANGSIR 2083) */}
+      {(activeTab === 'vat_sales_returns' ||
+        activeTab === 'vat_purchase_returns' ||
+        activeTab === 'vat_180_day_ordinance') && (
+        <VatStatutoryCompliancePanel
+          mode={activeTab}
+          profile={profile}
+          filterMonth={filterMonth}
+          availableMonths={availableMonths}
+          onFilterMonthChange={setFilterMonth}
+          invoices={invoices}
+          manualSalesReturns={manualSalesReturns}
+          purchaseOrders={purchaseOrders}
+          purchaseReturns={purchaseReturns}
+          supplierPayments={supplierPayments}
+          paymentAllocations={paymentAllocations}
+          glAccounts={glAccounts}
+          ordinanceSummary={vatOrdinanceSummary}
+          currentUserName={currentUserName}
+          onUpdatePurchaseOrder={onUpdatePurchaseOrder}
+          onAddJournalEntry={onAddJournalEntry}
+          onAddGLAccount={onAddGLAccount}
+          onVerifyAndSyncCbms={onVerifyAndSyncCbms}
+          onOpenPrintModal={(view) => {
+            setPrintModalType(view);
+            setIsPrintModalOpen(true);
+          }}
+        />
       )}
 
       {/* TAB 3: SCHEDULE 10 MONTHLY VAT RETURN (VAT-01) */}
@@ -1214,18 +1370,32 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
               </h4>
               <div className="flex justify-between">
                 <span className="text-[#64748B]">Eligible Taxable Purchases (Received):</span>
-                <span className="font-mono font-bold tabular-nums">{formatAccountingNPR(vatMetrics.claimableTaxablePurchases)}</span>
+                <span className="font-mono font-bold tabular-nums">{formatAccountingNPR(vatMetrics.grossClaimableTaxablePurchases)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#64748B]">Less: Purchase Returns / Debit Notes (ITC Reversed):</span>
+                <span className="font-mono font-semibold text-[#DC2626] tabular-nums">
+                  -{formatAccountingNPR(vatMetrics.purchaseReturnVat)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => selectTab('vat_180_day_ordinance')}
+                  className="text-left text-[#64748B] hover:text-[#2450e6] underline decoration-dotted"
+                >
+                  Less: 180-Day Unpaid Supplier VAT Add-Back (Ord. {VAT_ORDINANCE_2083_BS_LABEL}):
+                </button>
+                <span className="font-mono font-semibold text-[#DC2626] tabular-nums">
+                  -{formatAccountingNPR(vatMetrics.disallowed180DayVat)}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#64748B]">Unreceived / Ordered POs (Excluded):</span>
                 <span className="font-mono text-[#64748B] tabular-nums">{formatAccountingNPR(vatMetrics.pendingTaxablePurchases)}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#64748B]">Exempt Spares Purchases:</span>
-                <span className="font-mono text-[#64748B]">Rs. 0</span>
-              </div>
               <div className="flex justify-between pt-2 border-t border-[#E2E8F0] font-bold text-[#16A34A] text-sm">
-                <span>Claimable ITC (13%):</span>
+                <span>Net Claimable ITC (13%):</span>
                 <span className="font-mono tabular-nums">{formatAccountingNPR(vatMetrics.claimableInputVat)}</span>
               </div>
             </div>
@@ -2052,6 +2222,9 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
           type={printModalType}
           invoices={monthScopedInvoices}
           purchaseOrders={monthScopedPurchases}
+          purchaseReturns={monthScopedPurchaseReturns}
+          manualSalesReturns={monthScopedManualSalesReturns}
+          disallowed180DayVat={vatMetrics.disallowed180DayVat}
           profile={profile}
           filterMonth={filterMonth}
           onClose={() => setIsPrintModalOpen(false)}
