@@ -33,6 +33,9 @@ import {
   computeBookDepreciationForYear,
   downloadFixedAssetsYearEndExcelPack,
   formatNepaliDecimal,
+  getFiscalYearBounds,
+  getNepalFiscalYearFromBsString,
+  getPreviousFiscalYear,
   normalizeFiscalYear3,
 } from '../../utils/fixedAssetsEngine';
 import { adToBs, getTodayAd } from '../../utils/nepaliDate';
@@ -62,6 +65,8 @@ interface FixedAssetsModuleProps {
     }
   ) => void;
   onSetTaxPoolOpening: (fiscalYear: string, pool: FixedAssetTaxPool, openingWdv: number) => void;
+  onResetTaxPoolOpening?: (fiscalYear: string, pool: FixedAssetTaxPool) => void;
+  onDeleteAsset?: (assetId: string) => void;
   onPostDepreciation: (fiscalYear: string) => { success: boolean; message: string };
 }
 
@@ -90,6 +95,8 @@ export const FixedAssetsModule: React.FC<FixedAssetsModuleProps> = ({
   onAddAsset,
   onDisposeAsset,
   onSetTaxPoolOpening,
+  onResetTaxPoolOpening,
+  onDeleteAsset,
   onPostDepreciation,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<FixedAssetsSubTab>(() =>
@@ -109,11 +116,19 @@ export const FixedAssetsModule: React.FC<FixedAssetsModuleProps> = ({
     onSubTabChange?.(tab);
   };
 
-  // Shared Fiscal Year selector (defaults to 2082/083 or active workshop FY)
-  const [selectedFy, setSelectedFy] = useState<string>(() => {
-    const normalized = normalizeFiscalYear3(profile?.fiscalYear || '2082/083');
-    return NEPAL_FISCAL_YEARS.includes(normalized) ? normalized : '2082/083';
-  });
+  const defaultTodayBs = useMemo(() => adToBs(getTodayAd()).formatted, []);
+  const defaultCurrentFy = useMemo(() => {
+    const raw = profile?.fiscalYear || getNepalFiscalYearFromBsString(defaultTodayBs);
+    const normalized = normalizeFiscalYear3(raw);
+    return NEPAL_FISCAL_YEARS.includes(normalized) ? normalized : '2083/084';
+  }, [profile?.fiscalYear, defaultTodayBs]);
+  const defaultTakeoverBs = useMemo(() => {
+    const prevFy = getPreviousFiscalYear(defaultCurrentFy);
+    return getFiscalYearBounds(prevFy).endBs;
+  }, [defaultCurrentFy]);
+
+  // Shared Fiscal Year selector (defaults to active workshop FY / current BS FY)
+  const [selectedFy, setSelectedFy] = useState<string>(defaultCurrentFy);
 
   // Register status filter dropdown: In use / Sold or scrapped / All
   const [registerFilter, setRegisterFilter] = useState<'in_use' | 'disposed' | 'all'>('in_use');
@@ -123,9 +138,9 @@ export const FixedAssetsModule: React.FC<FixedAssetsModuleProps> = ({
   const [assetName, setAssetName] = useState('');
   const [taxPool, setTaxPool] = useState<FixedAssetTaxPool>('B');
   const [origin, setOrigin] = useState<FixedAssetOrigin>('owned_before_app');
-  const [datePutToUseBs, setDatePutToUseBs] = useState('2083-08-29');
+  const [datePutToUseBs, setDatePutToUseBs] = useState(defaultTodayBs);
   const [costWithoutVat, setCostWithoutVat] = useState('');
-  const [takeoverDateBs, setTakeoverDateBs] = useState('2083-03-32');
+  const [takeoverDateBs, setTakeoverDateBs] = useState(defaultTakeoverBs);
   const [priorDepreciation, setPriorDepreciation] = useState('0');
   const [purchasePaidBy, setPurchasePaidBy] = useState<PurchaseBillPaymentMethod | 'Hire Purchase / Loan'>('Bank Transfer');
   const [purchaseAccountId, setPurchaseAccountId] = useState('');
@@ -203,12 +218,13 @@ export const FixedAssetsModule: React.FC<FixedAssetsModuleProps> = ({
   );
 
   const openAddAssetModal = () => {
+    const todayBs = adToBs(getTodayAd()).formatted;
     setAssetName('');
     setTaxPool('B');
     setOrigin('owned_before_app');
-    setDatePutToUseBs('2083-08-29');
+    setDatePutToUseBs(todayBs);
     setCostWithoutVat('');
-    setTakeoverDateBs('2083-03-32');
+    setTakeoverDateBs(defaultTakeoverBs);
     setPriorDepreciation('0');
     setPurchasePaidBy('Bank Transfer');
     setPurchaseAccountId(activeFinancialAccounts[0]?.id || '');
@@ -605,19 +621,37 @@ export const FixedAssetsModule: React.FC<FixedAssetsModuleProps> = ({
                             </td>
                             <td className="px-4 py-3 text-right">
                               {a.status === 'in_use' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setDisposeTarget(a);
-                                    setDisposeStatus('sold');
-                                    setDisposeDateBs(adToBs(getTodayAd()).formatted);
-                                    setDisposeProceeds('0');
-                                    setDisposeNote('');
-                                  }}
-                                  className="px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#FEF2F2] hover:border-[#FECACA] hover:text-[#B91C1C] text-[11px] font-semibold text-[#4B5563] transition cursor-pointer whitespace-nowrap"
-                                >
-                                  Sell / Scrap
-                                </button>
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDisposeTarget(a);
+                                      setDisposeStatus('sold');
+                                      setDisposeDateBs(adToBs(getTodayAd()).formatted);
+                                      setDisposeProceeds('0');
+                                      setDisposeNote('');
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#FEF2F2] hover:border-[#FECACA] hover:text-[#B91C1C] text-[11px] font-semibold text-[#4B5563] transition cursor-pointer whitespace-nowrap"
+                                  >
+                                    Sell / Scrap
+                                  </button>
+                                  {onDeleteAsset && (postedDepreciationRuns || []).length === 0 && (
+                                    <button
+                                      type="button"
+                                      title="Remove asset"
+                                      onClick={() => {
+                                        onDeleteAsset(a.id);
+                                        setBanner({
+                                          tone: 'success',
+                                          text: `Removed "${a.name}" (${a.assetCode}) from fixed asset register.`,
+                                        });
+                                      }}
+                                      className="p-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#FEF2F2] hover:border-[#FECACA] text-[#6B7280] hover:text-[#B91C1C] transition cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
                               ) : (
                                 <span className="text-[11px] text-[#9CA3AF]">Disposed</span>
                               )}
@@ -1456,20 +1490,40 @@ export const FixedAssetsModule: React.FC<FixedAssetsModuleProps> = ({
                   className="w-full h-11 sm:h-10 px-3 rounded-lg border border-[#D0D5DD] font-mono tabular-nums text-sm sm:text-xs text-[#111827] focus:outline-none focus:border-[#2450e6]"
                 />
               </div>
-              <div className="pt-2 border-t border-[#E8EBF0] flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingPoolOpening(null)}
-                  className="min-h-[40px] px-4 rounded-lg border border-[#D0D5DD] bg-white text-xs font-semibold text-[#374151] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[40px] px-4 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-xs font-semibold text-white cursor-pointer"
-                >
-                  Save opening WDV
-                </button>
+              <div className="pt-2 border-t border-[#E8EBF0] flex items-center justify-between gap-2">
+                {onResetTaxPoolOpening ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetTaxPoolOpening(selectedFy, editingPoolOpening.pool);
+                      setEditingPoolOpening(null);
+                      setBanner({
+                        tone: 'success',
+                        text: `Reset Pool ${editingPoolOpening.pool} opening WDV for FY ${selectedFy} to automatic carry-forward.`,
+                      });
+                    }}
+                    className="text-xs font-semibold text-[#6B7280] hover:text-[#111827] hover:underline cursor-pointer"
+                  >
+                    Reset to auto
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPoolOpening(null)}
+                    className="min-h-[40px] px-4 rounded-lg border border-[#D0D5DD] bg-white text-xs font-semibold text-[#374151] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="min-h-[40px] px-4 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Save opening WDV
+                  </button>
+                </div>
               </div>
             </form>
           </div>

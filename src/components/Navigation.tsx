@@ -455,15 +455,7 @@ export const Navigation: React.FC<NavigationProps> = ({
         return hasTenantModule(activeTenant, 'sales_billing');
       }
 
-      // Fixed Assets & Loans are available whenever Accounting or Sales & Billing is active
-      if (item.id === 'fixed_assets' || item.id === 'loans') {
-        return (
-          hasTenantModule(activeTenant, 'accounting') ||
-          hasTenantModule(activeTenant, 'sales_billing')
-        );
-      }
-
-      // Core modules (sales_billing, accounting, security_audit_vat, trade_reports, customers, inventory, warranty, analytics)
+      // Core & optional modules (sales_billing, accounting, fixed_assets, loans, security_audit_vat, trade_reports, customers, inventory, warranty, analytics)
       // are available to BOTH Non-IRD and IRD-integrated tenants strictly per their tenant module entitlement.
       return hasTenantModule(activeTenant, item.id as TenantModuleKey);
     });

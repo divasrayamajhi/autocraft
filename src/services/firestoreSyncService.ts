@@ -48,6 +48,11 @@ import {
   SupplierPaymentRecord,
   CashierDayCloseRecord,
   ConcurrencyConflict,
+  FixedAsset,
+  FixedAssetTaxPoolOpening,
+  PostedDepreciationRun,
+  LoanAccount,
+  PostedLoanInterestRun,
 } from '../types';
 
 export const COLLECTIONS = {
@@ -86,6 +91,8 @@ const APPEND_ONLY_ACCOUNTING_TYPES = new Set([
   'cashier_voucher',
   'supplier_payment',
   'cashier_day_close',
+  'depreciation_run',
+  'loan_interest_run',
 ]);
 
 const APPEND_ONLY_SALES_TYPES = new Set(['sales_payment', 'sales_return_note']);
@@ -627,6 +634,62 @@ const buildAllPreparedDocs = (
       data: dc,
     });
   });
+  (state.fixedAssets || []).forEach((fa) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'fixasset', fa.id || fa.assetCode);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'fixed_asset',
+      docNumber: clampString(fa.assetCode || fa.name, 80, safeId),
+      date: clampString(fa.datePutToUseAd, 40, ''),
+      amount: toSafeNumber(fa.costWithoutVat, 0),
+      data: fa,
+    });
+  });
+  (state.fixedAssetTaxPoolOpenings || []).forEach((po) => {
+    const keyId = `${po.fiscalYear}_${po.pool}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'fapool', keyId);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'fixed_asset_pool_opening',
+      docNumber: clampString(`${po.fiscalYear}-${po.pool}`, 80, safeId),
+      date: clampString((po.updatedAt || '').slice(0, 10), 40, ''),
+      amount: toSafeNumber(po.openingWdv, 0),
+      data: po,
+    });
+  });
+  (state.postedDepreciationRuns || []).forEach((dr) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'deprun', dr.id || dr.fiscalYear);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'depreciation_run',
+      docNumber: clampString(dr.journalEntryNumber || dr.fiscalYear, 80, safeId),
+      date: clampString(dr.postingDateAd, 40, ''),
+      amount: toSafeNumber(dr.totalDepreciation, 0),
+      data: dr,
+    }, true);
+  });
+  (state.loans || []).forEach((ln) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'loan', ln.id || ln.loanNumber);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'loan_account',
+      docNumber: clampString(ln.loanNumber || ln.lenderName, 80, safeId),
+      date: clampString(ln.receivedDateAd, 40, ''),
+      amount: toSafeNumber(ln.loanAmount, 0),
+      data: ln,
+    });
+  });
+  (state.postedLoanInterestRuns || []).forEach((lr) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'lintrun', lr.id || lr.fiscalYear);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'loan_interest_run',
+      docNumber: clampString(lr.journalEntryNumber || lr.fiscalYear, 80, safeId),
+      date: clampString(lr.postingDateAd, 40, ''),
+      amount: toSafeNumber(lr.totalAccruedInterest, 0),
+      data: lr,
+    }, true);
+  });
 
   // 12. Warranty Records, Warranty Claims, Insurance Claims, Ready Notifications
   (state.warrantyRecords || []).forEach((wr) => {
@@ -839,6 +902,11 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
   const expenses: ExpenseRecord[] = [];
   const supplierPayments: SupplierPaymentRecord[] = [];
   const cashierDayCloses: CashierDayCloseRecord[] = [];
+  const fixedAssets: FixedAsset[] = [];
+  const fixedAssetTaxPoolOpenings: FixedAssetTaxPoolOpening[] = [];
+  const postedDepreciationRuns: PostedDepreciationRun[] = [];
+  const loans: LoanAccount[] = [];
+  const postedLoanInterestRuns: PostedLoanInterestRun[] = [];
   Object.values(buckets.accounting_records).forEach((docData) => {
     if (!docData.data) return;
     if (docData.recordType === 'gl_account') glAccounts.push(docData.data as GLAccount);
@@ -850,6 +918,11 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
     else if (docData.recordType === 'expense_record') expenses.push(docData.data as ExpenseRecord);
     else if (docData.recordType === 'supplier_payment') supplierPayments.push(docData.data as SupplierPaymentRecord);
     else if (docData.recordType === 'cashier_day_close') cashierDayCloses.push(docData.data as CashierDayCloseRecord);
+    else if (docData.recordType === 'fixed_asset') fixedAssets.push(docData.data as FixedAsset);
+    else if (docData.recordType === 'fixed_asset_pool_opening') fixedAssetTaxPoolOpenings.push(docData.data as FixedAssetTaxPoolOpening);
+    else if (docData.recordType === 'depreciation_run') postedDepreciationRuns.push(docData.data as PostedDepreciationRun);
+    else if (docData.recordType === 'loan_account') loans.push(docData.data as LoanAccount);
+    else if (docData.recordType === 'loan_interest_run') postedLoanInterestRuns.push(docData.data as PostedLoanInterestRun);
   });
 
   const warrantyRecords: WarrantyRecord[] = [];
@@ -898,6 +971,11 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
     expenses,
     supplierPayments,
     cashierDayCloses,
+    fixedAssets,
+    fixedAssetTaxPoolOpenings,
+    postedDepreciationRuns,
+    loans,
+    postedLoanInterestRuns,
     warrantyRecords,
     warrantyClaims,
     insuranceClaims,

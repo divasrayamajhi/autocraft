@@ -543,6 +543,21 @@ export default function App() {
 
         if (loaded.exists && loaded.partialDb) {
           if (!usedLocalQuotaFallback) {
+            // Clear any stale local state from a previously opened tenant before applying this tenant's cloud records
+            storage.initializeEmptyTenantWorkspace({
+              companyName: tenant.companyName,
+              legalEntityName: `${tenant.companyName} Pvt. Ltd.`,
+              panVatNumber: tenant.panVatNumber || '',
+              city: tenant.city || 'Kathmandu',
+              address: tenant.address || `${tenant.city || 'Kathmandu'}, Nepal`,
+              contactNumber: tenant.contactNumber || '',
+              email: tenant.adminEmail || fbUser.email || '',
+              website: `https://${tenant.subdomain}.${APP_ROOT_DOMAIN}`,
+              fiscalYear: tenant.fiscalYear || '2083/084',
+              irdCbmsEnabled: isIrdBillingMode(tenant),
+              adminName: fbUser.displayName || `${tenant.companyName} Admin`,
+              adminEmail: tenant.adminEmail || fbUser.email || '',
+            });
             storage.applyRemoteDatabase(loaded.partialDb);
           }
           storage.bindAuthenticatedUser(fbUser.email, fbUser.displayName);
@@ -550,7 +565,7 @@ export default function App() {
           const patchedProfile = {
             ...syncedState.profile,
             name: syncedState.profile.name || tenant.companyName,
-            panVatNumber: syncedState.profile.panVatNumber || tenant.panVatNumber || syncedState.profile.panVatNumber,
+            panVatNumber: syncedState.profile.panVatNumber || tenant.panVatNumber || '',
             website: `https://${tenant.subdomain}.${APP_ROOT_DOMAIN}`,
           };
           storage.saveDatabase({ profile: patchedProfile });
@@ -566,21 +581,21 @@ export default function App() {
             });
           }
         } else {
-          storage.resetToDemo();
-          const freshBase = storage.getDatabase();
-          const tenantProfile = {
-            ...freshBase.profile,
-            name: tenant.companyName,
+          // Brand-new onboarded tenant starts 100% EMPTY (0 records) until data is migrated post-onboarding or entered by the user
+          storage.initializeEmptyTenantWorkspace({
+            companyName: tenant.companyName,
             legalEntityName: `${tenant.companyName} Pvt. Ltd.`,
-            panVatNumber: tenant.panVatNumber || freshBase.profile.panVatNumber,
-            city: tenant.city || freshBase.profile.city,
+            panVatNumber: tenant.panVatNumber || '',
+            city: tenant.city || 'Kathmandu',
             address: tenant.address || `${tenant.city || 'Kathmandu'}, Nepal`,
-            contactNumber: tenant.contactNumber || freshBase.profile.contactNumber,
-            email: tenant.adminEmail || fbUser.email || freshBase.profile.email,
+            contactNumber: tenant.contactNumber || '',
+            email: tenant.adminEmail || fbUser.email || '',
             website: `https://${tenant.subdomain}.${APP_ROOT_DOMAIN}`,
-            fiscalYear: tenant.fiscalYear || freshBase.profile.fiscalYear,
-          };
-          storage.saveDatabase({ profile: tenantProfile });
+            fiscalYear: tenant.fiscalYear || '2083/084',
+            irdCbmsEnabled: isIrdBillingMode(tenant),
+            adminName: fbUser.displayName || `${tenant.companyName} Admin`,
+            adminEmail: tenant.adminEmail || fbUser.email || '',
+          });
           storage.bindAuthenticatedUser(fbUser.email, fbUser.displayName);
           const initialState = storage.getDatabase();
           const seeded = await firestoreSync.syncDatabaseDiff(tenant.ownerUid, initialState, {
@@ -599,7 +614,7 @@ export default function App() {
             bytesTransferred: bytes,
             writes: seeded.written,
             storageUsedBytes: bytes,
-            docCount: seeded.written,
+            docCount: 0,
             activeUsersCount: (finalState.users || []).filter((u) => u.isActive !== false).length || 1,
           });
         }
@@ -669,7 +684,7 @@ export default function App() {
           if (selected) {
             setActiveTenantSubdomain(selected.subdomain);
             const snap = loadDemoTenantWorkspaceSnapshot(selected);
-            storage.saveDatabase(snap);
+            storage.replaceDatabase(snap);
             storage.bindAuthenticatedUser(
               selected.adminEmail || `admin@${selected.subdomain}.${APP_ROOT_DOMAIN}`,
               `${selected.companyName} Admin`
@@ -1072,7 +1087,7 @@ export default function App() {
       activeTenantRef.current = tenant;
       setActiveWorkspaceOwnerUid(tenant.ownerUid);
       const snap = loadDemoTenantWorkspaceSnapshot(tenant);
-      storage.saveDatabase(snap);
+      storage.replaceDatabase(snap);
       storage.bindAuthenticatedUser(actorEmail, actorName);
       const nextDb = storage.getDatabase();
       setDb(nextDb);
@@ -4879,6 +4894,20 @@ export default function App() {
     updateDb({ fixedAssetTaxPoolOpenings: [nextRecord, ...filtered] });
   };
 
+  const handleResetTaxPoolOpening = (fiscalYear: string, pool: FixedAssetTaxPool) => {
+    const fyNorm = normalizeFiscalYear3(fiscalYear);
+    const filtered = (db.fixedAssetTaxPoolOpenings || []).filter(
+      (o) => !(normalizeFiscalYear3(o.fiscalYear) === fyNorm && o.pool === pool)
+    );
+    updateDb({ fixedAssetTaxPoolOpenings: filtered });
+  };
+
+  const handleDeleteFixedAsset = (assetId: string) => {
+    updateDb({
+      fixedAssets: (db.fixedAssets || []).filter((a) => a.id !== assetId),
+    });
+  };
+
   const handlePostAnnualDepreciation = (
     fiscalYear: string
   ): { success: boolean; message: string } => {
@@ -5101,6 +5130,12 @@ export default function App() {
       success: true,
       message: `Posted ${intJv.entryNumber} dated ${summary.endBs} BS for accrued loan interest.`,
     };
+  };
+
+  const handleDeleteLoan = (loanId: string) => {
+    updateDb({
+      loans: (db.loans || []).filter((l) => l.id !== loanId),
+    });
   };
 
   // --- CUSTOMER HANDLERS ---
@@ -5840,42 +5875,41 @@ export default function App() {
           )}
 
           {/* TAB 8FA: Fixed Assets (Register, Book Depreciation & Tax Depreciation Annex 5) */}
-          {activeTab === 'fixed_assets' &&
-            (hasTenantModule(activeTenant, 'accounting') ||
-              hasTenantModule(activeTenant, 'sales_billing')) && (
-              <FixedAssetsModule
-                assets={db.fixedAssets || []}
-                taxPoolOpenings={db.fixedAssetTaxPoolOpenings || []}
-                postedDepreciationRuns={db.postedDepreciationRuns || []}
-                financialAccounts={db.financialAccounts || []}
-                profile={effectiveProfile}
-                currentUserName={currentUser.name}
-                externalSubTab={activeSubTabs.fixed_assets}
-                onSubTabChange={(sub) => handleModuleSubTabChange('fixed_assets', sub)}
-                onAddAsset={handleAddFixedAsset}
-                onDisposeAsset={handleDisposeFixedAsset}
-                onSetTaxPoolOpening={handleSetTaxPoolOpening}
-                onPostDepreciation={handlePostAnnualDepreciation}
-              />
-            )}
+          {activeTab === 'fixed_assets' && hasTenantModule(activeTenant, 'fixed_assets') && (
+            <FixedAssetsModule
+              assets={db.fixedAssets || []}
+              taxPoolOpenings={db.fixedAssetTaxPoolOpenings || []}
+              postedDepreciationRuns={db.postedDepreciationRuns || []}
+              financialAccounts={db.financialAccounts || []}
+              profile={effectiveProfile}
+              currentUserName={currentUser.name}
+              externalSubTab={activeSubTabs.fixed_assets}
+              onSubTabChange={(sub) => handleModuleSubTabChange('fixed_assets', sub)}
+              onAddAsset={handleAddFixedAsset}
+              onDisposeAsset={handleDisposeFixedAsset}
+              onSetTaxPoolOpening={handleSetTaxPoolOpening}
+              onResetTaxPoolOpening={handleResetTaxPoolOpening}
+              onDeleteAsset={handleDeleteFixedAsset}
+              onPostDepreciation={handlePostAnnualDepreciation}
+            />
+          )}
 
           {/* TAB 8LN: Loans (EMI Amortization, Principal/Interest/TDS Split & NFRS Classification) */}
-          {activeTab === 'loans' &&
-            (hasTenantModule(activeTenant, 'accounting') ||
-              hasTenantModule(activeTenant, 'sales_billing')) && (
-              <LoansModule
-                loans={db.loans || []}
-                postedInterestRuns={db.postedLoanInterestRuns || []}
-                financialAccounts={db.financialAccounts || []}
-                profile={effectiveProfile}
-                currentUserName={currentUser.name}
-                externalSubTab={activeSubTabs.loans}
-                onSubTabChange={(sub) => handleModuleSubTabChange('loans', sub)}
-                onAddLoan={handleAddLoan}
-                onRecordInstallmentPayment={handleRecordLoanInstallmentPayment}
-                onPostYearEndInterest={handlePostLoanYearEndInterest}
-              />
-            )}
+          {activeTab === 'loans' && hasTenantModule(activeTenant, 'loans') && (
+            <LoansModule
+              loans={db.loans || []}
+              postedInterestRuns={db.postedLoanInterestRuns || []}
+              financialAccounts={db.financialAccounts || []}
+              profile={effectiveProfile}
+              currentUserName={currentUser.name}
+              externalSubTab={activeSubTabs.loans}
+              onSubTabChange={(sub) => handleModuleSubTabChange('loans', sub)}
+              onAddLoan={handleAddLoan}
+              onRecordInstallmentPayment={handleRecordLoanInstallmentPayment}
+              onDeleteLoan={handleDeleteLoan}
+              onPostYearEndInterest={handlePostLoanYearEndInterest}
+            />
+          )}
 
           {/* TAB 8R: Unified Read-Only Reports Module (Finance, Sales, Purchase, Stock, Service) */}
           {activeTab === 'reports' && (

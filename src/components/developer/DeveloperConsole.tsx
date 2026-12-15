@@ -4445,7 +4445,7 @@ export const DeveloperConsole: React.FC<DeveloperConsoleProps> = ({
                       );
                       const hasIrd = activeMods.includes('billing');
                       const hasFinanceMods = activeMods.some((m) =>
-                        ['sales_billing', 'accounting', 'security_audit_vat', 'trade_reports'].includes(m)
+                        ['sales_billing', 'accounting', 'fixed_assets', 'loans', 'security_audit_vat', 'trade_reports'].includes(m)
                       );
                       return (
                         <>

@@ -159,7 +159,7 @@ service cloud.firestore {
         && (!('maxStaffUsers' in data) || (isValidNumber(data.maxStaffUsers) && data.maxStaffUsers >= 1 && data.maxStaffUsers <= 500))
         && (!('maintenanceMode' in data) || data.maintenanceMode is bool)
         && isValidOptionalString(data, 'maintenanceMessage', 240)
-        && (!('enabledModules' in data) || (data.enabledModules is list && data.enabledModules.size() <= 10 && (data.enabledModules.size() == 0 || data.enabledModules[0] is string)))
+        && (!('enabledModules' in data) || (data.enabledModules is list && data.enabledModules.size() <= 20 && (data.enabledModules.size() == 0 || data.enabledModules[0] is string)))
         && isValidOptionalString(data, 'notes', 500)
         && (!('storageUsedBytes' in data) || (isValidNumber(data.storageUsedBytes) && data.storageUsedBytes >= 0))
         && (!('bandwidthUsedBytes' in data) || (isValidNumber(data.bandwidthUsedBytes) && data.bandwidthUsedBytes >= 0))
@@ -449,7 +449,7 @@ service cloud.firestore {
           'ownerUid', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
-        && data.recordType in ['gl_account', 'journal_entry', 'vat_ledger', 'cashier_voucher', 'financial_account', 'payment_allocation', 'expense_record', 'supplier_payment', 'cashier_day_close']
+        && data.recordType in ['gl_account', 'journal_entry', 'vat_ledger', 'cashier_voucher', 'financial_account', 'payment_allocation', 'expense_record', 'supplier_payment', 'cashier_day_close', 'fixed_asset', 'fixed_asset_pool_opening', 'depreciation_run', 'loan_account', 'loan_interest_run']
         && isValidString(data.docNumber, 1, 80)
         && isValidString(data.date, 0, 40)
         && isValidNumber(data.amount)
@@ -1073,8 +1073,8 @@ service cloud.firestore {
         && hasImmutableBaseFields()
         && hasValidOptimisticVersion()
         && incoming().recordType == existing().recordType
-        // Append-only integrity: posted ledger entries cannot be mutated (use reversing entries instead)
-        && !(existing().recordType in ['journal_entry', 'vat_ledger', 'cashier_voucher', 'supplier_payment', 'cashier_day_close'])
+        // Append-only integrity: posted ledger entries and posted year-end runs cannot be mutated (use reversing entries instead)
+        && !(existing().recordType in ['journal_entry', 'vat_ledger', 'cashier_voucher', 'supplier_payment', 'cashier_day_close', 'depreciation_run', 'loan_interest_run'])
         && (
           isAdmin() ||
           (
@@ -1086,8 +1086,8 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(recordId) && isVerifiedUser()
-        // Append-only integrity: posted ledger entries cannot be deleted
-        && !(existing().recordType in ['journal_entry', 'vat_ledger', 'cashier_voucher', 'supplier_payment', 'cashier_day_close'])
+        // Append-only integrity: posted ledger entries and posted year-end runs cannot be deleted
+        && !(existing().recordType in ['journal_entry', 'vat_ledger', 'cashier_voucher', 'supplier_payment', 'cashier_day_close', 'depreciation_run', 'loan_interest_run'])
         && (isOwner(existing().ownerUid) || isAdmin());
     }
 

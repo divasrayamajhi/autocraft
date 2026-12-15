@@ -839,21 +839,21 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                       onClick={() => setEnabledModules([...ONBOARDING_DEFAULT_MODULES])}
                       className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] hover:underline cursor-pointer"
                     >
-                      Workshop Only (3)
+                      Workshop Only ({ONBOARDING_DEFAULT_MODULES.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setEnabledModules([...CORE_TENANT_MODULES])}
                       className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] hover:underline cursor-pointer"
                     >
-                      Non-IRD Full Core (9)
+                      Non-IRD Full Core ({CORE_TENANT_MODULES.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setEnabledModules([...DEFAULT_ENABLED_MODULES])}
                       className="text-[11px] font-semibold text-[#2450e6] hover:underline cursor-pointer"
                     >
-                      Enable All + IRD (10)
+                      Enable All + IRD ({DEFAULT_ENABLED_MODULES.length})
                     </button>
                   </div>
                 </div>
@@ -867,7 +867,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                     </p>
                   </div>
                 ) : enabledModules.some((m) =>
-                    ['sales_billing', 'accounting', 'security_audit_vat', 'trade_reports'].includes(m)
+                    ['sales_billing', 'accounting', 'fixed_assets', 'loans', 'security_audit_vat', 'trade_reports'].includes(m)
                   ) ? (
                   <div className="p-3 rounded-lg border border-blue-200 bg-blue-50/70 text-[11px] text-slate-800">
                     <p className="font-bold text-[#2450e6]">Non-IRD Tenant Configuration (Selected ERP + Finance Modules)</p>

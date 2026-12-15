@@ -300,17 +300,25 @@ export function migrateFinancialAccountsAndBackfill(
     });
   });
 
+  const hasLegacyTransactions =
+    (db.journalEntries || []).length > 0 ||
+    (db.invoices || []).length > 0 ||
+    (db.manualSalesPayments || []).length > 0 ||
+    (db.cashierVouchers || []).length > 0;
+
   if (byGl.size === 0) {
-    defaultSeeds.forEach(({ glCode, account }) => {
-      const matchedGl = (db.glAccounts || []).find((g) => g.accountCode === glCode);
-      byGl.set(glCode, {
-        ...account,
-        glAccountName: matchedGl?.accountName || account.glAccountName,
-        hasTransactions: postedGlCodes.has(glCode),
-        createdAt: now,
-        updatedAt: now,
+    if (hasLegacyTransactions) {
+      defaultSeeds.forEach(({ glCode, account }) => {
+        const matchedGl = (db.glAccounts || []).find((g) => g.accountCode === glCode);
+        byGl.set(glCode, {
+          ...account,
+          glAccountName: matchedGl?.accountName || account.glAccountName,
+          hasTransactions: postedGlCodes.has(glCode),
+          createdAt: now,
+          updatedAt: now,
+        });
       });
-    });
+    }
   } else {
     // Ensure at least one cash account exists linked to 1010 if missing
     if (!Array.from(byGl.values()).some((a) => a.accountType === 'cash')) {
@@ -1731,16 +1739,36 @@ export class StorageService {
   }
 
   private normalizeDatabase(parsed: any): AppDatabase {
-    const fallback = migrateFinancialAccountsAndBackfill(this.getInitialDatabase());
     if (!parsed || typeof parsed !== 'object') {
-      return fallback;
+      return migrateFinancialAccountsAndBackfill(this.getInitialDatabase());
     }
 
-    const users = Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : fallback.users;
-    const activeUsername = localStorage.getItem(ACTIVE_USER_KEY) || 'admin';
-    const currentUser = users.find((u: UserAccount) => u.username === activeUsername) || users[0] || fallback.currentUser;
+    const users: UserAccount[] = Array.isArray(parsed.users) ? parsed.users : [];
+    const activeUsername =
+      typeof localStorage !== 'undefined' ? localStorage.getItem(ACTIVE_USER_KEY) || 'admin' : 'admin';
+    const currentUser: UserAccount =
+      users.find((u: UserAccount) => u.username === activeUsername) ||
+      users[0] ||
+      parsed.currentUser || {
+        id: 'USR-01',
+        name: `${parsed.profile?.name || 'Workshop'} Admin`,
+        username: 'admin',
+        email: parsed.profile?.email || 'admin@autocraftpro.net',
+        phone: parsed.profile?.contactNumber || '',
+        role: 'Admin',
+        isActive: true,
+        permissions: {
+          canEditMasters: true,
+          canCreateJobCard: true,
+          canEditJobCard: true,
+          canIssueBill: true,
+          canManageInventory: true,
+          canViewFinancials: true,
+          canManageWarranty: true,
+        },
+      };
 
-    const rawJobCards = Array.isArray(parsed.jobCards) && parsed.jobCards.length > 0 ? parsed.jobCards : fallback.jobCards;
+    const rawJobCards = Array.isArray(parsed.jobCards) ? parsed.jobCards : [];
     const jobCards: JobCard[] = rawJobCards.map((jc: any, idx: number) => {
       const parts = Array.isArray(jc.partsRequested) 
         ? jc.partsRequested 
@@ -1819,14 +1847,14 @@ export class StorageService {
       };
     });
 
-    const customers = (Array.isArray(parsed.customers) && parsed.customers.length > 0 ? parsed.customers : fallback.customers).map((c: any) =>
+    const customers = (Array.isArray(parsed.customers) ? parsed.customers : []).map((c: any) =>
       ensureCustomerUid({
         ...c,
         vehicles: Array.isArray(c.vehicles) ? c.vehicles : []
       })
     );
 
-    const invoices = (Array.isArray(parsed.invoices) && parsed.invoices.length > 0 ? parsed.invoices : fallback.invoices).map((inv: any) => {
+    const invoices = (Array.isArray(parsed.invoices) ? parsed.invoices : []).map((inv: any) => {
       const createdAt = typeof inv.createdAt === 'string' && inv.createdAt ? inv.createdAt : (typeof inv.date === 'string' && inv.date ? `${inv.date}T00:00:00Z` : new Date().toISOString());
       const date = typeof inv.date === 'string' && inv.date ? inv.date : createdAt.slice(0, 10);
       const taxable = Number(inv.taxableAmount ?? inv.totalTaxableAmount ?? inv.subTotal ?? 0);
@@ -1866,17 +1894,16 @@ export class StorageService {
       };
     });
 
-    const parts = (Array.isArray(parsed.parts) && parsed.parts.length > 0 ? parsed.parts : fallback.parts).map((p: any) => ({
+    const parts = (Array.isArray(parsed.parts) ? parsed.parts : []).map((p: any) => ({
       ...p,
       compatibleModels: Array.isArray(p.compatibleModels) ? p.compatibleModels : [],
       substitutePartIds: Array.isArray(p.substitutePartIds) ? p.substitutePartIds : []
     }));
 
-    // Ensure GL accounts and journal entries are balanced and contain standard control accounts (e.g. 1100 AR)
-    const rawJournalEntries: GLJournalEntry[] =
-      Array.isArray(parsed.journalEntries) && parsed.journalEntries.length > 0
-        ? parsed.journalEntries
-        : INITIAL_JOURNAL_ENTRIES;
+    // Preserve empty arrays on fresh onboarded tenants — never autofill demo journal entries or GL accounts
+    const rawJournalEntries: GLJournalEntry[] = Array.isArray(parsed.journalEntries)
+      ? parsed.journalEntries
+      : [];
 
     // Auto-migrate legacy unbalanced opening JV-81-001 (where 1010 was 42350 instead of 43450)
     const normalizedJournalEntries = rawJournalEntries.map((entry: GLJournalEntry) => {
@@ -1890,62 +1917,74 @@ export class StorageService {
       return entry;
     });
 
-    const rawGlAccounts: GLAccount[] =
-      Array.isArray(parsed.glAccounts) && parsed.glAccounts.length > 0
-        ? parsed.glAccounts
-        : fallback.glAccounts;
+    const rawGlAccounts: GLAccount[] = Array.isArray(parsed.glAccounts)
+      ? parsed.glAccounts
+      : [];
 
-    // Check if GL accounts are missing standard control account 1100 or out of trial balance
-    const hasArAccount = rawGlAccounts.some((a) => a.accountCode === '1100');
-    const tbDr = rawGlAccounts.reduce((s, a) => {
-      const isDrNature = a.category === 'Asset' || a.category === 'Expense';
-      return s + (isDrNature ? (a.currentBalance >= 0 ? a.currentBalance : 0) : (a.currentBalance < 0 ? Math.abs(a.currentBalance) : 0));
-    }, 0);
-    const tbCr = rawGlAccounts.reduce((s, a) => {
-      const isDrNature = a.category === 'Asset' || a.category === 'Expense';
-      return s + (!isDrNature ? (a.currentBalance >= 0 ? a.currentBalance : 0) : (a.currentBalance < 0 ? Math.abs(a.currentBalance) : 0));
-    }, 0);
-    const needsGlRecompute = !hasArAccount || Math.abs(tbDr - tbCr) > 1;
-    const normalizedGlAccounts = needsGlRecompute
-      ? recomputeGlBalancesFromJournal(rawGlAccounts, normalizedJournalEntries)
-      : rawGlAccounts;
+    let normalizedGlAccounts: GLAccount[] = rawGlAccounts;
+    if (normalizedJournalEntries.length > 0) {
+      const hasArAccount = rawGlAccounts.some((a) => a.accountCode === '1100');
+      const tbDr = rawGlAccounts.reduce((s, a) => {
+        const isDrNature = a.category === 'Asset' || a.category === 'Expense';
+        return s + (isDrNature ? (a.currentBalance >= 0 ? a.currentBalance : 0) : (a.currentBalance < 0 ? Math.abs(a.currentBalance) : 0));
+      }, 0);
+      const tbCr = rawGlAccounts.reduce((s, a) => {
+        const isDrNature = a.category === 'Asset' || a.category === 'Expense';
+        return s + (!isDrNature ? (a.currentBalance >= 0 ? a.currentBalance : 0) : (a.currentBalance < 0 ? Math.abs(a.currentBalance) : 0));
+      }, 0);
+      const needsGlRecompute = !hasArAccount || Math.abs(tbDr - tbCr) > 1;
+      normalizedGlAccounts = needsGlRecompute
+        ? recomputeGlBalancesFromJournal(rawGlAccounts, normalizedJournalEntries)
+        : rawGlAccounts;
+    }
+
+    const safeProfile: WorkshopProfile = parsed.profile || {
+      ...INITIAL_PROFILE,
+      name: 'New Workshop',
+      legalEntityName: 'New Workshop Pvt. Ltd.',
+      panVatNumber: '',
+      address: '',
+      city: 'Kathmandu',
+      contactNumber: '',
+      email: '',
+      website: '',
+      fiscalYear: '2083/084',
+    };
 
     const normalized: AppDatabase = {
-      profile: parsed.profile || fallback.profile,
+      profile: safeProfile,
       users,
       currentUser,
-      servicePriceBook: Array.isArray(parsed.servicePriceBook) ? parsed.servicePriceBook : fallback.servicePriceBook,
-      servicePriceList: Array.isArray(parsed.servicePriceList) ? parsed.servicePriceList : (parsed.servicePriceBook || fallback.servicePriceList),
-      bays: Array.isArray(parsed.bays) && parsed.bays.length > 0 ? parsed.bays : fallback.bays,
-      technicians: Array.isArray(parsed.technicians) && parsed.technicians.length > 0 ? parsed.technicians : fallback.technicians,
+      servicePriceBook: Array.isArray(parsed.servicePriceBook) ? parsed.servicePriceBook : [],
+      servicePriceList: Array.isArray(parsed.servicePriceList)
+        ? parsed.servicePriceList
+        : (Array.isArray(parsed.servicePriceBook) ? parsed.servicePriceBook : []),
+      bays: Array.isArray(parsed.bays) ? parsed.bays : [],
+      technicians: Array.isArray(parsed.technicians) ? parsed.technicians : [],
       customers,
       parts,
-      partsQuotations: Array.isArray(parsed.partsQuotations) && parsed.partsQuotations.length > 0 ? parsed.partsQuotations : INITIAL_PARTS_QUOTATIONS,
-      partsSalesOrders: Array.isArray(parsed.partsSalesOrders) && parsed.partsSalesOrders.length > 0 ? parsed.partsSalesOrders : INITIAL_PARTS_SALES_ORDERS,
-      partsSalesReturns: Array.isArray(parsed.partsSalesReturns) && parsed.partsSalesReturns.length > 0 ? parsed.partsSalesReturns : INITIAL_PARTS_SALES_RETURNS,
+      partsQuotations: Array.isArray(parsed.partsQuotations) ? parsed.partsQuotations : [],
+      partsSalesOrders: Array.isArray(parsed.partsSalesOrders) ? parsed.partsSalesOrders : [],
+      partsSalesReturns: Array.isArray(parsed.partsSalesReturns) ? parsed.partsSalesReturns : [],
       jobCards,
-      appointments: Array.isArray(parsed.appointments) ? parsed.appointments : (fallback.appointments || []),
+      appointments: Array.isArray(parsed.appointments) ? parsed.appointments : [],
       invoices,
-      gatePasses: Array.isArray(parsed.gatePasses) && parsed.gatePasses.length > 0 ? parsed.gatePasses : (fallback.gatePasses || INITIAL_GATE_PASSES),
-      warrantyRecords: Array.isArray(parsed.warrantyRecords) && parsed.warrantyRecords.length > 0 ? parsed.warrantyRecords : fallback.warrantyRecords,
-      warrantyClaims: Array.isArray(parsed.warrantyClaims) && parsed.warrantyClaims.length > 0 ? parsed.warrantyClaims : fallback.warrantyClaims,
+      gatePasses: Array.isArray(parsed.gatePasses) ? parsed.gatePasses : [],
+      warrantyRecords: Array.isArray(parsed.warrantyRecords) ? parsed.warrantyRecords : [],
+      warrantyClaims: Array.isArray(parsed.warrantyClaims) ? parsed.warrantyClaims : [],
       glAccounts: normalizedGlAccounts,
       journalEntries: normalizedJournalEntries,
       vatLedger: Array.isArray(parsed.vatLedger) ? parsed.vatLedger : [],
-      insuranceClaims: Array.isArray(parsed.insuranceClaims) && parsed.insuranceClaims.length > 0 ? parsed.insuranceClaims : fallback.insuranceClaims,
-      purchaseOrders: Array.isArray(parsed.purchaseOrders) && parsed.purchaseOrders.length > 0 ? parsed.purchaseOrders : INITIAL_PURCHASE_ORDERS,
+      insuranceClaims: Array.isArray(parsed.insuranceClaims) ? parsed.insuranceClaims : [],
+      purchaseOrders: Array.isArray(parsed.purchaseOrders) ? parsed.purchaseOrders : [],
       cashierVouchers: Array.isArray(parsed.cashierVouchers) ? parsed.cashierVouchers : [],
       readyNotifications: Array.isArray(parsed.readyNotifications) ? parsed.readyNotifications : [],
-      manualInvoices: Array.isArray(parsed.manualInvoices) ? parsed.manualInvoices : INITIAL_MANUAL_INVOICES,
-      manualSalesPayments: Array.isArray(parsed.manualSalesPayments) ? parsed.manualSalesPayments : INITIAL_MANUAL_SALES_PAYMENTS,
+      manualInvoices: Array.isArray(parsed.manualInvoices) ? parsed.manualInvoices : [],
+      manualSalesPayments: Array.isArray(parsed.manualSalesPayments) ? parsed.manualSalesPayments : [],
       manualSalesReturns: Array.isArray(parsed.manualSalesReturns) ? parsed.manualSalesReturns : [],
       deliveryChallans: Array.isArray(parsed.deliveryChallans) ? parsed.deliveryChallans : [],
       purchaseReturns: Array.isArray(parsed.purchaseReturns) ? parsed.purchaseReturns : [],
-      areaAgents: Array.isArray(parsed.areaAgents) && parsed.areaAgents.length > 0 ? parsed.areaAgents : [
-        { id: 'AREA-01', code: 'KTM-RING', name: 'Kathmandu Ring Road Zone', type: 'Area', region: 'Bagmati Province', assignedCustomersCount: 12, active: true },
-        { id: 'AREA-02', code: 'LAL-PATAN', name: 'Lalitpur & Patan Industrial Area', type: 'Area', region: 'Bagmati Province', assignedCustomersCount: 8, active: true },
-        { id: 'AGT-01', code: 'AGT-001', name: 'Prakash Adhikari (Fleet Sales)', type: 'Sales Agent', region: 'Kathmandu Valley', contactPhone: '+977-9851122334', commissionRatePct: 2.5, assignedCustomersCount: 6, active: true },
-      ],
+      areaAgents: Array.isArray(parsed.areaAgents) ? parsed.areaAgents : [],
       bankReconciliations: Array.isArray(parsed.bankReconciliations) ? parsed.bankReconciliations : [],
       voucherLockConfig: parsed.voucherLockConfig || {
         voucherLockedBeforeDate: '',
@@ -1957,8 +1996,8 @@ export class StorageService {
       lettersOfCredit: Array.isArray(parsed.lettersOfCredit) ? parsed.lettersOfCredit : [],
       importCostings: Array.isArray(parsed.importCostings) ? parsed.importCostings : [],
       billingTemplateConfig: parsed.billingTemplateConfig || {
-        headerTitle: parsed.profile?.name || fallback.profile.name,
-        footerNote: 'Thank you for servicing your vehicle with us. Subject to Kathmandu jurisdiction.',
+        headerTitle: safeProfile.name,
+        footerNote: 'Thank you for your business.',
         showLogo: true,
         showTerms: true,
         termsText: '1. Goods once sold can be returned within 7 days in original packaging.\n2. Warranty applies as per OEM terms.',
@@ -2056,6 +2095,162 @@ export class StorageService {
     this.saveToStorage(this.db);
   }
 
+  public replaceDatabase(nextDb: AppDatabase): AppDatabase {
+    this.db = this.normalizeDatabase(nextDb);
+    this.saveToStorage(this.db, true);
+    return { ...this.db };
+  }
+
+  public createEmptyTenantDatabase(overrides?: {
+    companyName?: string;
+    legalEntityName?: string;
+    panVatNumber?: string;
+    city?: string;
+    address?: string;
+    contactNumber?: string;
+    email?: string;
+    website?: string;
+    fiscalYear?: string;
+    irdCbmsEnabled?: boolean;
+    adminName?: string;
+    adminEmail?: string;
+  }): AppDatabase {
+    const companyName = (overrides?.companyName || 'New Workshop').trim();
+    const adminEmail = (overrides?.adminEmail || overrides?.email || 'admin@autocraftpro.net').trim();
+    const adminName = (overrides?.adminName || `${companyName} Admin`).trim();
+
+    const adminUser: UserAccount = {
+      id: 'USR-01',
+      name: adminName,
+      username: 'admin',
+      email: adminEmail,
+      phone: (overrides?.contactNumber || '').trim(),
+      role: 'Admin',
+      isActive: true,
+      verificationStatus: 'Verified',
+      permissions: {
+        canEditMasters: true,
+        canCreateJobCard: true,
+        canEditJobCard: true,
+        canIssueBill: true,
+        canManageInventory: true,
+        canViewFinancials: true,
+        canManageWarranty: true,
+      },
+    };
+
+    const profile: WorkshopProfile = {
+      name: companyName,
+      legalEntityName: (overrides?.legalEntityName || `${companyName} Pvt. Ltd.`).trim(),
+      panVatNumber: (overrides?.panVatNumber || '').trim(),
+      address: (overrides?.address || (overrides?.city ? `${overrides.city}, Nepal` : '')).trim(),
+      city: (overrides?.city || 'Kathmandu').trim(),
+      district: (overrides?.city || 'Kathmandu').trim(),
+      province: 'Bagmati Province',
+      contactNumber: (overrides?.contactNumber || '').trim(),
+      email: adminEmail,
+      website: (overrides?.website || '').trim(),
+      fiscalYear: (overrides?.fiscalYear || '2083/084').trim(),
+      irdCbmsEnabled: Boolean(overrides?.irdCbmsEnabled),
+      irdApiUrl: 'https://cbms.ird.gov.np/api/v1/realtime-bill',
+      irdUsername: '',
+      currencySymbol: 'Rs.',
+      currencyCode: 'NPR',
+      defaultVatRate: 13,
+    };
+
+    return {
+      profile,
+      users: [adminUser],
+      currentUser: adminUser,
+      servicePriceBook: [],
+      servicePriceList: [],
+      bays: [],
+      technicians: [],
+      customers: [],
+      parts: [],
+      partsQuotations: [],
+      partsSalesOrders: [],
+      partsSalesReturns: [],
+      jobCards: [],
+      appointments: [],
+      invoices: [],
+      gatePasses: [],
+      warrantyRecords: [],
+      warrantyClaims: [],
+      glAccounts: [],
+      journalEntries: [],
+      vatLedger: [],
+      insuranceClaims: [],
+      purchaseOrders: [],
+      cashierVouchers: [],
+      readyNotifications: [],
+      manualInvoices: [],
+      manualSalesPayments: [],
+      manualSalesReturns: [],
+      deliveryChallans: [],
+      purchaseReturns: [],
+      areaAgents: [],
+      bankReconciliations: [],
+      voucherLockConfig: {
+        voucherLockedBeforeDate: '',
+        auditorLocked: false,
+        requireMakerCheckerForVouchers: false,
+      },
+      tenantAuditLogs: [],
+      postDatedCheques: [],
+      lettersOfCredit: [],
+      importCostings: [],
+      billingTemplateConfig: {
+        headerTitle: companyName,
+        footerNote: 'Thank you for your business.',
+        showLogo: true,
+        showTerms: true,
+        termsText: '1. Goods once sold can be returned within 7 days in original packaging.\n2. Warranty applies as per OEM terms.',
+        paperSize: 'A4',
+        posQuickPrintEnabled: true,
+      },
+      cbmsLogs: [],
+      financialAccounts: [],
+      paymentAllocations: [],
+      expenses: [],
+      supplierPayments: [],
+      cashierDayCloses: [],
+      suppliers: [],
+      fixedAssets: [],
+      fixedAssetTaxPoolOpenings: [],
+      postedDepreciationRuns: [],
+      loans: [],
+      postedLoanInterestRuns: [],
+      lastCloudSync: new Date().toISOString(),
+      isCloudSynced: true,
+    };
+  }
+
+  public initializeEmptyTenantWorkspace(overrides?: {
+    companyName?: string;
+    legalEntityName?: string;
+    panVatNumber?: string;
+    city?: string;
+    address?: string;
+    contactNumber?: string;
+    email?: string;
+    website?: string;
+    fiscalYear?: string;
+    irdCbmsEnabled?: boolean;
+    adminName?: string;
+    adminEmail?: string;
+  }): AppDatabase {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(ACTIVE_USER_KEY);
+    }
+    void clearIndexedDb();
+    this.db = this.createEmptyTenantDatabase(overrides);
+    this.saveToStorage(this.db, true);
+    return { ...this.db };
+  }
+
   public applyRemoteDatabase(remotePartial: Partial<AppDatabase>): AppDatabase {
     const mergeAppendOnlyById = <T extends { id: string }>(
       localArr?: T[],
@@ -2104,6 +2299,14 @@ export class StorageService {
       cashierDayCloses:
         mergeAppendOnlyById(this.db.cashierDayCloses, remotePartial.cashierDayCloses) ||
         this.db.cashierDayCloses,
+      postedDepreciationRuns:
+        mergeAppendOnlyById(this.db.postedDepreciationRuns, remotePartial.postedDepreciationRuns) ||
+        this.db.postedDepreciationRuns ||
+        [],
+      postedLoanInterestRuns:
+        mergeAppendOnlyById(this.db.postedLoanInterestRuns, remotePartial.postedLoanInterestRuns) ||
+        this.db.postedLoanInterestRuns ||
+        [],
       tenantAuditLogs:
         mergeAppendOnlyById(this.db.tenantAuditLogs, remotePartial.tenantAuditLogs) ||
         this.db.tenantAuditLogs,
@@ -2117,21 +2320,40 @@ export class StorageService {
   public bindAuthenticatedUser(email: string | null, displayName: string | null): UserAccount {
     const normalizedEmail = (email || '').trim().toLowerCase();
     const cleanDisplayName = (displayName || '').trim();
-    const users = Array.isArray(this.db.users) && this.db.users.length > 0
-      ? [...this.db.users]
-      : [...INITIAL_USERS];
+    const users = Array.isArray(this.db.users) ? [...this.db.users] : [];
 
     let matched = users.find(
       (u) => u.isActive && (u.email || '').trim().toLowerCase() === normalizedEmail
     );
 
     if (!matched) {
-      // Link primary Admin account (USR-01) to the authenticated workspace owner
+      // Link primary Admin account (USR-01) to the authenticated workspace owner without seeding fake demo staff
       const primaryIdx = users.findIndex((u) => u.id === 'USR-01' || u.role === 'Admin');
-      const baseAdmin = primaryIdx >= 0 ? users[primaryIdx] : INITIAL_USERS[0];
+      const fallbackAdmin: UserAccount = {
+        id: 'USR-01',
+        name: cleanDisplayName || 'Workspace Admin',
+        username: 'admin',
+        email: email || this.db.profile?.email || 'admin@autocraftpro.net',
+        phone: this.db.profile?.contactNumber || '',
+        role: 'Admin',
+        isActive: true,
+        verificationStatus: 'Verified',
+        permissions: {
+          canEditMasters: true,
+          canCreateJobCard: true,
+          canEditJobCard: true,
+          canIssueBill: true,
+          canManageInventory: true,
+          canViewFinancials: true,
+          canManageWarranty: true,
+        },
+      };
+      const baseAdmin = primaryIdx >= 0 ? users[primaryIdx] : fallbackAdmin;
       const linkedAdmin: UserAccount = {
         ...baseAdmin,
-        name: cleanDisplayName ? `${cleanDisplayName} (Admin)` : baseAdmin.name,
+        name: cleanDisplayName
+          ? (cleanDisplayName.toLowerCase().includes('admin') ? cleanDisplayName : `${cleanDisplayName} (Admin)`)
+          : baseAdmin.name,
         email: email || baseAdmin.email,
         role: 'Admin',
         isActive: true,

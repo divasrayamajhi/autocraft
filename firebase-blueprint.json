@@ -359,11 +359,11 @@
     },
     "AccountingRecord": {
       "title": "AccountingRecord",
-      "description": "GL accounts, double-entry journal vouchers, VAT ledger entries, and cashier daybook vouchers.",
+      "description": "GL accounts, double-entry journal vouchers, VAT ledger entries, cashier daybook vouchers, fixed assets, depreciation runs, and loans.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "recordType": { "type": "string", "enum": ["gl_account", "journal_entry", "vat_ledger", "cashier_voucher", "financial_account", "payment_allocation", "expense_record", "supplier_payment", "cashier_day_close"] },
+        "recordType": { "type": "string", "enum": ["gl_account", "journal_entry", "vat_ledger", "cashier_voucher", "financial_account", "payment_allocation", "expense_record", "supplier_payment", "cashier_day_close", "fixed_asset", "fixed_asset_pool_opening", "depreciation_run", "loan_account", "loan_interest_run"] },
         "docNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
         "date": { "type": "string", "maxLength": 40 },
         "amount": { "type": "number" },

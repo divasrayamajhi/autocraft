@@ -10,6 +10,7 @@ import {
   Calendar,
   CreditCard,
   Calculator,
+  Trash2,
 } from 'lucide-react';
 import type {
   FinancialAccount,
@@ -23,6 +24,7 @@ import type {
   WorkshopProfile,
 } from '../../types';
 import {
+  addBsMonths,
   calculateMonthlyEmi,
   computeLoanNfrsSplit,
   computeYearEndLoanInterest,
@@ -33,6 +35,7 @@ import {
   NEPAL_FISCAL_YEARS,
   bsStringToAd,
   formatNepaliDecimal,
+  getNepalFiscalYearFromBsString,
   normalizeFiscalYear3,
 } from '../../utils/fixedAssetsEngine';
 import { adToBs, getTodayAd } from '../../utils/nepaliDate';
@@ -60,6 +63,7 @@ interface LoansModuleProps {
       paymentReference?: string;
     }
   ) => { success: boolean; message: string };
+  onDeleteLoan?: (loanId: string) => void;
   onPostYearEndInterest: (fiscalYear: string) => { success: boolean; message: string };
 }
 
@@ -89,6 +93,7 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
   onSubTabChange,
   onAddLoan,
   onRecordInstallmentPayment,
+  onDeleteLoan,
   onPostYearEndInterest,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<LoansSubTab>(() =>
@@ -120,10 +125,14 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
     [activeFinancialAccounts]
   );
 
+  const defaultTodayBs = useMemo(() => adToBs(getTodayAd()).formatted, []);
+  const defaultFirstDueBs = useMemo(() => addBsMonths(defaultTodayBs, 1).bs, [defaultTodayBs]);
+
   // Selected FY for Year-End Interest
   const [selectedFy, setSelectedFy] = useState<string>(() => {
-    const normalized = normalizeFiscalYear3(profile?.fiscalYear || '2082/083');
-    return NEPAL_FISCAL_YEARS.includes(normalized) ? normalized : '2082/083';
+    const raw = profile?.fiscalYear || getNepalFiscalYearFromBsString(adToBs(getTodayAd()).formatted);
+    const normalized = normalizeFiscalYear3(raw);
+    return NEPAL_FISCAL_YEARS.includes(normalized) ? normalized : '2083/084';
   });
 
   const [expandedLoanId, setExpandedLoanId] = useState<string | null>(null);
@@ -136,14 +145,15 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
   const [loanType, setLoanType] = useState<LoanFacilityType>('Term loan (EMI)');
   const [origin, setOrigin] = useState<LoanOrigin>('received_in_app');
   const [loanAmount, setLoanAmount] = useState('');
-  const [receivedDateBs, setReceivedDateBs] = useState('2083-08-29');
+  const [openingBalanceInput, setOpeningBalanceInput] = useState('');
+  const [receivedDateBs, setReceivedDateBs] = useState(defaultTodayBs);
   const [disbursementTarget, setDisbursementTarget] = useState<LoanDisbursementTarget>('our_account');
   const [receivedFinancialAccountId, setReceivedFinancialAccountId] = useState('');
   const [supplierDealerName, setSupplierDealerName] = useState('');
   const [processingFee, setProcessingFee] = useState('0');
   const [interestRateAnnual, setInterestRateAnnual] = useState('');
   const [tenureMonths, setTenureMonths] = useState('');
-  const [firstInstallmentDueBs, setFirstInstallmentDueBs] = useState('2083-10-01');
+  const [firstInstallmentDueBs, setFirstInstallmentDueBs] = useState(defaultFirstDueBs);
   const [monthlyEmiInput, setMonthlyEmiInput] = useState('');
   const [isEmiManuallyEdited, setIsEmiManuallyEdited] = useState(false);
   const [tdsRatePct, setTdsRatePct] = useState('0');
@@ -162,19 +172,25 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
   useEscapeKey(isAddModalOpen, () => setIsAddModalOpen(false));
   useEscapeKey(Boolean(payModal), () => setPayModal(null));
 
-  // Auto-calculate EMI live whenever amount, rate, or tenure changes (unless user manually overrode EMI)
+  // Auto-calculate EMI live whenever amount, rate, tenure, or facility type changes (unless user manually overrode EMI)
   useEffect(() => {
     if (isEmiManuallyEdited) return;
-    const p = Number(loanAmount) || 0;
+    const baseAmt =
+      origin === 'taken_before_app' && Number(openingBalanceInput) > 0
+        ? Number(openingBalanceInput)
+        : Number(loanAmount) || 0;
     const r = Number(interestRateAnnual) || 0;
     const n = Number(tenureMonths) || 0;
-    if (p > 0 && n > 0) {
-      const calc = calculateMonthlyEmi(p, r, n);
+    if (baseAmt > 0 && n > 0) {
+      const calc =
+        loanType === 'Overdraft / Working capital'
+          ? round2(baseAmt * (r / 12 / 100))
+          : calculateMonthlyEmi(baseAmt, r, n);
       setMonthlyEmiInput(calc > 0 ? calc.toFixed(2) : '');
     } else {
       setMonthlyEmiInput('');
     }
-  }, [loanAmount, interestRateAnnual, tenureMonths, isEmiManuallyEdited]);
+  }, [loanAmount, openingBalanceInput, origin, interestRateAnnual, tenureMonths, loanType, isEmiManuallyEdited]);
 
   const receivedAdPreview = useMemo(
     () => bsStringToAd(receivedDateBs) || 'Invalid BS date',
@@ -230,19 +246,22 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
   );
 
   const openAddLoanModal = () => {
+    const todayBs = adToBs(getTodayAd()).formatted;
+    const nextDueBs = addBsMonths(todayBs, 1).bs;
     setLenderCategory('Bank or financial institution');
     setLenderName('');
     setLoanType('Term loan (EMI)');
     setOrigin('received_in_app');
     setLoanAmount('');
-    setReceivedDateBs('2083-08-29');
+    setOpeningBalanceInput('');
+    setReceivedDateBs(todayBs);
     setDisbursementTarget('our_account');
     setReceivedFinancialAccountId(defaultBankAccount?.id || '');
     setSupplierDealerName('');
     setProcessingFee('0');
     setInterestRateAnnual('');
     setTenureMonths('');
-    setFirstInstallmentDueBs('2083-10-01');
+    setFirstInstallmentDueBs(nextDueBs);
     setMonthlyEmiInput('');
     setIsEmiManuallyEdited(false);
     setTdsRatePct('0');
@@ -307,13 +326,19 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
     const parsedFee =
       origin === 'received_in_app' ? round2(Math.max(0, Number(processingFee) || 0)) : 0;
     const parsedTds = Math.max(0, Math.min(35, Number(tdsRatePct) || 0));
+    const effectiveOpeningPrincipal =
+      origin === 'taken_before_app' && Number(openingBalanceInput) > 0
+        ? round2(Math.min(parsedAmount, Number(openingBalanceInput)))
+        : parsedAmount;
     const parsedEmi =
       Number(monthlyEmiInput) > 0
         ? round2(Number(monthlyEmiInput))
-        : calculateMonthlyEmi(parsedAmount, parsedRate, parsedTenure);
+        : loanType === 'Overdraft / Working capital'
+          ? round2(effectiveOpeningPrincipal * (parsedRate / 12 / 100))
+          : calculateMonthlyEmi(effectiveOpeningPrincipal, parsedRate, parsedTenure);
 
     const schedule = generateLoanSchedule({
-      principal: parsedAmount,
+      principal: effectiveOpeningPrincipal,
       annualRatePct: parsedRate,
       tenureMonths: parsedTenure,
       firstInstallmentDueBs: firstInstallmentDueBs.trim(),
@@ -335,7 +360,7 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
       loanType,
       origin,
       loanAmount: parsedAmount,
-      openingPrincipalBalance: origin === 'taken_before_app' ? parsedAmount : undefined,
+      openingPrincipalBalance: origin === 'taken_before_app' ? effectiveOpeningPrincipal : undefined,
       receivedDateBs: receivedDateBs.trim(),
       receivedDateAd: receivedAd,
       disbursementTarget,
@@ -647,6 +672,22 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
                                 <ChevronDown className="w-3.5 h-3.5" />
                               )}
                             </button>
+                            {onDeleteLoan && split.paidCount === 0 && (
+                              <button
+                                type="button"
+                                title="Remove loan"
+                                onClick={() => {
+                                  onDeleteLoan(loan.id);
+                                  setBanner({
+                                    tone: 'success',
+                                    text: `Removed loan "${loan.lenderName}" (${loan.loanNumber}).`,
+                                  });
+                                }}
+                                className="min-h-[38px] px-2.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#FEF2F2] hover:border-[#FECACA] text-[#6B7280] hover:text-[#B91C1C] transition cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1077,6 +1118,26 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
                   </p>
                 </div>
               </div>
+
+              {origin === 'taken_before_app' && (
+                <div className="rounded-xl bg-[#F8F9FB] border border-[#E8EBF0] p-3.5 space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#111827]">
+                    Remaining principal taken over (Rs)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={openingBalanceInput}
+                    onChange={(e) => setOpeningBalanceInput(e.target.value)}
+                    placeholder="Leave blank to use full loan amount"
+                    className="w-full h-11 sm:h-10 px-3 rounded-lg bg-white border border-[#D0D5DD] font-mono tabular-nums text-sm sm:text-xs text-[#111827] focus:outline-none focus:border-[#2450e6]"
+                  />
+                  <p className="text-[11px] text-[#6B7280]">
+                    If instalments were already paid before starting this app, enter the remaining unpaid principal so the EMI schedule and NFRS balance sheet start accurately.
+                  </p>
+                </div>
+              )}
 
               {/* The money went (when received while using the app) */}
               {origin === 'received_in_app' && (

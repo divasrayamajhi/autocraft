@@ -70,6 +70,8 @@ export type TenantModuleKey =
   | 'warranty'
   | 'sales_billing'
   | 'accounting'
+  | 'fixed_assets'
+  | 'loans'
   | 'security_audit_vat'
   | 'trade_reports'
   | 'analytics'
@@ -117,6 +119,18 @@ export const ALL_TENANT_MODULES: Array<{
     key: 'accounting',
     label: 'Financial Accounting',
     description: 'Shared double-entry GL, Chart of Accounts, Cash/Bank/Journal Vouchers, Cash & Bank Books, Bank Reconciliation, AR/AP Aging, Trial Balance, P&L, Balance Sheet & Cash Flow',
+    category: 'core',
+  },
+  {
+    key: 'fixed_assets',
+    label: 'Fixed Assets & Annex 5 Depreciation',
+    description: 'Asset register, WDV/SLM book depreciation posting & Income Tax Act Schedule 2 (Annex 5) tax pools with Excel year-end pack',
+    category: 'core',
+  },
+  {
+    key: 'loans',
+    label: 'Loans, EMI & Interest TDS',
+    description: 'Bank loans, hire purchase, overdrafts & personal loans with EMI amortization, Sec 88 interest TDS & NFRS short/long-term split',
     category: 'core',
   },
   {
@@ -1381,6 +1395,8 @@ export function saveDemoTenantWorkspaceSnapshot(subdomain: string, snapshot: App
   }
 }
 
+const PRESEEDED_SANDBOX_TENANTS = new Set(['lavish', 'himalayan', 'everest-ev']);
+
 export function loadDemoTenantWorkspaceSnapshot(tenant: TenantRecord): AppDatabase {
   if (typeof window !== 'undefined') {
     try {
@@ -1389,8 +1405,29 @@ export function loadDemoTenantWorkspaceSnapshot(tenant: TenantRecord): AppDataba
         return JSON.parse(raw) as AppDatabase;
       }
     } catch {
-      // Fall through to fresh tenant clone
+      // Fall through to fresh tenant initialization
     }
+  }
+
+  // Newly onboarded tenants ALWAYS start completely empty (0 customers, 0 parts, 0 job cards, 0 invoices, 0 vouchers, etc.)
+  // until data is explicitly migrated post-onboarding or entered by the user.
+  if (!PRESEEDED_SANDBOX_TENANTS.has((tenant.subdomain || '').trim().toLowerCase())) {
+    const emptySnapshot = storage.createEmptyTenantDatabase({
+      companyName: tenant.companyName,
+      legalEntityName: `${tenant.companyName} Pvt. Ltd.`,
+      panVatNumber: tenant.panVatNumber || '',
+      city: tenant.city || 'Kathmandu',
+      address: tenant.address || `${tenant.city || 'Kathmandu'}, Nepal`,
+      contactNumber: tenant.contactNumber || '',
+      email: tenant.adminEmail || `admin@${tenant.subdomain}.${APP_ROOT_DOMAIN}`,
+      website: `https://${tenant.subdomain}.${APP_ROOT_DOMAIN}`,
+      fiscalYear: tenant.fiscalYear || '2083/084',
+      irdCbmsEnabled: isIrdBillingMode(tenant),
+      adminName: `${tenant.companyName} Admin`,
+      adminEmail: tenant.adminEmail || `admin@${tenant.subdomain}.${APP_ROOT_DOMAIN}`,
+    });
+    saveDemoTenantWorkspaceSnapshot(tenant.subdomain, emptySnapshot);
+    return emptySnapshot;
   }
 
   const base = storage.getDatabase();
