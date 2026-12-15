@@ -43,7 +43,12 @@ import {
   ExpenseRecord,
   SupplierPaymentRecord,
   CashierDayCloseRecord,
-  SupplierRecord
+  SupplierRecord,
+  FixedAsset,
+  FixedAssetTaxPoolOpening,
+  PostedDepreciationRun,
+  LoanAccount,
+  PostedLoanInterestRun
 } from '../types';
 import {
   recomputeGlBalancesFromJournal,
@@ -175,6 +180,11 @@ export interface AppDatabase {
   supplierPayments?: SupplierPaymentRecord[];
   cashierDayCloses?: CashierDayCloseRecord[];
   suppliers?: SupplierRecord[];
+  fixedAssets?: FixedAsset[];
+  fixedAssetTaxPoolOpenings?: FixedAssetTaxPoolOpening[];
+  postedDepreciationRuns?: PostedDepreciationRun[];
+  loans?: LoanAccount[];
+  postedLoanInterestRuns?: PostedLoanInterestRun[];
   lastCloudSync: string;
   isCloudSynced: boolean;
 }
@@ -1962,6 +1972,17 @@ export class StorageService {
       supplierPayments: Array.isArray(parsed.supplierPayments) ? parsed.supplierPayments : [],
       cashierDayCloses: Array.isArray(parsed.cashierDayCloses) ? parsed.cashierDayCloses : [],
       suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : [],
+      fixedAssets: Array.isArray(parsed.fixedAssets) ? parsed.fixedAssets : [],
+      fixedAssetTaxPoolOpenings: Array.isArray(parsed.fixedAssetTaxPoolOpenings)
+        ? parsed.fixedAssetTaxPoolOpenings
+        : [],
+      postedDepreciationRuns: Array.isArray(parsed.postedDepreciationRuns)
+        ? parsed.postedDepreciationRuns
+        : [],
+      loans: Array.isArray(parsed.loans) ? parsed.loans : [],
+      postedLoanInterestRuns: Array.isArray(parsed.postedLoanInterestRuns)
+        ? parsed.postedLoanInterestRuns
+        : [],
       lastCloudSync: parsed.lastCloudSync || new Date().toISOString(),
       isCloudSynced: typeof parsed.isCloudSynced === 'boolean' ? parsed.isCloudSynced : true
     };

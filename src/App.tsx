@@ -62,6 +62,9 @@ import { SalesBillingModule } from './components/billing/SalesBillingModule';
 import { PurchaseModule } from './components/purchase/PurchaseModule';
 import { PrintEstimateBillModal, EstimateBillData } from './components/billing/PrintEstimateBillModal';
 import { AccountingReports } from './components/accounting/AccountingReports';
+import { FixedAssetsModule } from './components/fixedAssets/FixedAssetsModule';
+import { LoansModule } from './components/loans/LoansModule';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { ReportsModule } from './components/reports/ReportsModule';
 import type { ReportCategory } from './reports/types';
 import { SecurityAuditVatModule } from './components/security/SecurityAuditVatModule';
@@ -136,8 +139,26 @@ import {
   CashierDayCloseRecord,
   ConcurrencyConflict,
   LockableRecordType,
-  RecordEditLock
+  RecordEditLock,
+  FixedAsset,
+  FixedAssetTaxPool,
+  FixedAssetTaxPoolOpening,
+  PostedDepreciationRun,
+  LoanAccount,
+  PostedLoanInterestRun
 } from './types';
+import {
+  buildAnnualDepreciationJournalEntry,
+  buildFixedAssetRecognitionJournalEntry,
+  computeBookDepreciationForYear,
+  normalizeFiscalYear3,
+} from './utils/fixedAssetsEngine';
+import {
+  buildLoanDisbursementJournalEntry,
+  buildLoanInstallmentPaymentJournalEntry,
+  buildLoanYearEndInterestJournalEntry,
+  computeYearEndLoanInterest,
+} from './utils/loansEngine';
 import { buildAuditDiffEntry, stampVersionedMutation } from './utils/auditDiff';
 import { TaxInvoiceGenerationOptions } from './components/billing/GenerateTaxInvoiceModal';
 import {
@@ -2799,11 +2820,100 @@ export default function App() {
     const billJv = !alreadyPosted
       ? buildPurchaseReceiptJournalEntry(billTarget, (db.journalEntries || []).length)
       : null;
-    const updatedJournalEntries = billJv ? [billJv, ...(db.journalEntries || [])] : (db.journalEntries || []);
-    const updatedGlAccounts = billJv ? applyJournalEntryToAccounts(db.glAccounts || [], billJv) : (db.glAccounts || []);
+    let updatedJournalEntries = billJv ? [billJv, ...(db.journalEntries || [])] : (db.journalEntries || []);
+    let updatedGlAccounts = billJv ? applyJournalEntryToAccounts(db.glAccounts || [], billJv) : (db.glAccounts || []);
+
+    let updatedSupplierPayments = db.supplierPayments || [];
+    let updatedAllocations = db.paymentAllocations || [];
+    let updatedFinAccounts = db.financialAccounts || [];
+
+    // If paid immediately (Cash, Bank Transfer, Cheque, eSewa, Khalti, connectIPS),
+    // automatically post Supplier Payment + Payment Allocation + balanced Payment GL Voucher
+    const paidBy = billTarget.paidByMethod;
+    const isPaidNow = Boolean(paidBy && paidBy !== 'Credit (Not Paid)' && (billTarget.totalAmount || 0) > 0);
+    const existingBillAlloc = updatedAllocations.some(
+      (a) => !a.reversedAt && a.direction === 'supplier' && a.targetDocId === billTarget.id
+    );
+
+    if (isPaidNow && !existingBillAlloc) {
+      const paymentDate = (billTarget.date || nowIso.slice(0, 10)).slice(0, 10);
+      const isCashMethod = paidBy === 'Cash';
+      const activeAccounts = updatedFinAccounts.filter((fa) => fa.isActive);
+      const chosenAccount =
+        (billTarget.paidByFinancialAccountId
+          ? activeAccounts.find((fa) => fa.id === billTarget.paidByFinancialAccountId)
+          : undefined) ||
+        activeAccounts.find((fa) => fa.accountType === (isCashMethod ? 'cash' : 'bank')) ||
+        activeAccounts[0];
+
+      const mappedPaymentMethod: SupplierPaymentRecord['paymentMethod'] =
+        paidBy === 'Cash'
+          ? 'Cash'
+          : paidBy === 'Cheque'
+            ? 'Cheque'
+            : paidBy === 'eSewa' || paidBy === 'Khalti'
+              ? 'QR'
+              : paidBy === 'connectIPS' || paidBy === 'Bank Transfer'
+                ? 'Transfer'
+                : 'Bank';
+
+      const paymentNumber = `SPAY-${String(updatedSupplierPayments.length + 1).padStart(4, '0')}`;
+      const autoPayment: SupplierPaymentRecord = {
+        id: generateUniqueId('SPAY'),
+        tenantId: activeTenantIdKey,
+        paymentNumber,
+        supplierId: billTarget.supplierId || billTarget.supplierName,
+        supplierName: billTarget.supplierName,
+        date: paymentDate,
+        amount: round2(billTarget.totalAmount),
+        paymentMethod: mappedPaymentMethod,
+        financialAccountId: chosenAccount?.id || '',
+        currencyCode: 'NPR',
+        referenceNumber: billTarget.paidByReference || billTarget.billNumber || billTarget.poNumber,
+        notes: `Immediate bill settlement (${paidBy}) for ${billTarget.billNumber || billTarget.poNumber}`,
+        recordedBy: currentUser.name,
+        createdAt: nowIso,
+      };
+
+      const payJv = buildSupplierPaymentJournalEntry(
+        autoPayment,
+        updatedJournalEntries.length,
+        updatedFinAccounts
+      );
+      const payPosted = postJournalEntryIdempotent(updatedJournalEntries, updatedGlAccounts, payJv);
+      updatedJournalEntries = payPosted.journalEntries;
+      updatedGlAccounts = payPosted.glAccounts;
+      updatedSupplierPayments = [autoPayment, ...updatedSupplierPayments];
+
+      if (chosenAccount && !chosenAccount.hasTransactions) {
+        updatedFinAccounts = updatedFinAccounts.map((fa) =>
+          fa.id === chosenAccount.id ? { ...fa, hasTransactions: true, updatedAt: nowIso } : fa
+        );
+      }
+
+      const autoAlloc: PaymentAllocation = {
+        id: generateUniqueId('ALLOC'),
+        tenantId: activeTenantIdKey,
+        direction: 'supplier',
+        partyId: billTarget.supplierId || billTarget.supplierName,
+        partyName: billTarget.supplierName,
+        paymentId: autoPayment.id,
+        targetDocType: 'purchase_bill',
+        targetDocId: billTarget.id,
+        targetDocNumber: billTarget.billNumber || billTarget.poNumber,
+        currencyCode: 'NPR',
+        allocatedAmount: round2(billTarget.totalAmount),
+        allocatedAt: nowIso,
+        allocatedBy: currentUser.name,
+      };
+      updatedAllocations = [autoAlloc, ...updatedAllocations];
+    }
 
     updateDb({
       purchaseOrders: updatedPOs,
+      supplierPayments: updatedSupplierPayments,
+      paymentAllocations: updatedAllocations,
+      financialAccounts: updatedFinAccounts,
       journalEntries: updatedJournalEntries,
       glAccounts: updatedGlAccounts,
     });
@@ -4693,6 +4803,306 @@ export default function App() {
     return { success: true };
   };
 
+  // --- FIXED ASSETS & INCOME TAX ACT SCHEDULE 2 (ANNEX 5) HANDLERS ---
+  const handleAddFixedAsset = (asset: FixedAsset) => {
+    const recognitionJv = buildFixedAssetRecognitionJournalEntry(
+      asset,
+      (db.journalEntries || []).length,
+      db.financialAccounts || [],
+      currentUser.name
+    );
+    const posted = postJournalEntryIdempotent(
+      db.journalEntries || [],
+      db.glAccounts || [],
+      recognitionJv
+    );
+    const nextFinAccounts = (db.financialAccounts || []).map((fa) =>
+      asset.purchaseFinancialAccountId &&
+      fa.id === asset.purchaseFinancialAccountId &&
+      !fa.hasTransactions
+        ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+        : fa
+    );
+    updateDb({
+      fixedAssets: [asset, ...(db.fixedAssets || [])],
+      financialAccounts: nextFinAccounts,
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+  };
+
+  const handleDisposeFixedAsset = (
+    assetId: string,
+    disposal: {
+      status: 'sold' | 'scrapped';
+      disposalDateBs: string;
+      disposalDateAd: string;
+      saleProceeds: number;
+      disposalNote?: string;
+    }
+  ) => {
+    const nowIso = new Date().toISOString();
+    const updatedAssets = (db.fixedAssets || []).map((a) =>
+      a.id === assetId
+        ? {
+            ...a,
+            status: disposal.status,
+            disposalDateBs: disposal.disposalDateBs,
+            disposalDateAd: disposal.disposalDateAd,
+            saleProceeds: disposal.saleProceeds,
+            disposalNote: disposal.disposalNote,
+            updatedAt: nowIso,
+          }
+        : a
+    );
+    updateDb({ fixedAssets: updatedAssets });
+  };
+
+  const handleSetTaxPoolOpening = (
+    fiscalYear: string,
+    pool: FixedAssetTaxPool,
+    openingWdv: number
+  ) => {
+    const fyNorm = normalizeFiscalYear3(fiscalYear);
+    const existing = db.fixedAssetTaxPoolOpenings || [];
+    const nextRecord: FixedAssetTaxPoolOpening = {
+      fiscalYear: fyNorm,
+      pool,
+      openingWdv: round2(Math.max(0, openingWdv)),
+      setFromReturn: true,
+      updatedAt: new Date().toISOString(),
+      updatedBy: currentUser.name,
+    };
+    const filtered = existing.filter(
+      (o) => !(normalizeFiscalYear3(o.fiscalYear) === fyNorm && o.pool === pool)
+    );
+    updateDb({ fixedAssetTaxPoolOpenings: [nextRecord, ...filtered] });
+  };
+
+  const handlePostAnnualDepreciation = (
+    fiscalYear: string
+  ): { success: boolean; message: string } => {
+    const fyNorm = normalizeFiscalYear3(fiscalYear);
+    const alreadyPosted = (db.postedDepreciationRuns || []).find(
+      (r) => normalizeFiscalYear3(r.fiscalYear) === fyNorm
+    );
+    if (alreadyPosted) {
+      return {
+        success: false,
+        message: `Book depreciation for ${fyNorm} was already posted (${alreadyPosted.journalEntryNumber}).`,
+      };
+    }
+
+    const schedule = computeBookDepreciationForYear(db.fixedAssets || [], fyNorm);
+    if (schedule.totalDepreciation <= 0) {
+      return {
+        success: false,
+        message: `No depreciation amount to post for fiscal year ${fyNorm}.`,
+      };
+    }
+
+    const depJv = buildAnnualDepreciationJournalEntry(
+      schedule,
+      (db.journalEntries || []).length,
+      currentUser.name
+    );
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], depJv);
+    if (!posted.posted || !depJv) {
+      return {
+        success: false,
+        message: `Depreciation entry for ${fyNorm} already exists in the General Ledger.`,
+      };
+    }
+
+    const runRecord: PostedDepreciationRun = {
+      id: generateUniqueId('DEPRUN'),
+      fiscalYear: fyNorm,
+      postingDateAd: schedule.bounds.endAd,
+      postingDateBs: schedule.bounds.endBs,
+      totalDepreciation: schedule.totalDepreciation,
+      assetCount: schedule.rows.length,
+      journalEntryId: depJv.id,
+      journalEntryNumber: depJv.entryNumber,
+      postedBy: currentUser.name,
+      postedAt: new Date().toISOString(),
+    };
+
+    updateDb({
+      postedDepreciationRuns: [runRecord, ...(db.postedDepreciationRuns || [])],
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+    return {
+      success: true,
+      message: `Posted ${depJv.entryNumber} dated ${schedule.bounds.endBs} BS (Dr 6070 Depreciation Expense / Cr 1510 Accumulated Depreciation).`,
+    };
+  };
+
+  // --- LOANS, EMI SCHEDULE, TDS & YEAR-END INTEREST HANDLERS ---
+  const handleAddLoan = (loan: LoanAccount) => {
+    const disbJv = buildLoanDisbursementJournalEntry(
+      loan,
+      (db.journalEntries || []).length,
+      db.financialAccounts || [],
+      currentUser.name
+    );
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], disbJv);
+    const stampedLoan: LoanAccount = {
+      ...loan,
+      disbursementJournalNumber: disbJv?.entryNumber,
+    };
+    const nextFinAccounts = (db.financialAccounts || []).map((fa) =>
+      loan.receivedFinancialAccountId &&
+      fa.id === loan.receivedFinancialAccountId &&
+      !fa.hasTransactions
+        ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+        : fa
+    );
+    updateDb({
+      loans: [stampedLoan, ...(db.loans || [])],
+      financialAccounts: nextFinAccounts,
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+  };
+
+  const handleRecordLoanInstallmentPayment = (
+    loanId: string,
+    installmentNumber: number,
+    payment: {
+      paidDateBs: string;
+      paidDateAd: string;
+      financialAccountId?: string;
+      paymentReference?: string;
+    }
+  ): { success: boolean; message: string } => {
+    const targetLoan = (db.loans || []).find((l) => l.id === loanId);
+    if (!targetLoan) {
+      return { success: false, message: 'Loan record not found.' };
+    }
+    const targetInst = (targetLoan.schedule || []).find(
+      (i) => i.installmentNumber === installmentNumber
+    );
+    if (!targetInst) {
+      return { success: false, message: 'Instalment not found.' };
+    }
+    if (targetInst.status === 'Paid') {
+      return { success: false, message: `EMI #${installmentNumber} is already recorded as Paid.` };
+    }
+
+    const emiJv = buildLoanInstallmentPaymentJournalEntry(
+      targetLoan,
+      targetInst,
+      payment.paidDateAd,
+      payment.financialAccountId,
+      db.financialAccounts || [],
+      (db.journalEntries || []).length,
+      currentUser.name
+    );
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], emiJv);
+
+    const updatedLoans = (db.loans || []).map((l) => {
+      if (l.id !== loanId) return l;
+      const nextSchedule = l.schedule.map((inst) =>
+        inst.installmentNumber === installmentNumber
+          ? {
+              ...inst,
+              status: 'Paid' as const,
+              paidDateBs: payment.paidDateBs,
+              paidDateAd: payment.paidDateAd,
+              paidFinancialAccountId: payment.financialAccountId,
+              paymentReference: payment.paymentReference,
+              journalEntryNumber: emiJv?.entryNumber,
+            }
+          : inst
+      );
+      const allPaid = nextSchedule.every((inst) => inst.status === 'Paid');
+      return {
+        ...l,
+        schedule: nextSchedule,
+        status: allPaid ? ('Closed' as const) : ('Active' as const),
+        updatedAt: new Date().toISOString(),
+      };
+    });
+
+    const nextFinAccounts = (db.financialAccounts || []).map((fa) =>
+      payment.financialAccountId && fa.id === payment.financialAccountId && !fa.hasTransactions
+        ? { ...fa, hasTransactions: true, updatedAt: new Date().toISOString() }
+        : fa
+    );
+
+    updateDb({
+      loans: updatedLoans,
+      financialAccounts: nextFinAccounts,
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+    return {
+      success: true,
+      message: `Recorded EMI #${installmentNumber} payment for ${targetLoan.lenderName}${emiJv ? ` (${emiJv.entryNumber})` : ''}.`,
+    };
+  };
+
+  const handlePostLoanYearEndInterest = (
+    fiscalYear: string
+  ): { success: boolean; message: string } => {
+    const fyNorm = normalizeFiscalYear3(fiscalYear);
+    const alreadyPosted = (db.postedLoanInterestRuns || []).find(
+      (r) => normalizeFiscalYear3(r.fiscalYear) === fyNorm
+    );
+    if (alreadyPosted) {
+      return {
+        success: false,
+        message: `Year-end loan interest for ${fyNorm} was already posted (${alreadyPosted.journalEntryNumber}).`,
+      };
+    }
+
+    const summary = computeYearEndLoanInterest(db.loans || [], fyNorm);
+    if (summary.totalAccruedInterest <= 0) {
+      return {
+        success: false,
+        message: `No accrued loan interest to post for ${fyNorm}.`,
+      };
+    }
+
+    const intJv = buildLoanYearEndInterestJournalEntry(
+      summary,
+      (db.journalEntries || []).length,
+      currentUser.name
+    );
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], intJv);
+    if (!posted.posted || !intJv) {
+      return {
+        success: false,
+        message: `Year-end interest entry for ${fyNorm} already exists in the General Ledger.`,
+      };
+    }
+
+    const runRecord: PostedLoanInterestRun = {
+      id: generateUniqueId('LINTRUN'),
+      fiscalYear: fyNorm,
+      postingDateAd: summary.endAd,
+      postingDateBs: summary.endBs,
+      totalAccruedInterest: summary.totalAccruedInterest,
+      totalTds: summary.totalTds,
+      loanCount: summary.rows.length,
+      journalEntryId: intJv.id,
+      journalEntryNumber: intJv.entryNumber,
+      postedBy: currentUser.name,
+      postedAt: new Date().toISOString(),
+    };
+
+    updateDb({
+      postedLoanInterestRuns: [runRecord, ...(db.postedLoanInterestRuns || [])],
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+    return {
+      success: true,
+      message: `Posted ${intJv.entryNumber} dated ${summary.endBs} BS for accrued loan interest.`,
+    };
+  };
+
   // --- CUSTOMER HANDLERS ---
   const handleAddCustomer = (customer: Customer) => {
     const liveDb = storage.getDatabase();
@@ -5054,8 +5464,54 @@ export default function App() {
           }}
         />
 
+        {/* Mobile Horizontal Sub-Tab Bar (App-Like Quick Section Switching) */}
+        {(() => {
+          const normalizedTab: TabType = activeTab === 'admin' ? 'admin_settings' : activeTab;
+          const mobileSubTabs = MODULE_SUBTABS[normalizedTab];
+          if (
+            !mobileSubTabs ||
+            mobileSubTabs.length <= 1 ||
+            normalizedTab === 'fixed_assets' ||
+            normalizedTab === 'loans'
+          ) {
+            return null;
+          }
+          const activeId = activeSubTabs[normalizedTab] || mobileSubTabs[0]?.id;
+          return (
+            <div className="lg:hidden bg-white border-b border-[#ECEEF2] px-3 overflow-x-auto no-scrollbar print:hidden">
+              <div className="flex items-center gap-1.5 py-2">
+                {mobileSubTabs.map((sub) => {
+                  const resolvedId =
+                    normalizedTab === 'sales_billing' && sub.id === 'manual_invoices' && isIrdMode
+                      ? 'tax_invoices'
+                      : sub.id;
+                  const resolvedLabel =
+                    normalizedTab === 'sales_billing' && sub.id === 'manual_invoices' && isIrdMode
+                      ? 'Sales Invoices (IRD)'
+                      : sub.label;
+                  const isActiveSub = activeId === resolvedId || activeId === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => handleSelectSidebarSubTab(normalizedTab, resolvedId)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
+                        isActiveSub
+                          ? 'bg-[#EEF2FF] text-[#2450e6] border border-[#C7D2FE]'
+                          : 'bg-[#F8F9FB] text-[#4B5563] border border-transparent'
+                      }`}
+                    >
+                      {resolvedLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* View Routing */}
-        <main className="flex-1 min-w-0 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-5 pb-20 md:pb-12 overflow-x-clip">
+        <main className="flex-1 min-w-0 w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-5 pb-24 lg:pb-12 overflow-x-clip">
           {syncWarningBanner && (
             <div className="mb-4 px-4 py-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
@@ -5383,6 +5839,44 @@ export default function App() {
             />
           )}
 
+          {/* TAB 8FA: Fixed Assets (Register, Book Depreciation & Tax Depreciation Annex 5) */}
+          {activeTab === 'fixed_assets' &&
+            (hasTenantModule(activeTenant, 'accounting') ||
+              hasTenantModule(activeTenant, 'sales_billing')) && (
+              <FixedAssetsModule
+                assets={db.fixedAssets || []}
+                taxPoolOpenings={db.fixedAssetTaxPoolOpenings || []}
+                postedDepreciationRuns={db.postedDepreciationRuns || []}
+                financialAccounts={db.financialAccounts || []}
+                profile={effectiveProfile}
+                currentUserName={currentUser.name}
+                externalSubTab={activeSubTabs.fixed_assets}
+                onSubTabChange={(sub) => handleModuleSubTabChange('fixed_assets', sub)}
+                onAddAsset={handleAddFixedAsset}
+                onDisposeAsset={handleDisposeFixedAsset}
+                onSetTaxPoolOpening={handleSetTaxPoolOpening}
+                onPostDepreciation={handlePostAnnualDepreciation}
+              />
+            )}
+
+          {/* TAB 8LN: Loans (EMI Amortization, Principal/Interest/TDS Split & NFRS Classification) */}
+          {activeTab === 'loans' &&
+            (hasTenantModule(activeTenant, 'accounting') ||
+              hasTenantModule(activeTenant, 'sales_billing')) && (
+              <LoansModule
+                loans={db.loans || []}
+                postedInterestRuns={db.postedLoanInterestRuns || []}
+                financialAccounts={db.financialAccounts || []}
+                profile={effectiveProfile}
+                currentUserName={currentUser.name}
+                externalSubTab={activeSubTabs.loans}
+                onSubTabChange={(sub) => handleModuleSubTabChange('loans', sub)}
+                onAddLoan={handleAddLoan}
+                onRecordInstallmentPayment={handleRecordLoanInstallmentPayment}
+                onPostYearEndInterest={handlePostLoanYearEndInterest}
+              />
+            )}
+
           {/* TAB 8R: Unified Read-Only Reports Module (Finance, Sales, Purchase, Stock, Service) */}
           {activeTab === 'reports' && (
             <ReportsModule
@@ -5578,6 +6072,19 @@ export default function App() {
         </main>
       </div>
 
+      {/* Native-Feel Mobile Bottom Navigation Bar */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        onTabChange={(tab) => {
+          setActiveTab(tab);
+          setIsMobileNavOpen(false);
+        }}
+        onOpenMenu={() => setIsMobileNavOpen(true)}
+        userRole={currentUser.role}
+        activeTenant={activeTenant}
+        activeJobCardsCount={activeJobCardsCount}
+      />
+
       {/* Global Cloud Sync & Storage Management Modal */}
       {isCloudModalOpen && (
         <CloudSyncModal
@@ -5661,7 +6168,7 @@ export default function App() {
       {/* Job Card Auto-Close / Admin Re-Open Confirmation Toast */}
       {lifecycleToast && (
         <div
-          className={`fixed bottom-4 left-4 lg:left-[18.5rem] z-[60] max-w-md w-[calc(100%-2rem)] bg-white rounded-xl shadow-2xl border overflow-hidden ${
+          className={`fixed bottom-20 lg:bottom-4 left-4 lg:left-[18.5rem] z-[60] max-w-md w-[calc(100%-2rem)] bg-white rounded-xl shadow-2xl border overflow-hidden ${
             lifecycleToast.variant === 'locked' ? 'border-amber-300' : 'border-emerald-300'
           }`}
         >
@@ -5695,7 +6202,7 @@ export default function App() {
 
       {/* Non-Blocking Vehicle Ready & Pickup SMS Notification Banner */}
       {activeReadyToast && (
-        <div className="fixed bottom-4 right-4 z-[60] max-w-md w-[calc(100%-2rem)] bg-white border border-[#16A34A] rounded-xl shadow-2xl overflow-hidden">
+        <div className="fixed bottom-20 lg:bottom-4 right-4 z-[60] max-w-md w-[calc(100%-2rem)] bg-white border border-[#16A34A] rounded-xl shadow-2xl overflow-hidden">
           <div className="bg-[#2450e6] text-white px-4 py-2.5 flex items-center justify-between">
             <div className="flex items-center space-x-2">
               <Bell className="w-4 h-4 text-white" />

@@ -50,6 +50,8 @@ const TAB_TITLES: Record<string, string> = {
   sales_billing: 'Sales & Billing',
   purchase: 'Purchase',
   accounting: 'Finance & Accounting',
+  fixed_assets: 'Fixed Assets',
+  loans: 'Loans',
   reports: 'Reports',
   security_audit_vat: 'Security, Audit & VAT',
   trade_reports: 'Trade & Reports',
@@ -84,10 +86,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   const unreadCount = readyNotifications.filter((n) => !n.isRead).length;
 
   return (
-    <header className="sticky top-0 z-20 bg-[#FFFFFF] border-b border-[#ECEEF2] print:hidden">
-      <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-        {/* Left: Mobile Drawer Trigger + Crisp Page Title & Contextual Breadcrumb (Reference Image 1 & 2) */}
-        <div className="flex items-center space-x-3 min-w-0">
+    <header className="sticky top-0 z-20 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#ECEEF2] print:hidden">
+      <div className="px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+        {/* Left: Mobile Drawer Trigger + Crisp Page Title & Contextual Breadcrumb */}
+        <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
           {onToggleMobileMenu && (
             <button
               onClick={onToggleMobileMenu}
@@ -98,10 +100,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          <BrandLogo size="xs" className="lg:hidden" />
+          <BrandLogo size="xs" className="hidden xs:inline-flex lg:hidden" />
 
           <div className="min-w-0">
-            <h1 className="text-[15px] sm:text-[17px] font-bold text-[#111827] tracking-tight truncate leading-snug">
+            <h1 className="text-[14px] sm:text-[17px] font-bold text-[#111827] tracking-tight truncate leading-snug">
               {activeTab === 'dashboard' ? pageTitle : activeSubTabLabel || pageTitle}
             </h1>
             <div className="hidden sm:flex items-center space-x-1.5 text-[11.5px] text-[#6B7280] mt-0.5">
@@ -262,17 +264,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {/* Primary Action Button (Electric Violet CTA) */}
+          {/* Primary Action Button */}
           {onNewIntake && (
             <>
               <span aria-hidden="true" className="hidden sm:block h-5 w-px bg-[#E8EBF0] mx-0.5" />
               <button
                 type="button"
                 onClick={onNewIntake}
-                className="hidden sm:inline-flex items-center space-x-1.5 h-9 px-3.5 rounded-lg text-xs font-semibold bg-[#2450e6] hover:bg-[#1d42c4] text-white transition whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center sm:space-x-1.5 h-9 w-9 sm:w-auto sm:px-3.5 rounded-lg text-xs font-semibold bg-[#2450e6] hover:bg-[#1d42c4] text-white transition whitespace-nowrap shrink-0 cursor-pointer"
+                title="New Job Card Intake"
+                aria-label="New Intake"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>New Intake</span>
+                <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                <span className="hidden sm:inline">New Intake</span>
               </button>
             </>
           )}

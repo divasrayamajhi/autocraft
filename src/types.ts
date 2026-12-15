@@ -725,6 +725,9 @@ export interface PurchaseOrder {
   linkedPoNumber?: string;
   purchaseBillEnteredAt?: string;
   purchaseBillEnteredBy?: string;
+  paidByMethod?: PurchaseBillPaymentMethod;
+  paidByFinancialAccountId?: string;
+  paidByReference?: string;
   // Nepal VAT Ordinance (23 Mangsir 2083 B.S.) — 180-Day Unpaid Supplier ITC Rule & Advance Written Agreement Exception
   supplierInvoiceDate?: string; // Explicit supplier tax invoice date (YYYY-MM-DD); defaults to PO date
   writtenPaymentAgreement?: boolean; // Written agreement made in advance setting payment period > 180 days
@@ -1593,3 +1596,163 @@ export interface ConcurrencyConflict {
   detectedAt: string;
   serverData?: Record<string, unknown>;
 }
+
+// ============================================================================
+// SUPPLIER PURCHASE BILL PAYMENT METHOD
+// ============================================================================
+
+export type PurchaseBillPaymentMethod =
+  | 'Credit (Not Paid)'
+  | 'Cash'
+  | 'Bank Transfer'
+  | 'Cheque'
+  | 'eSewa'
+  | 'Khalti'
+  | 'connectIPS';
+
+// ============================================================================
+// FIXED ASSETS & NEPAL INCOME TAX ACT 2058 SCHEDULE 2 (ANNEX 5) TYPES
+// ============================================================================
+
+export type FixedAssetTaxPool = 'A' | 'B' | 'C' | 'D';
+
+export type FixedAssetOrigin = 'owned_before_app' | 'bought_in_app';
+
+export type FixedAssetBookDepMethod = 'wdv' | 'straight_line';
+
+export type FixedAssetStatus = 'in_use' | 'sold' | 'scrapped';
+
+export interface FixedAsset {
+  id: string;
+  assetCode: string;
+  name: string;
+  taxPool: FixedAssetTaxPool; // A: 5%, B: 25%, C: 20%, D: 15%
+  origin: FixedAssetOrigin;
+  datePutToUseBs: string; // YYYY-MM-DD BS
+  datePutToUseAd: string; // YYYY-MM-DD AD
+  costWithoutVat: number; // Cost in Rs, without VAT
+  takeoverDateBs?: string; // Book value taken over on (BS)
+  takeoverDateAd?: string; // AD mirror
+  priorDepreciation: number; // Depreciation charged until takeover (Rs)
+  purchasePaidBy?: PurchaseBillPaymentMethod | 'Hire Purchase / Loan';
+  purchaseFinancialAccountId?: string;
+  bookDepMethod: FixedAssetBookDepMethod; // 'wdv' | 'straight_line'
+  bookDepRatePct: number; // e.g. 25
+  note?: string;
+  status: FixedAssetStatus;
+  disposalDateBs?: string;
+  disposalDateAd?: string;
+  saleProceeds?: number;
+  disposalNote?: string;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface FixedAssetTaxPoolOpening {
+  fiscalYear: string; // e.g. '2082/083'
+  pool: FixedAssetTaxPool;
+  openingWdv: number;
+  setFromReturn: boolean;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface PostedDepreciationRun {
+  id: string;
+  fiscalYear: string; // e.g. '2082/083'
+  postingDateAd: string;
+  postingDateBs: string;
+  totalDepreciation: number;
+  assetCount: number;
+  journalEntryId: string;
+  journalEntryNumber: string;
+  postedBy: string;
+  postedAt: string;
+}
+
+// ============================================================================
+// LOANS, EMI AMORTIZATION, INTEREST TDS & NFRS SHORT/LONG-TERM SPLIT TYPES
+// ============================================================================
+
+export type LoanLenderCategory =
+  | 'Bank or financial institution'
+  | 'Finance company / Cooperative'
+  | 'Hire purchase / Leasing company'
+  | 'Individual / Director / Related party';
+
+export type LoanFacilityType =
+  | 'Term loan (EMI)'
+  | 'Hire purchase'
+  | 'Overdraft / Working capital'
+  | 'Loan from a person';
+
+export type LoanOrigin = 'received_in_app' | 'taken_before_app';
+
+export type LoanDisbursementTarget = 'our_account' | 'supplier_direct';
+
+export interface LoanInstallment {
+  installmentNumber: number;
+  dueDateBs: string; // YYYY-MM-DD BS
+  dueDateAd: string; // YYYY-MM-DD AD
+  openingPrincipal: number;
+  emiAmount: number;
+  principalComponent: number;
+  interestComponent: number;
+  tdsRatePct: number;
+  tdsAmount: number;
+  netPayableToLender: number;
+  closingPrincipal: number;
+  status: 'Upcoming' | 'Paid';
+  paidDateAd?: string;
+  paidDateBs?: string;
+  paidFinancialAccountId?: string;
+  paymentReference?: string;
+  journalEntryNumber?: string;
+}
+
+export interface LoanAccount {
+  id: string;
+  loanNumber: string;
+  lenderCategory: LoanLenderCategory;
+  lenderName: string;
+  loanType: LoanFacilityType;
+  origin: LoanOrigin;
+  loanAmount: number; // Original principal in Rs
+  openingPrincipalBalance?: number; // When taken before using the app
+  receivedDateBs: string; // YYYY-MM-DD BS
+  receivedDateAd: string; // YYYY-MM-DD AD
+  disbursementTarget: LoanDisbursementTarget;
+  receivedFinancialAccountId?: string;
+  receivedAccountLabel?: string;
+  supplierDealerName?: string;
+  processingFee: number;
+  interestRateAnnualPct: number;
+  tenureMonths: number;
+  firstInstallmentDueBs: string; // YYYY-MM-DD BS
+  firstInstallmentDueAd: string; // YYYY-MM-DD AD
+  monthlyEmi: number;
+  tdsRatePct: number; // 0% for licensed Nepal BFIs, 15% for non-BFI / person loans
+  notes?: string;
+  status: 'Active' | 'Closed';
+  schedule: LoanInstallment[];
+  disbursementJournalNumber?: string;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface PostedLoanInterestRun {
+  id: string;
+  fiscalYear: string;
+  postingDateAd: string;
+  postingDateBs: string;
+  totalAccruedInterest: number;
+  totalTds: number;
+  loanCount: number;
+  journalEntryId: string;
+  journalEntryNumber: string;
+  postedBy: string;
+  postedAt: string;
+}
+

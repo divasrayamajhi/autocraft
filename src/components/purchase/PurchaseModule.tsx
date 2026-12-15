@@ -23,6 +23,7 @@ import {
   FinancialAccount,
   GLAccount,
   PaymentAllocation,
+  PurchaseBillPaymentMethod,
   PurchaseOrder,
   PurchaseReturnRecord,
   SparePart,
@@ -197,6 +198,9 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
   const [billTaxableAmount, setBillTaxableAmount] = useState('');
   const [billIsVatInvoice, setBillIsVatInvoice] = useState(true);
   const [billDescription, setBillDescription] = useState('Spares / Workshop Supplies Tax Bill');
+  const [billPaidBy, setBillPaidBy] = useState<PurchaseBillPaymentMethod>('Credit (Not Paid)');
+  const [billPaidAccountId, setBillPaidAccountId] = useState('');
+  const [billPaidReference, setBillPaidReference] = useState('');
   const [billWrittenAgreement, setBillWrittenAgreement] = useState(false);
   const [billAgreedTermDays, setBillAgreedTermDays] = useState('240');
   const [billAgreementDate, setBillAgreementDate] = useState(new Date().toISOString().slice(0, 10));
@@ -535,6 +539,19 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
       .toISOString()
       .slice(0, 10);
 
+    const isPaidNow = billPaidBy !== 'Credit (Not Paid)';
+    const resolvedPaidAccount = isPaidNow
+      ? activeFinancialAccounts.find((a) => a.id === billPaidAccountId) ||
+        activeFinancialAccounts.find((a) =>
+          billPaidBy === 'Cash'
+            ? a.accountType === 'cash'
+            : billPaidBy === 'eSewa' || billPaidBy === 'Khalti' || billPaidBy === 'connectIPS'
+              ? a.glAccountCode === '1040' || a.glAccountCode === '1030' || a.accountType === 'bank'
+              : a.accountType === 'bank'
+        ) ||
+        activeFinancialAccounts[0]
+      : undefined;
+
     const newBill: PurchaseOrder = {
       ...(linkedPo || {}),
       id: linkedPo ? linkedPo.id : generateUniqueId('PB'),
@@ -546,6 +563,9 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
       isVatBill: billIsVatInvoice,
       linkedPoId: linkedPo?.id,
       linkedPoNumber: linkedPo?.poNumber,
+      paidByMethod: billPaidBy,
+      paidByFinancialAccountId: resolvedPaidAccount?.id,
+      paidByReference: isPaidNow && billPaidReference.trim() ? billPaidReference.trim() : undefined,
       date: invDate,
       supplierInvoiceDate: invDate,
       dueDate,
@@ -554,13 +574,15 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
       supplierContact: sup.phone,
       supplierAddress: sup.address,
       supplierPanVat: cleanPan,
-      paymentTerms: billWrittenAgreement
-        ? `Written Agreement (${parsedAgreedDays} Days)`
-        : `Net ${sup.paymentTermsDays || 30} Days`,
-      writtenPaymentAgreement: billWrittenAgreement || undefined,
-      agreedPaymentTermDays: billWrittenAgreement ? parsedAgreedDays : undefined,
-      agreementDate: billWrittenAgreement ? billAgreementDate : undefined,
-      agreementReference: billWrittenAgreement ? billAgreementRef.trim() : undefined,
+      paymentTerms: isPaidNow
+        ? `Paid via ${billPaidBy}`
+        : billWrittenAgreement
+          ? `Written Agreement (${parsedAgreedDays} Days)`
+          : `Net ${sup.paymentTermsDays || 30} Days`,
+      writtenPaymentAgreement: !isPaidNow && billWrittenAgreement ? true : undefined,
+      agreedPaymentTermDays: !isPaidNow && billWrittenAgreement ? parsedAgreedDays : undefined,
+      agreementDate: !isPaidNow && billWrittenAgreement ? billAgreementDate : undefined,
+      agreementReference: !isPaidNow && billWrittenAgreement ? billAgreementRef.trim() : undefined,
       status: 'Received',
       items:
         linkedPo?.items && linkedPo.items.length > 0
@@ -582,9 +604,9 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
       taxableAmount: taxable,
       vatTotal,
       totalAmount,
-      paidAmount: linkedPo?.paidAmount || 0,
-      balanceDue: linkedPo ? round2(Math.max(0, totalAmount - (linkedPo.paidAmount || 0))) : totalAmount,
-      paymentStatus: linkedPo?.paymentStatus || 'Unpaid',
+      paidAmount: isPaidNow ? totalAmount : (linkedPo?.paidAmount || 0),
+      balanceDue: isPaidNow ? 0 : (linkedPo ? round2(Math.max(0, totalAmount - (linkedPo.paidAmount || 0))) : totalAmount),
+      paymentStatus: isPaidNow ? 'Paid' : (linkedPo?.paymentStatus || 'Unpaid'),
       currencyCode: 'NPR',
       purchaseBillEnteredAt: new Date().toISOString(),
       purchaseBillEnteredBy: currentUserName,
@@ -602,12 +624,15 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
     setBillLinkedPoId('');
     setBillNumber('');
     setBillTaxableAmount('');
+    setBillPaidBy('Credit (Not Paid)');
+    setBillPaidAccountId('');
+    setBillPaidReference('');
     setBillWrittenAgreement(false);
     setBillAgreementRef('');
     setBanner(
       billIsVatInvoice
-        ? `Supplier Tax Bill ${cleanBillNo} posted to IRD Purchase Book & GL (13% Input VAT: ${formatAccountingNPR(vatTotal)}).`
-        : `Supplier Non-VAT Bill ${cleanBillNo} posted to Accounts Payable (No Input VAT claimed).`
+        ? `Supplier Tax Bill ${cleanBillNo} posted to IRD Purchase Book (${billPaidBy}) • 13% Input VAT: ${formatAccountingNPR(vatTotal)}.`
+        : `Supplier Non-VAT Bill ${cleanBillNo} posted (${billPaidBy}) • No Input VAT claimed.`
     );
   };
 
@@ -1392,6 +1417,58 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
               />
 
+              {/* Paid By Payment Mode Selector */}
+              <div className="space-y-2 pt-0.5">
+                <label className="block text-[11px] font-semibold text-slate-700">Paid by</label>
+                <select
+                  value={billPaidBy}
+                  onChange={(e) => setBillPaidBy(e.target.value as PurchaseBillPaymentMethod)}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-medium text-slate-900"
+                >
+                  <option value="Credit (Not Paid)">Credit (Not Paid)</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="Cheque">Cheque</option>
+                  <option value="eSewa">eSewa</option>
+                  <option value="Khalti">Khalti</option>
+                  <option value="connectIPS">connectIPS</option>
+                </select>
+
+                {billPaidBy !== 'Credit (Not Paid)' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 rounded-lg bg-[#EEF2FF]/60 border border-[#C7D2FE]">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                        Paid From Account
+                      </label>
+                      <select
+                        value={billPaidAccountId}
+                        onChange={(e) => setBillPaidAccountId(e.target.value)}
+                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                      >
+                        <option value="">Auto-select ({billPaidBy})</option>
+                        {activeFinancialAccounts.map((acc) => (
+                          <option key={acc.id} value={acc.id}>
+                            {acc.displayName} ({acc.glAccountCode})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                        {billPaidBy === 'Cheque' ? 'Cheque Number' : 'Txn / Reference #'}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder={billPaidBy === 'Cheque' ? 'e.g. CHQ-004821' : 'Optional ref #'}
+                        value={billPaidReference}
+                        onChange={(e) => setBillPaidReference(e.target.value)}
+                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-mono"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <label className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs cursor-pointer">
                 <span className="flex items-center gap-2 font-semibold text-slate-800">
                   <input
@@ -1538,6 +1615,11 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
                               >
                                 {isOverdue ? `${paymentStatus} · Overdue` : paymentStatus}
                               </span>
+                              {po.paidByMethod && (
+                                <span className="block text-[10px] text-slate-500 mt-0.5">
+                                  {po.paidByMethod}
+                                </span>
+                              )}
                             </td>
                             <td className="px-4 py-2.5 whitespace-nowrap">
                               <div className="flex items-center gap-1.5">

@@ -387,6 +387,58 @@
 }
 
 /* ==========================================================================
+   Mobile App Ergonomics & Full Platform Responsive Guardrails (< 640px / < 1024px)
+   ========================================================================== */
+@media screen and (max-width: 639px) {
+  /* Prevent iOS Safari auto-zoom on focused form controls */
+  input[type="text"],
+  input[type="number"],
+  input[type="email"],
+  input[type="tel"],
+  input[type="password"],
+  input[type="date"],
+  input[type="search"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Ensure comfortable thumb targets on mobile action bars */
+  main button,
+  main select {
+    min-height: 38px;
+  }
+
+  /* Prevent wide tables in legacy modules from blowing out viewport width */
+  main table {
+    font-size: 12px;
+  }
+
+  main table th,
+  main table td {
+    padding-left: 0.65rem;
+    padding-right: 0.65rem;
+  }
+
+  /* Make fixed modal dialogs snap comfortably inside mobile viewport */
+  .fixed.inset-0 > div[class*="rounded-"] {
+    max-width: calc(100vw - 1rem);
+    max-height: 92dvh;
+  }
+}
+
+@media screen and (max-width: 1023px) {
+  /* Smooth native tap feel */
+  button,
+  a,
+  select,
+  input {
+    -webkit-tap-highlight-color: rgba(36, 80, 230, 0.12);
+    touch-action: manipulation;
+  }
+}
+
+/* ==========================================================================
    Isolated A4 Print & PDF Architecture
    Ensures ONLY the active document prints cleanly on A4 with zero sidebar
    offset, zero scroll clipping, and zero background UI leakage.

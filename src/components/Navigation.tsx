@@ -23,6 +23,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   BadgeCheck,
+  Building2,
+  Landmark,
 } from 'lucide-react';
 import { UserRole, WorkshopProfile, UserAccount } from '../types';
 import {
@@ -46,6 +48,8 @@ export type TabType =
   | 'purchase'
   | 'customers'
   | 'accounting'
+  | 'fixed_assets'
+  | 'loans'
   | 'reports'
   | 'security_audit_vat'
   | 'trade_reports'
@@ -138,6 +142,15 @@ export const MODULE_SUBTABS: Partial<Record<TabType, NavigationSubTabConfig[]>> 
     { id: 'vat_purchase_returns', label: 'Purchase Return Register' },
     { id: 'vat_180_day_ordinance', label: '180-Day VAT Rule (2083)' },
     { id: 'vat_return', label: 'VAT Return Summary' },
+  ],
+  fixed_assets: [
+    { id: 'register', label: 'Register' },
+    { id: 'depreciation', label: 'Depreciation' },
+    { id: 'tax_depreciation', label: 'Tax Depreciation (Annex 5)' },
+  ],
+  loans: [
+    { id: 'loans_list', label: 'Loans' },
+    { id: 'year_end_interest', label: 'Year-end interest' },
   ],
   reports: [
     { id: 'finance', label: 'Finance & Accounting' },
@@ -321,6 +334,20 @@ export const Navigation: React.FC<NavigationProps> = ({
       allowedRoles: ['Admin', 'Cashier']
     },
     {
+      id: 'fixed_assets',
+      label: 'Fixed Assets',
+      group: 'Finance & Controls',
+      icon: Building2,
+      allowedRoles: ['Admin', 'Cashier', 'Inventory Manager']
+    },
+    {
+      id: 'loans',
+      label: 'Loans',
+      group: 'Finance & Controls',
+      icon: Landmark,
+      allowedRoles: ['Admin', 'Cashier']
+    },
+    {
       id: 'reports',
       label: 'Reports',
       group: 'Finance & Controls',
@@ -426,6 +453,14 @@ export const Navigation: React.FC<NavigationProps> = ({
       // Purchase finance hub requires Sales & Purchase (`sales_billing`) to be active
       if (item.id === 'purchase') {
         return hasTenantModule(activeTenant, 'sales_billing');
+      }
+
+      // Fixed Assets & Loans are available whenever Accounting or Sales & Billing is active
+      if (item.id === 'fixed_assets' || item.id === 'loans') {
+        return (
+          hasTenantModule(activeTenant, 'accounting') ||
+          hasTenantModule(activeTenant, 'sales_billing')
+        );
       }
 
       // Core modules (sales_billing, accounting, security_audit_vat, trade_reports, customers, inventory, warranty, analytics)
@@ -618,7 +653,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                         }}
                         className={`flex-1 flex items-center ${
                           isCollapsed ? 'lg:justify-center lg:px-2' : 'justify-between px-2.5'
-                        } py-2 rounded-lg text-[13px] transition-all group text-left cursor-pointer ${
+                        } py-2.5 lg:py-2 rounded-lg text-[13px] transition-all group text-left cursor-pointer ${
                           isActive
                             ? 'bg-[#FFFFFF] text-[#111827] font-semibold border border-[#E6E8EE] shadow-[0_1px_2px_rgba(16,24,40,0.05)]'
                             : 'text-[#4B5563] hover:text-[#111827] hover:bg-white/75 border border-transparent font-medium'
@@ -690,7 +725,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                                 }
                                 if (onCloseMobile) onCloseMobile();
                               }}
-                              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] leading-snug text-left transition-colors cursor-pointer ${
+                              className={`w-full flex items-center justify-between px-2.5 py-2 lg:py-1.5 rounded-lg text-[12.5px] leading-snug text-left transition-colors cursor-pointer ${
                                 isSubActive
                                   ? 'bg-[#EEF2FF] text-[#2450e6] font-semibold'
                                   : 'text-[#6B7280] hover:text-[#111827] hover:bg-white/80 font-medium'
