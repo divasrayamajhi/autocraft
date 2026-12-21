@@ -12,6 +12,7 @@ interface PrintInvoiceModalProps {
   gatePass?: GatePass;
   profile?: WorkshopProfile;
   onClose: () => void;
+  onRecordPrint?: (invoice: Invoice) => void;
   onCreateCreditNote?: (
     originalInv: Invoice,
     refundTaxable: number,
@@ -26,6 +27,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
   gatePass,
   profile,
   onClose,
+  onRecordPrint,
   onCreateCreditNote
 }) => {
   const printAreaRef = useRef<HTMLDivElement>(null);
@@ -89,25 +91,41 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
   const totalPartsQty = items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
   const docTitle = isCreditNote ? 'CREDIT NOTE' : isOtcInvoice ? 'OTC TAX INVOICE' : 'TAX INVOICE';
 
-  // Ensure Rs. 0 Free Service bills and fully-paid invoices always reflect Paid status
-  const effectiveStatus: Invoice['status'] = isCreditNote
-    ? 'Paid'
-    : invoice.status === 'Paid' || grandTotal <= 0.01 || paidAmount >= grandTotal - 0.01 || balanceDue <= 0.01
+  const existingPrintCount = Math.max(0, Number(invoice.printCount || 0));
+  const isCopyPrint = existingPrintCount >= 1;
+  const copyNumber = existingPrintCount;
+  const isVoided = Boolean(
+    invoice.isCancelled || invoice.status === 'Voided' || invoice.documentStatus === 'Voided'
+  );
+
+  // Ensure Rs. 0 Free Service bills and fully-paid invoices always reflect Paid status (unless Voided)
+  const effectiveStatus: Invoice['status'] = isVoided
+    ? 'Voided'
+    : isCreditNote
       ? 'Paid'
-      : paidAmount > 0.01
-        ? 'Partially Paid'
-        : 'Unpaid';
-  const effectiveBalanceDue = effectiveStatus === 'Paid' ? 0 : Math.max(0, round2(grandTotal - paidAmount));
+      : invoice.status === 'Paid' || grandTotal <= 0.01 || paidAmount >= grandTotal - 0.01 || balanceDue <= 0.01
+        ? 'Paid'
+        : paidAmount > 0.01
+          ? 'Partially Paid'
+          : 'Unpaid';
+  const effectiveBalanceDue =
+    effectiveStatus === 'Paid' || effectiveStatus === 'Voided'
+      ? 0
+      : Math.max(0, round2(grandTotal - paidAmount));
 
   const statusBadge =
-    effectiveStatus === 'Paid'
-      ? 'bg-green-50 text-[#16A34A] border-green-300'
-      : effectiveStatus === 'Partially Paid'
-        ? 'bg-amber-50 text-[#B45309] border-amber-300'
-        : 'bg-red-50 text-[#DC2626] border-red-300';
+    effectiveStatus === 'Voided'
+      ? 'bg-red-100 text-[#B91C1C] border-red-400'
+      : effectiveStatus === 'Paid'
+        ? 'bg-green-50 text-[#16A34A] border-green-300'
+        : effectiveStatus === 'Partially Paid'
+          ? 'bg-amber-50 text-[#B45309] border-amber-300'
+          : 'bg-red-50 text-[#DC2626] border-red-300';
 
   const handlePrint = () => {
-    printElement(printAreaRef.current, `${docTitle.replace(/\s+/g, '-')}-${invoice.invoiceNumber}`);
+    const suffix = isCopyPrint ? `-COPY-${copyNumber}` : '-ORIGINAL';
+    printElement(printAreaRef.current, `${docTitle.replace(/\s+/g, '-')}-${invoice.invoiceNumber}${suffix}`);
+    onRecordPrint?.(invoice);
   };
 
   // ESC closes inner dialogs first, then the invoice preview; Ctrl/Cmd+P prints
@@ -136,13 +154,26 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
                 <span className="px-2 py-0.5 text-[10px] font-semibold rounded-md bg-[#EEF2FF] text-[#2450e6] border border-[#C7D2FE] shrink-0">
                   IRD 13% VAT
                 </span>
+                {isCopyPrint ? (
+                  <span className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-amber-50 text-amber-800 border border-amber-300 shrink-0">
+                    COPY OF ORIGINAL (#{copyNumber})
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                    ORIGINAL
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-[#6B7280] mt-0.5">A4 tax invoice &amp; detachable gate pass preview</p>
+              <p className="text-xs text-[#6B7280] mt-0.5">
+                {isCopyPrint
+                  ? `Already printed ${existingPrintCount} time(s)${invoice.printedBy ? ` · Last by ${invoice.printedBy}` : ''} · Next print stamped "Copy of Original"`
+                  : 'First print issues Original copy; every reprint is automatically marked "Copy of Original"'}
+              </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!isCreditNote && onCreateCreditNote && (
+            {!isCreditNote && !isVoided && onCreateCreditNote && (
               <button
                 type="button"
                 onClick={() => {
@@ -163,7 +194,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
               className="inline-flex items-center space-x-1.5 h-9 px-4 bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / Save PDF</span>
+              <span>{isCopyPrint ? `Print Copy #${copyNumber} (Copy of Original)` : 'Print Original / Save PDF'}</span>
             </button>
             <button
               type="button"
@@ -190,12 +221,40 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
           {/* Single-Page A4 Printable Sheet (Tax Invoice + Detachable Vehicle Exit Gate Pass) */}
           <div
             ref={printAreaRef}
-            className="a4-sheet invoice-single-a4 bg-[#FFFFFF] mx-auto max-w-[210mm] border border-[#E2E8F0] print:border-0 text-[#0F172A] text-xs"
+            className="a4-sheet invoice-single-a4 relative bg-[#FFFFFF] mx-auto max-w-[210mm] border border-[#E2E8F0] print:border-0 text-[#0F172A] text-xs overflow-hidden"
           >
+            {/* IRD Print Watermark for Reprints ("COPY OF ORIGINAL") or Voided Invoices */}
+            {(isCopyPrint || isVoided) && (
+              <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center z-10 overflow-hidden">
+                <div
+                  className={`border-4 rounded-xl px-6 py-2 font-extrabold tracking-[0.22em] uppercase text-center -rotate-24 ${
+                    isVoided
+                      ? 'border-red-500/30 text-red-600/20 text-3xl'
+                      : 'border-slate-500/25 text-slate-600/18 text-2xl'
+                  }`}
+                >
+                  {isVoided ? 'CANCELLED / VOIDED' : `COPY OF ORIGINAL (${copyNumber})`}
+                </div>
+              </div>
+            )}
+
             {/* Top Brand Accent Bar */}
             <div className="h-1.5 print:h-1 w-full bg-[#2450e6]" />
 
-            <div className="p-5 sm:p-6 print:p-0 print:pt-1.5 space-y-3.5 print:space-y-2">
+            <div className="p-5 sm:p-6 print:p-0 print:pt-1.5 space-y-3.5 print:space-y-2 relative z-20">
+              {isVoided && (
+                <div className="border border-red-300 bg-red-50 rounded-lg px-3 py-1.5 text-[10px] text-red-800 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong>CANCELLED / VOIDED BILL:</strong> {invoice.cancellationReason || 'Cancelled per IRD rule'}
+                    {invoice.cancellationCreditNoteNumber ? ` · Reversed via Credit Note ${invoice.cancellationCreditNoteNumber}` : ''}
+                  </span>
+                  <span className="font-mono">
+                    {invoice.cancelledBy ? `By ${invoice.cancelledBy}` : ''}
+                    {invoice.cancelledAt ? ` · ${invoice.cancelledAt.slice(0, 10)}` : ''}
+                  </span>
+                </div>
+              )}
+
               {/* Two-Column Executive Masthead */}
               <div className="flex flex-col sm:flex-row justify-between items-start gap-3 print:gap-2 pb-3 print:pb-2 border-b-2 border-[#2450e6]">
                 <div className="space-y-0.5 max-w-[60%]">
@@ -220,7 +279,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
                 </div>
 
                 <div className="sm:text-right flex flex-col sm:items-end space-y-1 print:space-y-0.5">
-                  <div className="flex items-center space-x-2">
+                  <div className="flex flex-wrap items-center sm:justify-end gap-1.5">
                     <div className="inline-block px-3 py-0.5 border-2 border-[#2450e6] text-[#2450e6] font-extrabold text-xs tracking-widest uppercase">
                       {docTitle}
                     </div>
@@ -228,6 +287,11 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
                       {effectiveStatus}
                     </span>
                   </div>
+                  {isCopyPrint && (
+                    <div className="inline-block px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider border border-amber-500 bg-amber-50 text-amber-900 rounded">
+                      Copy of Original · Copy #{copyNumber}
+                    </div>
+                  )}
                   <p className="text-[9px] text-[#64748B]">
                     Section 14, Nepal Value Added Tax Act, 2052
                   </p>

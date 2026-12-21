@@ -181,3 +181,56 @@ export const getNepalFiscalYearFromAd = (adDateStr?: string): string => {
   }
   return `${bs.year - 1}/${String(bs.year % 100).padStart(2, '0')}`;
 };
+
+/**
+ * Resolves a Bikram Sambat year-month key ("YYYY-MM", e.g. "2083-08" for Mangsir 2083 B.S.)
+ * from either an existing BS date string ("YYYY-MM-DD") or an AD date string.
+ */
+export const getBsYearMonthKey = (adDateStr?: string, existingBsDate?: string): string => {
+  const cleanBs = (existingBsDate || '').trim();
+  const bsMatch = cleanBs.match(/^(\d{4})[-./](\d{2})/);
+  if (bsMatch) {
+    return `${bsMatch[1]}-${bsMatch[2]}`;
+  }
+  const bs = adToBs(adDateStr);
+  return `${bs.year}-${String(bs.month).padStart(2, '0')}`;
+};
+
+/**
+ * Formats a BS year-month key ("2083-08") into a human-readable Nepal VAT period label
+ * (e.g. "Mangsir 2083 B.S. (2083-08)").
+ */
+export const formatBsYearMonthLabel = (bsYearMonth: string, includeCode = true): string => {
+  const match = (bsYearMonth || '').trim().match(/^(\d{4})-(\d{2})$/);
+  if (!match) return bsYearMonth;
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const monthName = BS_MONTH_NAMES[monthIdx] || `Month ${match[2]}`;
+  return includeCode ? `${monthName} ${year} B.S. (${bsYearMonth})` : `${monthName} ${year} B.S.`;
+};
+
+/**
+ * Returns the 12 Bikram Sambat tax periods of a Nepal Fiscal Year in official IRD order:
+ * Shrawan (04) -> Ashadh (03).
+ */
+export const getFiscalYearBsMonths = (
+  fiscalYear?: string
+): Array<{ key: string; year: number; month: number; monthName: string; label: string }> => {
+  const clean = (fiscalYear || getNepalFiscalYearFromAd()).trim();
+  const match = clean.match(/(\d{4})/);
+  const startYear = match ? Number(match[1]) : adToBs().year;
+  const order = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
+  return order.map((m) => {
+    const y = m >= 4 ? startYear : startYear + 1;
+    const key = `${y}-${String(m).padStart(2, '0')}`;
+    const monthName = BS_MONTH_NAMES[m - 1];
+    return {
+      key,
+      year: y,
+      month: m,
+      monthName,
+      label: `${monthName} ${y} B.S.`,
+    };
+  });
+};
+

@@ -185,6 +185,7 @@ export interface AppDatabase {
   postedDepreciationRuns?: PostedDepreciationRun[];
   loans?: LoanAccount[];
   postedLoanInterestRuns?: PostedLoanInterestRun[];
+  invoiceSequenceCounters?: Record<string, number>;
   lastCloudSync: string;
   isCloudSynced: boolean;
 }
@@ -2022,6 +2023,10 @@ export class StorageService {
       postedLoanInterestRuns: Array.isArray(parsed.postedLoanInterestRuns)
         ? parsed.postedLoanInterestRuns
         : [],
+      invoiceSequenceCounters:
+        parsed.invoiceSequenceCounters && typeof parsed.invoiceSequenceCounters === 'object'
+          ? parsed.invoiceSequenceCounters
+          : {},
       lastCloudSync: parsed.lastCloudSync || new Date().toISOString(),
       isCloudSynced: typeof parsed.isCloudSynced === 'boolean' ? parsed.isCloudSynced : true
     };
@@ -2222,6 +2227,7 @@ export class StorageService {
       postedDepreciationRuns: [],
       loans: [],
       postedLoanInterestRuns: [],
+      invoiceSequenceCounters: {},
       lastCloudSync: new Date().toISOString(),
       isCloudSynced: true,
     };
@@ -2310,6 +2316,14 @@ export class StorageService {
       tenantAuditLogs:
         mergeAppendOnlyById(this.db.tenantAuditLogs, remotePartial.tenantAuditLogs) ||
         this.db.tenantAuditLogs,
+      invoiceSequenceCounters: (() => {
+        const mergedCounters: Record<string, number> = { ...(this.db.invoiceSequenceCounters || {}) };
+        Object.entries(remotePartial.invoiceSequenceCounters || {}).forEach(([k, v]) => {
+          const num = Math.max(0, Math.floor(Number(v) || 0));
+          mergedCounters[k] = Math.max(mergedCounters[k] || 0, num);
+        });
+        return mergedCounters;
+      })(),
       currentUser: this.db.currentUser,
     };
     this.db = this.normalizeDatabase(merged);

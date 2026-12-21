@@ -25,6 +25,9 @@ import {
   AlertCircle,
   Building2,
   Plus,
+  Ban,
+  Download,
+  Table2,
 } from 'lucide-react';
 import { PrintInvoiceModal } from '../common/PrintInvoiceModal';
 import { PaginationBar } from '../common/PaginationBar';
@@ -65,6 +68,12 @@ interface BillingManagementProps {
     refundMethod: NepalPaymentMethod
   ) => void;
   onVerifyAndSyncCbms?: (updatedInv: Invoice, log: CbmsSubmissionLog) => void;
+  onRecordInvoicePrint?: (invoice: Invoice) => void;
+  onCancelInvoice?: (
+    originalInv: Invoice,
+    reason: string,
+    refundMethod: NepalPaymentMethod
+  ) => void;
   onViewGatePass?: (gatePass: GatePass) => void;
   externalSubTab?: string;
   onSubTabChange?: (subTab: string) => void;
@@ -85,21 +94,23 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
   onRecordPayment,
   onCreateCreditNote,
   onVerifyAndSyncCbms,
+  onRecordInvoicePrint,
+  onCancelInvoice,
   onViewGatePass,
   externalSubTab,
   onSubTabChange,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Paid' | 'Partially Paid' | 'Unpaid' | 'Credit Note'>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Paid' | 'Partially Paid' | 'Unpaid' | 'Credit Note' | 'Voided'>('All');
   const [selectedInvoiceForPrint, setSelectedInvoiceForPrint] = useState<Invoice | null>(null);
-  const [billingSubTab, setBillingSubTab] = useState<'invoices' | 'cbms_logs'>(() =>
-    externalSubTab === 'invoices' || externalSubTab === 'cbms_logs'
+  const [billingSubTab, setBillingSubTab] = useState<'invoices' | 'materialized_view' | 'cbms_logs'>(() =>
+    externalSubTab === 'invoices' || externalSubTab === 'cbms_logs' || externalSubTab === 'materialized_view'
       ? externalSubTab
       : 'invoices'
   );
 
   React.useEffect(() => {
-    if (externalSubTab === 'invoices' || externalSubTab === 'cbms_logs') {
+    if (externalSubTab === 'invoices' || externalSubTab === 'cbms_logs' || externalSubTab === 'materialized_view') {
       setBillingSubTab((prev) => (prev === externalSubTab ? prev : externalSubTab));
     }
   }, [externalSubTab]);
@@ -127,6 +138,11 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
   const [cnReason, setCnReason] = useState('Billing rate revision / customer part return');
   const [cnRefundMethod, setCnRefundMethod] = useState<NepalPaymentMethod>('Cash');
 
+  // IRD Cancel / Void Bill Modal (keeps bill permanently on record & issues reversing Credit Note)
+  const [cancelTargetInvoice, setCancelTargetInvoice] = useState<Invoice | null>(null);
+  const [cancelReason, setCancelReason] = useState('Customer requested cancellation / billing error');
+  const [cancelRefundMethod, setCancelRefundMethod] = useState<NepalPaymentMethod>('Cash');
+
   // Notification Banner
   const [notification, setNotification] = useState<string | null>(null);
 
@@ -134,6 +150,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
   useEscapeKey(Boolean(qrModalInvoice), () => setQrModalInvoice(null));
   useEscapeKey(Boolean(paymentInvoice), () => setPaymentInvoice(null));
   useEscapeKey(Boolean(creditNoteSource), () => setCreditNoteSource(null));
+  useEscapeKey(Boolean(cancelTargetInvoice), () => setCancelTargetInvoice(null));
   useEscapeKey(isJobCardPickerOpen, () => setIsJobCardPickerOpen(false));
 
   // Always resolve the print preview invoice live so Paid / Balance updates reflect immediately
@@ -225,9 +242,14 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
         (inv.vehicleReg || '').toLowerCase().includes(q) ||
         (inv.jobCardNumber || '').toLowerCase().includes(q) ||
         (inv.customerPan || '').toLowerCase().includes(q);
+      const isVoided = Boolean(inv.isCancelled || inv.status === 'Voided' || inv.documentStatus === 'Voided');
       const matchesStatus =
         statusFilter === 'All' ||
-        (statusFilter === 'Credit Note' ? isCN : !isCN && inv.status === statusFilter);
+        (statusFilter === 'Credit Note'
+          ? isCN
+          : statusFilter === 'Voided'
+            ? isVoided
+            : !isCN && !isVoided && inv.status === statusFilter);
       return matchesSearch && matchesStatus;
     });
   }, [invoices, searchQuery, statusFilter]);
@@ -344,19 +366,37 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
         </div>
       )}
 
-      {/* Active Sub-Tab Heading */}
-      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
-          {billingSubTab === 'invoices'
-            ? `IRD Tax Invoices & Credit Notes (${invoices.length})`
-            : 'CBMS Sync, Verification & Error Logs'}
-        </h2>
+      {/* Active Sub-Tab Heading & Switcher */}
+      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {([
+            { id: 'invoices', label: `Tax Invoices & Credit Notes (${invoices.length})` },
+            { id: 'materialized_view', label: 'IRD Materialised View' },
+            { id: 'cbms_logs', label: `CBMS Sync & Queue (${metrics.syncedCount}/${invoices.length})` },
+          ] as const).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setBillingSubTab(t.id);
+                onSubTabChange?.(t.id);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition border cursor-pointer ${
+                billingSubTab === t.id
+                  ? 'bg-[#2450e6] text-white border-[#2450e6]'
+                  : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-[#F1F5F9]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
         <span className="text-xs font-mono text-[#64748B]">
-          {billingSubTab === 'invoices' ? `CBMS ${metrics.syncedCount}/${invoices.length} Synced` : `PAN ${workshopPan}`}
+          PAN {workshopPan} · FY {profile?.fiscalYear || '2083/84'}
         </span>
       </div>
 
-      {/* Render CBMS Logs View when selected */}
+      {/* Render CBMS Logs View or IRD Materialised View when selected */}
       {billingSubTab === 'cbms_logs' ? (
         <CbmsCompliancePanel
           profile={profile}
@@ -370,6 +410,176 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
             }
           }}
         />
+      ) : billingSubTab === 'materialized_view' ? (
+        <div className="bg-[#FFFFFF] rounded-xl border border-[#E2E8F0] overflow-hidden">
+          <div className="px-4 py-3.5 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
+                <Table2 className="w-4 h-4 text-[#2450e6]" />
+                <span>IRD Materialised View of Bills (Electronic Invoice Procedure 2082)</span>
+              </h3>
+              <p className="text-[11px] text-[#64748B] mt-0.5">
+                Every bill, reprint ("Copy of Original"), cancellation, creator, printer, and real-time CBMS sync status is permanently recorded.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const headers = [
+                  'Fiscal_Year',
+                  'Bill_No',
+                  'Customer_Name',
+                  'Customer_PAN',
+                  'Bill_Date_BS',
+                  'Bill_Date_AD',
+                  'Amount',
+                  'Discount',
+                  'Taxable_Amount',
+                  'Tax_Amount',
+                  'Total_Amount',
+                  'Sync_With_IRD',
+                  'Is_Bill_Printed',
+                  'Is_Bill_Active',
+                  'Printed_Time',
+                  'Entered_By',
+                  'Printed_By',
+                  'Is_RealTime',
+                  'Print_Count',
+                ];
+                const rows = invoices.map((inv) => {
+                  const dateStr = (inv.date || inv.createdAt || '').slice(0, 10);
+                  const isActive = !(inv.isCancelled || inv.status === 'Voided' || inv.documentStatus === 'Voided');
+                  const synced = isInvoiceSyncedToCbms(inv);
+                  const pCount = Math.max(0, Number(inv.printCount || 0));
+                  return [
+                    inv.fiscalYear || profile?.fiscalYear || '2083/84',
+                    inv.invoiceNumber,
+                    inv.companyName || inv.customerName,
+                    inv.customerPan || inv.customerPanVat || '',
+                    inv.bsDate || toNepalBsDate(dateStr),
+                    dateStr,
+                    round2(inv.subTotal ?? inv.taxableAmount ?? 0),
+                    round2(inv.discountTotal ?? inv.totalDiscount ?? 0),
+                    round2(inv.taxableAmount ?? inv.totalTaxableAmount ?? 0),
+                    round2(inv.vatAmount ?? inv.totalVatAmount ?? 0),
+                    round2(inv.grandTotal ?? 0),
+                    synced ? 'Yes' : 'No',
+                    pCount > 0 || inv.isPrinted ? 'Yes' : 'No',
+                    isActive ? 'Yes' : 'No',
+                    inv.printedTime ? inv.printedTime.replace('T', ' ').slice(0, 19) : '',
+                    inv.enteredBy || inv.lockedBy || 'Billing Desk',
+                    inv.printedBy || '',
+                    inv.isRealtimeSynced === false ? 'No' : synced ? 'Yes' : 'No',
+                    pCount,
+                  ];
+                });
+                const csv = [
+                  headers.join(','),
+                  ...rows.map((r) =>
+                    r
+                      .map((v) => {
+                        const s = String(v ?? '');
+                        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+                      })
+                      .join(',')
+                  ),
+                ].join('\n');
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `IRD_Materialised_View_${(profile?.fiscalYear || '2083-84').replace('/', '-')}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+                notify('Exported IRD Materialised View CSV.');
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#2450e6] hover:bg-[#1d42c4] text-white rounded-lg text-xs font-semibold transition cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Materialised View CSV</span>
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-[11px]">
+              <thead>
+                <tr className="bg-[#F8FAFC] text-[#64748B] uppercase text-[10px] font-semibold border-b border-[#E2E8F0]">
+                  <th className="p-2.5">FY</th>
+                  <th className="p-2.5">Bill No.</th>
+                  <th className="p-2.5">Date (BS / AD)</th>
+                  <th className="p-2.5">Buyer &amp; PAN</th>
+                  <th className="p-2.5 text-right">Taxable</th>
+                  <th className="p-2.5 text-right">VAT (13%)</th>
+                  <th className="p-2.5 text-right">Total</th>
+                  <th className="p-2.5 text-center">IRD Sync</th>
+                  <th className="p-2.5 text-center">Real-Time</th>
+                  <th className="p-2.5 text-center">Printed</th>
+                  <th className="p-2.5 text-center">Copies</th>
+                  <th className="p-2.5 text-center">Active</th>
+                  <th className="p-2.5">Entered / Printed By</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {invoices.length === 0 ? (
+                  <tr>
+                    <td colSpan={13} className="p-8 text-center text-[#64748B]">
+                      No bills issued yet. Materialised View populates automatically as invoices and credit notes are issued and printed.
+                    </td>
+                  </tr>
+                ) : (
+                  invoices.map((inv) => {
+                    const dateStr = (inv.date || inv.createdAt || '').slice(0, 10);
+                    const isActive = !(inv.isCancelled || inv.status === 'Voided' || inv.documentStatus === 'Voided');
+                    const synced = isInvoiceSyncedToCbms(inv);
+                    const pCount = Math.max(0, Number(inv.printCount || 0));
+                    return (
+                      <tr key={inv.id} className={!isActive ? 'bg-red-50/40' : 'hover:bg-[#F8FAFC]'}>
+                        <td className="p-2.5 font-mono text-[#475569]">{inv.fiscalYear || profile?.fiscalYear || '2083/84'}</td>
+                        <td className="p-2.5 font-mono font-bold text-[#2450e6] whitespace-nowrap">{inv.invoiceNumber}</td>
+                        <td className="p-2.5 font-mono whitespace-nowrap">
+                          <div>{inv.bsDate || toNepalBsDate(dateStr)}</div>
+                          <div className="text-[10px] text-[#64748B]">{dateStr}</div>
+                        </td>
+                        <td className="p-2.5">
+                          <div className="font-semibold text-[#0F172A]">{inv.companyName || inv.customerName}</div>
+                          <div className="text-[10px] font-mono text-[#64748B]">{inv.customerPan || inv.customerPanVat || 'Consumer'}</div>
+                        </td>
+                        <td className="p-2.5 text-right font-mono">{formatAccountingNPR(inv.taxableAmount ?? 0)}</td>
+                        <td className="p-2.5 text-right font-mono text-[#0284C7]">{formatAccountingNPR(inv.vatAmount ?? 0)}</td>
+                        <td className="p-2.5 text-right font-mono font-bold">{formatAccountingNPR(inv.grandTotal ?? 0)}</td>
+                        <td className="p-2.5 text-center">
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${synced ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
+                            {synced ? 'Yes' : 'Pending'}
+                          </span>
+                        </td>
+                        <td className="p-2.5 text-center font-semibold">
+                          {inv.isRealtimeSynced === false ? 'No (Queued)' : synced ? 'Yes' : 'Queued'}
+                        </td>
+                        <td className="p-2.5 text-center font-semibold">{pCount > 0 || inv.isPrinted ? 'Yes' : 'No'}</td>
+                        <td className="p-2.5 text-center font-mono font-bold">
+                          {pCount}
+                          {pCount > 1 && <span className="block text-[9px] text-amber-700">{pCount - 1} Copy</span>}
+                        </td>
+                        <td className="p-2.5 text-center">
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                            {isActive ? 'Yes' : 'Voided'}
+                          </span>
+                        </td>
+                        <td className="p-2.5 text-[10px] text-[#475569]">
+                          <div>By: {inv.enteredBy || inv.lockedBy || 'Billing Desk'}</div>
+                          {inv.printedBy && (
+                            <div className="text-[#64748B]">
+                              Printed: {inv.printedBy} ({inv.printedTime?.slice(0, 16).replace('T', ' ')})
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : (
         <>
           {/* Chartered Accountant Financial Summary Cards */}
@@ -443,7 +653,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {(['All', 'Paid', 'Partially Paid', 'Unpaid', 'Credit Note'] as const).map((status) => (
+              {(['All', 'Paid', 'Partially Paid', 'Unpaid', 'Credit Note', 'Voided'] as const).map((status) => (
                 <button
                   key={status}
                   onClick={() => setStatusFilter(status)}
@@ -576,7 +786,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                         <span>Print A4</span>
                       </button>
 
-                      {!isCN && inv.status !== 'Paid' && (
+                      {!isCN && !(inv.isCancelled || inv.status === 'Voided') && inv.status !== 'Paid' && (
                         <>
                           <button
                             onClick={() => handleTriggerDynamicQr(inv)}
@@ -600,7 +810,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                         </>
                       )}
 
-                      {!isCN && onCreateCreditNote && (
+                      {!isCN && !(inv.isCancelled || inv.status === 'Voided') && onCreateCreditNote && (
                         <button
                           onClick={() => {
                             setCreditNoteSource(inv);
@@ -611,6 +821,19 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Credit Note</span>
+                        </button>
+                      )}
+
+                      {!isCN && !(inv.isCancelled || inv.status === 'Voided') && onCancelInvoice && (
+                        <button
+                          onClick={() => {
+                            setCancelTargetInvoice(inv);
+                            setCancelReason('Customer requested cancellation / billing error');
+                          }}
+                          className="px-2.5 py-1.5 bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200 rounded-lg text-[11px] font-semibold flex items-center space-x-1"
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                          <span>Cancel Bill</span>
                         </button>
                       )}
 
@@ -789,7 +1012,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                                 <Printer className="w-4 h-4" />
                               </button>
 
-                              {!isCN && inv.status !== 'Paid' && (
+                              {!isCN && !(inv.isCancelled || inv.status === 'Voided') && inv.status !== 'Paid' && (
                                 <>
                                   <button
                                     onClick={() => handleTriggerDynamicQr(inv)}
@@ -815,7 +1038,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                                 </>
                               )}
 
-                              {!isCN && onCreateCreditNote && (
+                              {!isCN && !(inv.isCancelled || inv.status === 'Voided') && onCreateCreditNote && (
                                 <button
                                   onClick={() => {
                                     setCreditNoteSource(inv);
@@ -828,7 +1051,25 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
                                   <RotateCcw className="w-3.5 h-3.5" />
                                 </button>
                               )}
+
+                              {!isCN && !(inv.isCancelled || inv.status === 'Voided') && onCancelInvoice && (
+                                <button
+                                  onClick={() => {
+                                    setCancelTargetInvoice(inv);
+                                    setCancelReason('Customer requested cancellation / billing error');
+                                  }}
+                                  className="p-1.5 text-[#64748B] hover:text-[#DC2626] hover:bg-red-50 rounded-lg transition"
+                                  title="Cancel / Void Bill (keeps on record & issues Credit Note)"
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
+                            {(inv.printCount || 0) > 0 && (
+                              <div className="text-[9px] text-center text-[#64748B] mt-1 font-mono">
+                                Printed ×{inv.printCount}
+                              </div>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1180,6 +1421,94 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
         </div>
       )}
 
+      {/* MODAL 3B: IRD CANCEL / VOID BILL MODAL */}
+      {cancelTargetInvoice && onCancelInvoice && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4"
+          onClick={() => setCancelTargetInvoice(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-[0_24px_64px_-16px_rgba(16,24,40,0.18)] max-w-md w-full overflow-hidden border border-[#E8EBF0]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 bg-white border-b border-[#ECEEF2] flex items-center justify-between gap-3">
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 rounded-xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center shrink-0">
+                  <Ban className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-[#111827]">Cancel / Void Bill · {cancelTargetInvoice.invoiceNumber}</h4>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Original bill stays permanently on record (never deleted) &amp; auto-issues a full IRD Credit Note
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancelTargetInvoice(null)}
+                className="w-8 h-8 rounded-xl border border-[#E5E7EB] text-[#6B7280] flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!cancelReason.trim()) return;
+                onCancelInvoice(cancelTargetInvoice, cancelReason.trim(), cancelRefundMethod);
+                notify(`Bill ${cancelTargetInvoice.invoiceNumber} marked Voided and reversing IRD Credit Note issued.`);
+                setCancelTargetInvoice(null);
+              }}
+              className="p-5 space-y-4 text-xs"
+            >
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-900">
+                Per Nepal IRD Electronic Invoice Procedure 2082, issued bills cannot be edited or deleted. Cancelling stamps{' '}
+                <strong>VOIDED</strong> on <strong>{cancelTargetInvoice.invoiceNumber}</strong>, preserves its sequence number, reverses VAT/GL via a linked Credit Note, and reports to IRD CBMS (<code className="font-mono">/api/billreturn</code>).
+              </div>
+              <div>
+                <label className="block font-semibold text-[#374151] mb-1">Cancellation Reason *</label>
+                <textarea
+                  rows={2}
+                  required
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 text-[#111827] focus:outline-none focus:border-[#2450e6]"
+                />
+              </div>
+              {(cancelTargetInvoice.paidAmount ?? cancelTargetInvoice.amountPaid ?? 0) > 0 && (
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1">Refund Mode (for already paid amount)</label>
+                  <select
+                    value={cancelRefundMethod}
+                    onChange={(e) => setCancelRefundMethod(e.target.value as NepalPaymentMethod)}
+                    className="w-full border border-[#E5E7EB] rounded-xl px-3 py-2 bg-white text-[#111827]"
+                  >
+                    <option value="Cash">Cash Refund</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Fonepay">Fonepay</option>
+                  </select>
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#ECEEF2]">
+                <button
+                  type="button"
+                  onClick={() => setCancelTargetInvoice(null)}
+                  className="h-9 px-4 border border-[#E5E7EB] rounded-xl font-semibold text-[#374151]"
+                >
+                  Keep Active
+                </button>
+                <button
+                  type="submit"
+                  className="h-9 px-4 bg-[#DC2626] hover:bg-[#B91C1C] text-white rounded-xl font-semibold"
+                >
+                  Confirm Cancel / Void Bill
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* MODAL 4: PRINTABLE A4 NEPAL IRD TAX INVOICE (WITH INTEGRATED GATE PASS FOOTER) */}
       {livePrintInvoice && (
         <PrintInvoiceModal
@@ -1196,6 +1525,7 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
           )}
           profile={profile}
           onClose={() => setSelectedInvoiceForPrint(null)}
+          onRecordPrint={onRecordInvoicePrint}
           onCreateCreditNote={onCreateCreditNote}
         />
       )}

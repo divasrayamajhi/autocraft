@@ -48,11 +48,12 @@ export const getNextSequentialDocNumber = (
   existingNumbers: Iterable<string | undefined>,
   prefix: string,
   fiscalYear: string,
-  padLength = 5
+  padLength = 5,
+  minCounter = 0
 ): string => {
   const fyShort = (fiscalYear || '2083/84').replace(/[^0-9]/g, '').slice(2, 4) || '83';
   const base = `${prefix}-${fyShort}-`;
-  let maxSeq = 0;
+  let maxSeq = Math.max(0, Math.floor(Number(minCounter) || 0));
   const existingSet = new Set<string>();
 
   for (const raw of existingNumbers) {
@@ -75,6 +76,40 @@ export const getNextSequentialDocNumber = (
     candidate = `${base}${String(next).padStart(padLength, '0')}`;
   }
   return candidate;
+};
+
+/**
+ * Reserves the next strictly monotonic document number for a prefix & Nepal Fiscal Year
+ * (restarting cleanly at 00001 every Shrawan 1) and returns updated persistent sequence counters
+ * so a bill number can never be reused, skipped, or reset.
+ */
+export const reserveNextFiscalDocNumber = (
+  existingNumbers: Iterable<string | undefined>,
+  existingCounters: Record<string, number> | undefined,
+  prefix: string,
+  fiscalYear: string,
+  padLength = 5
+): {
+  docNumber: string;
+  counterKey: string;
+  nextSequence: number;
+  nextCounters: Record<string, number>;
+} => {
+  const fyShort = (fiscalYear || '2083/84').replace(/[^0-9]/g, '').slice(2, 4) || '83';
+  const counterKey = `${prefix.toUpperCase()}:${fyShort}`;
+  const persistedLast = Math.max(0, Math.floor(Number(existingCounters?.[counterKey] || 0)));
+  const docNumber = getNextSequentialDocNumber(existingNumbers, prefix, fiscalYear, padLength, persistedLast);
+  const seqMatch = docNumber.match(/(\d+)$/);
+  const nextSequence = seqMatch ? parseInt(seqMatch[1], 10) : persistedLast + 1;
+  return {
+    docNumber,
+    counterKey,
+    nextSequence,
+    nextCounters: {
+      ...(existingCounters || {}),
+      [counterKey]: Math.max(persistedLast, nextSequence),
+    },
+  };
 };
 
 /**

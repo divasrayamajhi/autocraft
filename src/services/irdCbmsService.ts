@@ -110,7 +110,8 @@ function normalizeBuyerPan(pan?: string): string {
 export function buildIrdCbmsPayload(
   inv: Invoice,
   profile?: WorkshopProfile,
-  environment: 'uat' | 'production' = profile?.irdCbmsEnvironment || 'uat'
+  environment: 'uat' | 'production' = profile?.irdCbmsEnvironment || 'uat',
+  isRealtime = true
 ): { endpoint: '/api/bill' | '/api/billreturn'; payload: IrdBillPayload | IrdBillReturnPayload } {
   const isCN = isCreditNoteInvoice(inv);
   const sellerPan = normalizePan(inv.irdCompliance?.sellerPan || profile?.panVatNumber);
@@ -147,7 +148,7 @@ export function buildIrdCbmsPayload(
       esf: 0,
       export_sales: 0,
       tax_exempted_sales: exempt,
-      isrealtime: true,
+      isrealtime: isRealtime,
       datetimeClient: new Date().toISOString(),
     };
     return { endpoint: '/api/billreturn', payload: returnPayload };
@@ -172,7 +173,7 @@ export function buildIrdCbmsPayload(
     esf: 0,
     export_sales: 0,
     tax_exempted_sales: exempt,
-    isrealtime: true,
+    isrealtime: isRealtime,
     datetimeClient: new Date().toISOString(),
   };
   return { endpoint: '/api/bill', payload: billPayload };
@@ -220,13 +221,44 @@ export interface IrdCbmsSyncOutcome {
   payload: IrdBillPayload | IrdBillReturnPayload;
 }
 
-export async function transmitDocumentToIrdCbms(
+export function isBrowserOnline(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  return navigator.onLine !== false;
+}
+
+export function buildOfflineQueuedCbmsLog(
   inv: Invoice,
   profile?: WorkshopProfile,
   environment: 'uat' | 'production' = profile?.irdCbmsEnvironment || 'uat'
+): CbmsSubmissionLog {
+  const isCN = isCreditNoteInvoice(inv);
+  const { endpoint, payload } = buildIrdCbmsPayload(inv, profile, environment, false);
+  return {
+    id: generateUniqueId('CBMS-Q'),
+    timestamp: new Date().toISOString(),
+    invoiceId: inv.id,
+    invoiceNumber: inv.invoiceNumber,
+    documentType: isCN ? 'Credit Note' : 'Tax Invoice',
+    action: 'Sync',
+    status: 'Pending Retry',
+    httpStatus: 0,
+    errorCode: 'OFFLINE_QUEUED',
+    message: `Device offline — ${inv.invoiceNumber} queued for automatic IRD CBMS sync (isrealtime=false) when connection returns.`,
+    endpoint,
+    environment,
+    rawResponseCode: 'OFFLINE_QUEUED',
+    requestPayloadSummary: `${endpoint} · FY ${payload.fiscal_year} · PAN ${payload.seller_pan} · VAT NPR ${payload.vat} · Queued Offline`,
+  };
+}
+
+export async function transmitDocumentToIrdCbms(
+  inv: Invoice,
+  profile?: WorkshopProfile,
+  environment: 'uat' | 'production' = profile?.irdCbmsEnvironment || 'uat',
+  isRealtime = !inv.cbmsQueuedAt
 ): Promise<IrdCbmsSyncOutcome> {
   const isCN = isCreditNoteInvoice(inv);
-  const { endpoint, payload } = buildIrdCbmsPayload(inv, profile, environment);
+  const { endpoint, payload } = buildIrdCbmsPayload(inv, profile, environment, isRealtime);
   const proxyRoute = endpoint === '/api/billreturn' ? '/api/ird/cbms/sync-bill-return' : '/api/ird/cbms/sync-bill';
   const headers = await getOptionalAuthHeaders();
 
@@ -237,32 +269,39 @@ export async function transmitDocumentToIrdCbms(
   let message = 'CBMS transmission failed.';
   let mode: 'uat' | 'production' | 'uat_validation' = environment;
 
-  try {
-    const res = await fetch(proxyRoute, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload),
-    });
-    const data = (await res.json()) as {
-      status?: CbmsSubmissionLog['status'];
-      httpStatus?: number;
-      cbmsAckNumber?: string;
-      rawResponseCode?: string;
-      message?: string;
-      mode?: 'uat' | 'production' | 'uat_validation';
-    };
-
-    status = data.status || (res.ok ? 'Success' : 'Failed');
-    httpStatus = data.httpStatus || res.status;
-    cbmsAckNumber = data.cbmsAckNumber;
-    rawResponseCode = data.rawResponseCode || String(httpStatus);
-    message = data.message || (res.ok ? 'Transmitted to IRD CBMS.' : 'IRD CBMS rejected document.');
-    mode = data.mode || environment;
-  } catch {
+  if (!isBrowserOnline()) {
     status = 'Pending Retry';
-    httpStatus = 503;
-    rawResponseCode = 'NETWORK_UNREACHABLE';
-    message = `Server CBMS proxy unreachable for ${inv.invoiceNumber}. Queued for retry.`;
+    httpStatus = 0;
+    rawResponseCode = 'OFFLINE_QUEUED';
+    message = `Offline — ${inv.invoiceNumber} queued for automatic CBMS sync when connectivity returns.`;
+  } else {
+    try {
+      const res = await fetch(proxyRoute, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as {
+        status?: CbmsSubmissionLog['status'];
+        httpStatus?: number;
+        cbmsAckNumber?: string;
+        rawResponseCode?: string;
+        message?: string;
+        mode?: 'uat' | 'production' | 'uat_validation';
+      };
+
+      status = data.status || (res.ok ? 'Success' : 'Failed');
+      httpStatus = data.httpStatus || res.status;
+      cbmsAckNumber = data.cbmsAckNumber;
+      rawResponseCode = data.rawResponseCode || String(httpStatus);
+      message = data.message || (res.ok ? 'Transmitted to IRD CBMS.' : 'IRD CBMS rejected document.');
+      mode = data.mode || environment;
+    } catch {
+      status = 'Pending Retry';
+      httpStatus = 503;
+      rawResponseCode = 'NETWORK_UNREACHABLE';
+      message = `Server CBMS proxy unreachable for ${inv.invoiceNumber}. Queued for automatic retry.`;
+    }
   }
 
   const success = status === 'Success';
@@ -275,6 +314,7 @@ export async function transmitDocumentToIrdCbms(
         ...inv,
         isLocked: true,
         cbmsStatus: 'Synced',
+        isRealtimeSynced: isRealtime,
         irdSyncDetails: {
           isSynced: true,
           syncedAt,
@@ -291,7 +331,10 @@ export async function transmitDocumentToIrdCbms(
       }
     : {
         ...inv,
+        isLocked: true,
         cbmsStatus: status === 'Pending Retry' ? 'Pending' : 'Failed',
+        isRealtimeSynced: false,
+        cbmsQueuedAt: inv.cbmsQueuedAt || syncedAt,
       };
 
   const log: CbmsSubmissionLog = {
@@ -309,7 +352,7 @@ export async function transmitDocumentToIrdCbms(
     endpoint,
     environment: mode,
     rawResponseCode,
-    requestPayloadSummary: `${endpoint} · FY ${payload.fiscal_year} · PAN ${payload.seller_pan} · VAT NPR ${payload.vat}`,
+    requestPayloadSummary: `${endpoint} · FY ${payload.fiscal_year} · PAN ${payload.seller_pan} · VAT NPR ${payload.vat} · ${isRealtime ? 'Real-Time' : 'Offline Replay'}`,
   };
 
   return {

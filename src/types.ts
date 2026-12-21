@@ -597,11 +597,12 @@ export interface Invoice {
   paidAmount?: number;
   amountPaid?: number;
   balanceDue: number;
-  status?: 'Paid' | 'Partially Paid' | 'Unpaid';
-  paymentStatus?: 'Paid' | 'Partially Paid' | 'Unpaid';
+  status?: 'Paid' | 'Partially Paid' | 'Unpaid' | 'Voided';
+  paymentStatus?: 'Paid' | 'Partially Paid' | 'Unpaid' | 'Voided';
   paymentMethod?: string;
   paymentReference?: string;
   createdAt?: string;
+  enteredBy?: string;
   
   // IRD E-Billing Integration Fields
   irdCompliance?: {
@@ -618,6 +619,21 @@ export interface Invoice {
     cbmsAckNumber: string;
     fiscalYear: string;
   };
+  isRealtimeSynced?: boolean;
+  cbmsQueuedAt?: string;
+
+  // IRD Electronic Invoice Procedure 2082 — Print / Copy Tracking (Materialised View)
+  isPrinted?: boolean;
+  printCount?: number;
+  printedTime?: string;
+  printedBy?: string;
+
+  // IRD Cancellation / Void Metadata (kept permanently on record; never hard-deleted)
+  isCancelled?: boolean;
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancellationReason?: string;
+  cancellationCreditNoteNumber?: string;
 
   // Immutability lock - Even Admin cannot edit once issued
   isLocked: boolean;

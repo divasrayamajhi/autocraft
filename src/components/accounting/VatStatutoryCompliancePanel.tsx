@@ -34,7 +34,7 @@ import {
   isInvoiceSyncedToCbms,
   round2,
 } from '../../utils/accountingEngine';
-import { adToBs, getTodayAd } from '../../utils/nepaliDate';
+import { adToBs, formatBsYearMonthLabel, getBsYearMonthKey, getTodayAd } from '../../utils/nepaliDate';
 import {
   buildInputVatAddBackJournalEntry,
   PurchaseBillVatOrdinanceAssessment,
@@ -130,7 +130,7 @@ export const VatStatutoryCompliancePanel: React.FC<VatStatutoryCompliancePanelPr
 
     const irdCreditNotes = invoices
       .filter((inv) => isCreditNoteInvoice(inv))
-      .filter((inv) => filterMonth === 'All' || (inv.date || inv.createdAt || '').startsWith(filterMonth))
+      .filter((inv) => filterMonth === 'All' || getBsYearMonthKey(inv.date || inv.createdAt, inv.bsDate) === filterMonth)
       .map((inv) => {
         const adDate = (inv.date || inv.createdAt || '').slice(0, 10);
         const bsDate = inv.bsDate || adToBs(adDate || undefined).formatted;
@@ -157,7 +157,7 @@ export const VatStatutoryCompliancePanel: React.FC<VatStatutoryCompliancePanelPr
       });
 
     const manualRows = (manualSalesReturns || [])
-      .filter((ret) => filterMonth === 'All' || (ret.date || '').startsWith(filterMonth))
+      .filter((ret) => filterMonth === 'All' || getBsYearMonthKey(ret.date) === filterMonth)
       .map((ret) => {
         const adDate = (ret.date || '').slice(0, 10);
         const bsDate = adToBs(adDate || undefined).formatted;
@@ -216,7 +216,7 @@ export const VatStatutoryCompliancePanel: React.FC<VatStatutoryCompliancePanelPr
   const purchaseReturnRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return (purchaseReturns || [])
-      .filter((pr) => filterMonth === 'All' || (pr.date || '').startsWith(filterMonth))
+      .filter((pr) => filterMonth === 'All' || getBsYearMonthKey(pr.date) === filterMonth)
       .map((pr) => {
         const adDate = (pr.date || '').slice(0, 10);
         const bsDate = adToBs(adDate || undefined).formatted;
@@ -537,10 +537,10 @@ export const VatStatutoryCompliancePanel: React.FC<VatStatutoryCompliancePanelPr
               onChange={(e) => onFilterMonthChange(e.target.value)}
               className="px-3 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#0F172A]"
             >
-              <option value="All">All Periods (FY {profile.fiscalYear})</option>
+              <option value="All">All B.S. Months (FY {profile.fiscalYear})</option>
               {availableMonths.map((m) => (
                 <option key={m} value={m}>
-                  Period {m}
+                  {formatBsYearMonthLabel(m)}
                 </option>
               ))}
             </select>
@@ -732,10 +732,10 @@ export const VatStatutoryCompliancePanel: React.FC<VatStatutoryCompliancePanelPr
               onChange={(e) => onFilterMonthChange(e.target.value)}
               className="px-3 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#0F172A]"
             >
-              <option value="All">All Periods (FY {profile.fiscalYear})</option>
+              <option value="All">All B.S. Months (FY {profile.fiscalYear})</option>
               {availableMonths.map((m) => (
                 <option key={m} value={m}>
-                  Period {m}
+                  {formatBsYearMonthLabel(m)}
                 </option>
               ))}
             </select>

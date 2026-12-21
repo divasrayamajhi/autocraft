@@ -14,7 +14,7 @@ import {
   isPurchaseOrderItcEligible,
   round2,
 } from '../../utils/accountingEngine';
-import { adToBs } from '../../utils/nepaliDate';
+import { adToBs, formatBsYearMonthLabel } from '../../utils/nepaliDate';
 import { VAT_ORDINANCE_2083_BS_LABEL } from '../../utils/vatOrdinance2083';
 
 export type PrintVatRegisterView =
@@ -134,7 +134,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                 Nepal IRD Statutory VAT Registers (Schedule 13 / Form VAT-01)
               </h3>
               <p className="text-xs text-[#6B7280] mt-0.5">
-                Period: {filterMonth === 'All' ? `FY ${fiscalYear} B.S.` : filterMonth}
+                Tax Period: {filterMonth === 'All' ? `FY ${fiscalYear} B.S. (All Months)` : formatBsYearMonthLabel(filterMonth)}
               </p>
             </div>
           </div>
@@ -223,7 +223,7 @@ export const PrintIrdVatRegisterModal: React.FC<PrintIrdVatRegisterModalProps> =
                 <div>
                   <span className="text-[#64748B] block text-[10px]">Fiscal Year / Period:</span>
                   <strong className="font-mono text-[#0F172A]">
-                    {fiscalYear} B.S. ({filterMonth})
+                    {fiscalYear} B.S. ({filterMonth === 'All' ? 'All B.S. Months' : formatBsYearMonthLabel(filterMonth, false)})
                   </strong>
                 </div>
               </div>

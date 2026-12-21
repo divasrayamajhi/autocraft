@@ -639,11 +639,17 @@ function runMaterializedView(ds: ReportDataSource, filters: ReportFilterValues):
 
     items.forEach((it, idx) => {
       if (itemQ && !norm(it.description).includes(itemQ)) return;
+      const rawIrd = d.rawIrd;
+      const printCount = Math.max(0, Number(rawIrd?.printCount || 0));
+      const isPrinted = Boolean(rawIrd?.isPrinted || printCount > 0);
+      const isActive = !(rawIrd?.isCancelled || rawIrd?.status === 'Voided' || rawIrd?.documentStatus === 'Voided');
+      const synced = d.cbmsStatus === 'Synced';
       rows.push({
         _rowId: `mv-${d.docId}-${idx}`,
         _rowType: 'data',
+        fiscalYear: rawIrd?.fiscalYear || ds.profile.fiscalYear || '2083/84',
         date: d.date,
-        bsDate: toNepalBsDate(d.date),
+        bsDate: rawIrd?.bsDate || toNepalBsDate(d.date),
         invoiceNumber: d.billNo,
         salesType: sType,
         customerName: d.customerName,
@@ -657,6 +663,14 @@ function runMaterializedView(ds: ReportDataSource, filters: ReportFilterValues):
         taxableAmount: round2(it.taxableAmount),
         vatAmount: round2(it.vatAmount),
         lineTotal: round2(it.totalAmount),
+        syncWithIrd: ds.isIrdMode ? (synced ? 'Yes' : 'No') : 'N/A',
+        isPrinted: isPrinted ? 'Yes' : 'No',
+        printCount,
+        isActive: isActive ? 'Yes' : 'No',
+        printedTime: rawIrd?.printedTime ? rawIrd.printedTime.replace('T', ' ').slice(0, 19) : '—',
+        enteredBy: rawIrd?.enteredBy || rawIrd?.lockedBy || 'Billing Desk',
+        printedBy: rawIrd?.printedBy || '—',
+        isRealtime: ds.isIrdMode ? (rawIrd?.isRealtimeSynced === false ? 'No' : synced ? 'Yes' : 'Queued') : 'N/A',
         paymentStatus: d.paymentStatus,
         cbmsStatus: d.cbmsStatus,
       });

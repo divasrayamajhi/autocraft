@@ -55,6 +55,7 @@ export interface PurchaseBillVatOrdinanceAssessment {
   effectiveDeadlineAd: string;
   effectiveDeadlineBs: string;
   addBackPeriodAd: string; // YYYY-MM when the deadline falls
+  addBackPeriodBs: string; // YYYY-MM B.S. when the deadline falls
   addBackPeriodBsLabel: string; // e.g. "Mangsir 2083 B.S."
   daysElapsed: number;
   daysRemaining: number; // negative when past deadline
@@ -151,6 +152,7 @@ export function evaluatePurchaseBillVatOrdinance(
   const effectiveDeadlineAd = addCalendarDays(invoiceDateAd, effectiveLimitDays);
   const effectiveDeadlineBs = adToBs(effectiveDeadlineAd);
   const addBackPeriodAd = effectiveDeadlineAd.slice(0, 7);
+  const addBackPeriodBs = `${effectiveDeadlineBs.year}-${String(effectiveDeadlineBs.month).padStart(2, '0')}`;
   const addBackPeriodBsLabel = `${effectiveDeadlineBs.monthName} ${effectiveDeadlineBs.year} B.S.`;
 
   const daysElapsed = Math.max(0, diffCalendarDays(invoiceDateAd, asOfDate));
@@ -191,6 +193,7 @@ export function evaluatePurchaseBillVatOrdinance(
       effectiveDeadlineAd,
       effectiveDeadlineBs: effectiveDeadlineBs.formatted,
       addBackPeriodAd,
+      addBackPeriodBs,
       addBackPeriodBsLabel,
       daysElapsed,
       daysRemaining,
@@ -277,6 +280,7 @@ export function evaluatePurchaseBillVatOrdinance(
       effectiveDeadlineAd,
       effectiveDeadlineBs: effectiveDeadlineBs.formatted,
       addBackPeriodAd,
+      addBackPeriodBs,
       addBackPeriodBsLabel,
       daysElapsed,
       daysRemaining,
@@ -319,6 +323,7 @@ export function evaluatePurchaseBillVatOrdinance(
       effectiveDeadlineAd,
       effectiveDeadlineBs: effectiveDeadlineBs.formatted,
       addBackPeriodAd,
+      addBackPeriodBs,
       addBackPeriodBsLabel,
       daysElapsed,
       daysRemaining,
@@ -356,6 +361,7 @@ export function evaluatePurchaseBillVatOrdinance(
       effectiveDeadlineAd,
       effectiveDeadlineBs: effectiveDeadlineBs.formatted,
       addBackPeriodAd,
+      addBackPeriodBs,
       addBackPeriodBsLabel,
       daysElapsed,
       daysRemaining,
@@ -394,6 +400,7 @@ export function evaluatePurchaseBillVatOrdinance(
       effectiveDeadlineAd,
       effectiveDeadlineBs: effectiveDeadlineBs.formatted,
       addBackPeriodAd,
+      addBackPeriodBs,
       addBackPeriodBsLabel,
       daysElapsed,
       daysRemaining,
@@ -431,6 +438,7 @@ export function evaluatePurchaseBillVatOrdinance(
     effectiveDeadlineAd,
     effectiveDeadlineBs: effectiveDeadlineBs.formatted,
     addBackPeriodAd,
+    addBackPeriodBs,
     addBackPeriodBsLabel,
     daysElapsed,
     daysRemaining,

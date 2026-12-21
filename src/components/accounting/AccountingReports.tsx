@@ -56,6 +56,11 @@ import {
   summarizeVatOrdinancePortfolio,
   VAT_ORDINANCE_2083_BS_LABEL,
 } from '../../utils/vatOrdinance2083';
+import {
+  formatBsYearMonthLabel,
+  getBsYearMonthKey,
+  getFiscalYearBsMonths,
+} from '../../utils/nepaliDate';
 
 import { FinancialAccountingExtrasPanel } from './FinancialAccountingExtrasPanel';
 import { FinancialAccountsPanel } from './FinancialAccountsPanel';
@@ -222,29 +227,42 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
   const [ledgerPage, setLedgerPage] = useState(1);
   const [arPage, setArPage] = useState(1);
 
-  // Dynamic YYYY-MM month list derived from actual invoices & POs
+  // Dynamic Bikram Sambat month list (Shrawan..Ashadh of active FY + any historical BS months in records)
   const availableMonths = useMemo(() => {
-    const set = new Set<string>();
+    const fyMonths = getFiscalYearBsMonths(profile.fiscalYear).map((m) => m.key);
+    const set = new Set<string>(fyMonths);
     invoices.forEach((inv) => {
-      const m = (inv.date || inv.createdAt || '').slice(0, 7);
-      if (m && m.length === 7) set.add(m);
+      const m = getBsYearMonthKey(inv.date || inv.createdAt, inv.bsDate);
+      if (m) set.add(m);
     });
     purchaseOrders.forEach((po) => {
-      const m = (po.date || '').slice(0, 7);
-      if (m && m.length === 7) set.add(m);
+      const m = getBsYearMonthKey(po.supplierInvoiceDate || po.date);
+      if (m) set.add(m);
     });
-    return Array.from(set).sort().reverse();
-  }, [invoices, purchaseOrders]);
+    purchaseReturns.forEach((pr) => {
+      const m = getBsYearMonthKey(pr.date);
+      if (m) set.add(m);
+    });
+    const extra = Array.from(set)
+      .filter((k) => !fyMonths.includes(k))
+      .sort()
+      .reverse();
+    return [...fyMonths, ...extra];
+  }, [invoices, purchaseOrders, purchaseReturns, profile.fiscalYear]);
 
-  // Month-scoped Invoices & Purchase Orders (for consistent VAT Return & Schedule 13 Books)
+  // Bikram Sambat month-scoped Invoices & Purchase Orders (for IRD Schedule 13 Books & VAT-01 Return)
   const monthScopedInvoices = useMemo(() => {
     if (filterMonth === 'All') return invoices;
-    return invoices.filter((inv) => (inv.date || inv.createdAt || '').startsWith(filterMonth));
+    return invoices.filter(
+      (inv) => getBsYearMonthKey(inv.date || inv.createdAt, inv.bsDate) === filterMonth
+    );
   }, [invoices, filterMonth]);
 
   const monthScopedPurchases = useMemo(() => {
     if (filterMonth === 'All') return purchaseOrders;
-    return purchaseOrders.filter((po) => (po.supplierInvoiceDate || po.date || '').startsWith(filterMonth));
+    return purchaseOrders.filter(
+      (po) => getBsYearMonthKey(po.supplierInvoiceDate || po.date) === filterMonth
+    );
   }, [purchaseOrders, filterMonth]);
 
   // ONLY entered Supplier Purchase Bills belong in the IRD Statutory Purchase Book (Stock POs are excluded)
@@ -335,12 +353,12 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
 
   const monthScopedPurchaseReturns = useMemo(() => {
     if (filterMonth === 'All') return purchaseReturns;
-    return purchaseReturns.filter((pr) => (pr.date || '').startsWith(filterMonth));
+    return purchaseReturns.filter((pr) => getBsYearMonthKey(pr.date) === filterMonth);
   }, [purchaseReturns, filterMonth]);
 
   const monthScopedManualSalesReturns = useMemo(() => {
     if (filterMonth === 'All') return manualSalesReturns;
-    return manualSalesReturns.filter((sr) => (sr.date || '').startsWith(filterMonth));
+    return manualSalesReturns.filter((sr) => getBsYearMonthKey(sr.date) === filterMonth);
   }, [manualSalesReturns, filterMonth]);
 
   // Chartered Accountant VAT Computations (Month-Scoped, Separating Credit Notes, Purchase Returns & 180-Day Ordinance Add-Backs)
@@ -399,11 +417,11 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
       monthScopedPurchaseReturns.reduce((s, r) => s + Number(r.vatAmount || 0), 0)
     );
 
-    // Deduct 180-Day Ordinance Disallowed Input VAT (add-back in the exact return period where 180d ends, or total if All)
+    // Deduct 180-Day Ordinance Disallowed Input VAT (add-back in the exact BS return period where 180d ends, or total if All)
     const disallowed180DayVat = round2(
       vatOrdinanceSummary.assessments.reduce((sum, a) => {
         if (a.disallowedInputVat <= 0) return sum;
-        if (filterMonth === 'All' || a.addBackPeriodAd === filterMonth) {
+        if (filterMonth === 'All' || a.addBackPeriodBs === filterMonth) {
           return round2(sum + a.disallowedInputVat);
         }
         return sum;
@@ -440,6 +458,59 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
       carryForwardItc,
     };
   }, [monthScopedInvoices, monthScopedPurchases, monthScopedPurchaseReturns, vatOrdinanceSummary, filterMonth]);
+
+  // 12-Month Bikram Sambat VAT Summary (Shrawan -> Ashadh for the active Fiscal Year)
+  const bsMonthlyVatSummary = useMemo(() => {
+    const fyMonths = getFiscalYearBsMonths(profile.fiscalYear);
+    return fyMonths.map((bm) => {
+      const mInv = invoices.filter((inv) => getBsYearMonthKey(inv.date || inv.createdAt, inv.bsDate) === bm.key);
+      const mPos = purchaseOrders.filter((po) => getBsYearMonthKey(po.supplierInvoiceDate || po.date) === bm.key);
+      const mPr = purchaseReturns.filter((pr) => getBsYearMonthKey(pr.date) === bm.key);
+
+      let netTaxableSales = 0;
+      let netOutputVat = 0;
+      mInv.forEach((inv) => {
+        const isCN = isCreditNoteInvoice(inv);
+        const t = Math.abs(Number(inv.taxableAmount ?? inv.totalTaxableAmount ?? inv.subTotal ?? 0));
+        const v = Math.abs(Number(inv.vatAmount ?? inv.totalVatAmount ?? 0));
+        netTaxableSales = round2(netTaxableSales + (isCN ? -t : t));
+        netOutputVat = round2(netOutputVat + (isCN ? -v : v));
+      });
+
+      let purchaseTaxable = 0;
+      let purchaseInputVat = 0;
+      mPos.forEach((po) => {
+        if (!isPurchaseOrderItcEligible(po)) return;
+        purchaseTaxable = round2(purchaseTaxable + Number(po.taxableAmount ?? po.subtotal ?? 0));
+        purchaseInputVat = round2(purchaseInputVat + Number(po.vatTotal ?? 0));
+      });
+
+      const prTaxable = round2(mPr.reduce((s, r) => s + Number(r.subtotal || 0), 0));
+      const prVat = round2(mPr.reduce((s, r) => s + Number(r.vatAmount || 0), 0));
+      const disallowed180 = round2(
+        vatOrdinanceSummary.assessments.reduce(
+          (sum, a) => (a.disallowedInputVat > 0 && a.addBackPeriodBs === bm.key ? round2(sum + a.disallowedInputVat) : sum),
+          0
+        )
+      );
+
+      const netPurchaseTaxable = round2(Math.max(0, purchaseTaxable - prTaxable));
+      const netInputVat = round2(Math.max(0, purchaseInputVat - prVat - disallowed180));
+      const netPayable = round2(netOutputVat - netInputVat);
+
+      return {
+        ...bm,
+        billCount: mInv.length,
+        purchaseCount: mPos.filter((po) => isEnteredPurchaseBill(po)).length,
+        netTaxableSales,
+        netOutputVat,
+        netPurchaseTaxable,
+        disallowed180,
+        netInputVat,
+        netPayable,
+      };
+    });
+  }, [invoices, purchaseOrders, purchaseReturns, vatOrdinanceSummary, profile.fiscalYear]);
 
   // Filtered Table Totals (so footer always matches visible rows)
   const visibleSalesTotals = useMemo(() => {
@@ -1048,10 +1119,10 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 }}
                 className="px-3 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#0F172A] outline-none"
               >
-                <option value="All">All Periods (FY {profile.fiscalYear})</option>
+                <option value="All">All B.S. Months (FY {profile.fiscalYear})</option>
                 {availableMonths.map((m) => (
                   <option key={m} value={m}>
-                    Period {m}
+                    {formatBsYearMonthLabel(m)}
                   </option>
                 ))}
               </select>
@@ -1223,10 +1294,10 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 }}
                 className="px-3 py-2 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#0F172A] outline-none"
               >
-                <option value="All">All Periods (FY {profile.fiscalYear})</option>
+                <option value="All">All B.S. Months (FY {profile.fiscalYear})</option>
                 {availableMonths.map((m) => (
                   <option key={m} value={m}>
-                    Period {m}
+                    {formatBsYearMonthLabel(m)}
                   </option>
                 ))}
               </select>
@@ -1416,7 +1487,8 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 Schedule 10: Monthly Value Added Tax Return (Nepal IRD Form VAT-01)
               </h3>
               <p className="text-xs text-[#64748B]">
-                Inland Revenue Department Self-Assessment Reconciliation • Period: <strong>{filterMonth === 'All' ? `FY ${profile.fiscalYear}` : filterMonth}</strong>
+                Inland Revenue Department Self-Assessment Reconciliation • Tax Period:{' '}
+                <strong>{filterMonth === 'All' ? `FY ${profile.fiscalYear} B.S. (All Months)` : formatBsYearMonthLabel(filterMonth)}</strong>
               </p>
             </div>
             <div className="flex items-center space-x-2">
@@ -1425,9 +1497,11 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
                 onChange={(e) => setFilterMonth(e.target.value)}
                 className="px-3 py-1.5 bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#0F172A]"
               >
-                <option value="All">All Periods</option>
+                <option value="All">All B.S. Months (FY {profile.fiscalYear})</option>
                 {availableMonths.map((m) => (
-                  <option key={m} value={m}>{m}</option>
+                  <option key={m} value={m}>
+                    {formatBsYearMonthLabel(m)}
+                  </option>
                 ))}
               </select>
               <button
@@ -1557,6 +1631,90 @@ export const AccountingReports: React.FC<AccountingReportsProps> = ({
               <span className="font-mono">
                 GL Control Balances — 2020 Output VAT: {formatAccountingNPR(glOutputVatControl)} | 1250 Input ITC: {formatAccountingNPR(glInputVatControl)}
               </span>
+            </div>
+          </div>
+
+          {/* Bikram Sambat Monthly VAT Summary (Shrawan -> Ashadh) */}
+          <div className="border border-[#E2E8F0] rounded-xl overflow-hidden">
+            <div className="px-4 py-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-bold text-[#0F172A]">
+                  Bikram Sambat Monthly VAT Summary — FY {profile.fiscalYear} (Shrawan to Ashadh)
+                </h4>
+                <p className="text-[11px] text-[#64748B]">
+                  Click any Bikram Sambat month to filter the Sales Book, Purchase Book, Return Registers, and VAT-01 figures above.
+                </p>
+              </div>
+              {filterMonth !== 'All' && (
+                <button
+                  type="button"
+                  onClick={() => setFilterMonth('All')}
+                  className="text-[11px] font-semibold text-[#2450e6] hover:underline cursor-pointer"
+                >
+                  Show Full Fiscal Year
+                </button>
+              )}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[11px]">
+                <thead>
+                  <tr className="bg-[#F8FAFC] text-[#64748B] uppercase text-[10px] font-semibold border-b border-[#E2E8F0]">
+                    <th className="p-2.5">B.S. Month</th>
+                    <th className="p-2.5 text-center">Bills</th>
+                    <th className="p-2.5 text-right">Net Sales Taxable</th>
+                    <th className="p-2.5 text-right">Output VAT (13%)</th>
+                    <th className="p-2.5 text-right">Purchase Bills</th>
+                    <th className="p-2.5 text-right">180d Add-Back</th>
+                    <th className="p-2.5 text-right">Eligible Input VAT</th>
+                    <th className="p-2.5 text-right">Net Payable / (ITC)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {bsMonthlyVatSummary.map((row) => {
+                    const isSelected = filterMonth === row.key;
+                    const hasActivity = row.billCount > 0 || row.purchaseCount > 0 || row.disallowed180 > 0;
+                    return (
+                      <tr
+                        key={row.key}
+                        onClick={() => setFilterMonth(isSelected ? 'All' : row.key)}
+                        className={`cursor-pointer transition ${
+                          isSelected
+                            ? 'bg-[#EEF2FF] font-semibold'
+                            : hasActivity
+                              ? 'hover:bg-[#F8FAFC]'
+                              : 'text-[#94A3B8] hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        <td className="p-2.5 whitespace-nowrap">
+                          <span className="font-semibold text-[#0F172A]">{row.monthName}</span>{' '}
+                          <span className="font-mono text-[10px] text-[#64748B]">({row.key})</span>
+                        </td>
+                        <td className="p-2.5 text-center font-mono">{row.billCount}</td>
+                        <td className="p-2.5 text-right font-mono tabular-nums">{formatAccountingNPR(row.netTaxableSales)}</td>
+                        <td className="p-2.5 text-right font-mono tabular-nums text-[#0284C7]">{formatAccountingNPR(row.netOutputVat)}</td>
+                        <td className="p-2.5 text-right font-mono tabular-nums">{formatAccountingNPR(row.netPurchaseTaxable)}</td>
+                        <td className="p-2.5 text-right font-mono tabular-nums text-[#DC2626]">
+                          {row.disallowed180 > 0 ? `-${formatAccountingNPR(row.disallowed180)}` : '—'}
+                        </td>
+                        <td className="p-2.5 text-right font-mono tabular-nums text-[#16A34A]">{formatAccountingNPR(row.netInputVat)}</td>
+                        <td
+                          className={`p-2.5 text-right font-mono font-bold tabular-nums ${
+                            row.netPayable > 0
+                              ? 'text-[#DC2626]'
+                              : row.netPayable < 0
+                                ? 'text-[#16A34A]'
+                                : 'text-[#64748B]'
+                          }`}
+                        >
+                          {row.netPayable >= 0
+                            ? formatAccountingNPR(row.netPayable)
+                            : `(${formatAccountingNPR(Math.abs(row.netPayable))}) ITC`}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

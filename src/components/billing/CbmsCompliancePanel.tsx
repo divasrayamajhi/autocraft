@@ -50,6 +50,20 @@ export const CbmsCompliancePanel: React.FC<CbmsCompliancePanelProps> = ({
   );
   const [gatewayConfig, setGatewayConfig] = useState<IrdCbmsGatewayConfig | null>(null);
   const [inspectInvoice, setInspectInvoice] = useState<Invoice | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator === 'undefined' ? true : navigator.onLine !== false
+  );
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -191,9 +205,18 @@ export const CbmsCompliancePanel: React.FC<CbmsCompliancePanelProps> = ({
                   ? `Live Server Credentials (${environment.toUpperCase()})`
                   : 'UAT Schema Validation Mode (Set IRD_CBMS_USERNAME / PASSWORD on Server)'}
               </span>
+              <span
+                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                  isOnline
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-red-50 text-red-700 border border-red-200'
+                }`}
+              >
+                {isOnline ? 'Online · Auto-Sync Active' : 'Offline · Queueing Bills'}
+              </span>
             </div>
             <p className="text-[11px] text-slate-500 mt-0.5 font-mono">
-              Proxy: /api/ird/cbms/* &rarr; {activeEndpointUrl} &middot; Seller PAN {profile?.panVatNumber || '302849182'}
+              Proxy: /api/ird/cbms/* &rarr; {activeEndpointUrl} &middot; Seller PAN {profile?.panVatNumber || '302849182'} &middot; Real-time on issue + automatic offline retry
             </p>
           </div>
         </div>

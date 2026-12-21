@@ -205,14 +205,13 @@ const classifyCloudTerminalState = (
   raw: Record<string, unknown>
 ): { irdLocked: boolean; terminalUpdate: boolean; terminalDelete: boolean } => {
   if (colName === COLLECTIONS.invoices) {
-    const status = String(raw.status || '');
-    const isLocked = raw.isLocked === true;
-    const isPaid = status === 'Paid';
-    const isVoided = status === 'Voided';
+    // Statutory Nepal IRD Rule: NO invoice may ever be hard-deleted.
+    // Controlled updates (payment settlement, print-count tracking, CBMS sync ACK, or formal Void cancellation)
+    // are allowed by firestore.rules while invoiceNumber, grandTotal, and line items remain immutable.
     return {
-      irdLocked: isLocked || isPaid || isVoided,
-      terminalUpdate: isLocked || isPaid || isVoided,
-      terminalDelete: isLocked || isPaid,
+      irdLocked: true,
+      terminalUpdate: false,
+      terminalDelete: true,
     };
   }
   if (colName === COLLECTIONS.jobCards) {
@@ -464,9 +463,8 @@ const buildAllPreparedDocs = (
     if (inv.discountValue !== undefined && Number.isFinite(Number(inv.discountValue))) {
       fields.discountValue = Number(inv.discountValue);
     }
-    const isImmutableIrdInvoice =
-      Boolean(inv.isLocked) || String(status) === 'Paid' || String(status) === 'Voided';
-    pushDoc(COLLECTIONS.invoices, safeId, fields, isImmutableIrdInvoice);
+    // Invoices are never hard-deleted; controlled post-issue updates (payment, print count, CBMS sync, void) remain syncable.
+    pushDoc(COLLECTIONS.invoices, safeId, fields, false);
   });
 
   // 9. Gate Passes
@@ -690,6 +688,18 @@ const buildAllPreparedDocs = (
       data: lr,
     }, true);
   });
+  Object.entries(state.invoiceSequenceCounters || {}).forEach(([counterKey, seqVal]) => {
+    const cleanKey = counterKey.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'invseq', cleanKey);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'invoice_sequence_counter',
+      docNumber: clampString(counterKey, 80, safeId),
+      date: new Date().toISOString().slice(0, 10),
+      amount: toSafeNumber(seqVal, 0),
+      data: { counterKey, lastSequence: toSafeNumber(seqVal, 0) },
+    });
+  });
 
   // 12. Warranty Records, Warranty Claims, Insurance Claims, Ready Notifications
   (state.warrantyRecords || []).forEach((wr) => {
@@ -907,6 +917,7 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
   const postedDepreciationRuns: PostedDepreciationRun[] = [];
   const loans: LoanAccount[] = [];
   const postedLoanInterestRuns: PostedLoanInterestRun[] = [];
+  const invoiceSequenceCounters: Record<string, number> = {};
   Object.values(buckets.accounting_records).forEach((docData) => {
     if (!docData.data) return;
     if (docData.recordType === 'gl_account') glAccounts.push(docData.data as GLAccount);
@@ -923,6 +934,15 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
     else if (docData.recordType === 'depreciation_run') postedDepreciationRuns.push(docData.data as PostedDepreciationRun);
     else if (docData.recordType === 'loan_account') loans.push(docData.data as LoanAccount);
     else if (docData.recordType === 'loan_interest_run') postedLoanInterestRuns.push(docData.data as PostedLoanInterestRun);
+    else if (docData.recordType === 'invoice_sequence_counter') {
+      const rec = docData.data as { counterKey?: string; lastSequence?: number };
+      if (rec?.counterKey) {
+        invoiceSequenceCounters[rec.counterKey] = Math.max(
+          invoiceSequenceCounters[rec.counterKey] || 0,
+          Math.floor(Number(rec.lastSequence || 0))
+        );
+      }
+    }
   });
 
   const warrantyRecords: WarrantyRecord[] = [];
@@ -976,6 +996,7 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
     postedDepreciationRuns,
     loans,
     postedLoanInterestRuns,
+    invoiceSequenceCounters,
     warrantyRecords,
     warrantyClaims,
     insuranceClaims,

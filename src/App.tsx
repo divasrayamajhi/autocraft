@@ -182,11 +182,18 @@ import {
   getNepalFiscalYear,
   getNextSequentialDocNumber,
   isCreditNoteInvoice,
+  isInvoiceSyncedToCbms,
   postJournalEntryIdempotent,
   recomputeGlBalancesFromJournal,
+  reserveNextFiscalDocNumber,
   round2,
   toNepalBsDate,
 } from './utils/accountingEngine';
+import {
+  buildOfflineQueuedCbmsLog,
+  isBrowserOnline,
+  transmitDocumentToIrdCbms,
+} from './services/irdCbmsService';
 import {
   canDeleteFinancialAccount,
   computeDocumentOutstanding,
@@ -1074,6 +1081,134 @@ export default function App() {
   };
 
   const currentUser = db.currentUser;
+
+  // --- NEPAL IRD CBMS REAL-TIME DISPATCH & OFFLINE QUEUE AUTO-FLUSH ---
+  const cbmsFlushInFlightRef = useRef(false);
+
+  const dispatchInvoiceToIrdCbms = useCallback(
+    async (inv: Invoice, isRealtime: boolean = true) => {
+      if (!isIrdMode || effectiveProfile.irdCbmsEnabled === false) return;
+      const env = effectiveProfile.irdCbmsEnvironment || 'uat';
+      const nowIso = new Date().toISOString();
+
+      if (!isBrowserOnline()) {
+        const live = storage.getDatabase();
+        const queuedLog = buildOfflineQueuedCbmsLog(inv, effectiveProfile, env);
+        const queuedAudit: TenantAuditLogEntry = {
+          id: generateUniqueId('AUD'),
+          timestamp: nowIso,
+          actorName: currentUser?.name || 'System',
+          actorRole: currentUser?.role || 'System',
+          module: 'IRD CBMS Sync',
+          action: 'CBMS_QUEUED_OFFLINE',
+          entityType: isCreditNoteInvoice(inv) ? 'CreditNote' : 'Invoice',
+          entityRef: inv.invoiceNumber,
+          details: `${inv.invoiceNumber} queued locally while offline — will auto-transmit to IRD CBMS (isrealtime: false) once online.`,
+          severity: 'Warning',
+        };
+        updateDb({
+          invoices: (live.invoices || []).map((i) =>
+            i.id === inv.id
+              ? {
+                  ...i,
+                  cbmsStatus: 'Pending',
+                  isRealtimeSynced: false,
+                  cbmsQueuedAt: i.cbmsQueuedAt || nowIso,
+                }
+              : i
+          ),
+          cbmsLogs: [queuedLog, ...(live.cbmsLogs || [])].slice(0, 1000),
+          tenantAuditLogs: [queuedAudit, ...(live.tenantAuditLogs || [])].slice(0, 5000),
+        });
+        return;
+      }
+
+      try {
+        const outcome = await transmitDocumentToIrdCbms(inv, effectiveProfile, env, isRealtime);
+        const live = storage.getDatabase();
+        const syncAudit: TenantAuditLogEntry = {
+          id: generateUniqueId('AUD'),
+          timestamp: new Date().toISOString(),
+          actorName: currentUser?.name || 'System',
+          actorRole: currentUser?.role || 'System',
+          module: 'IRD CBMS Sync',
+          action: outcome.success ? 'CBMS_TRANSMIT_SUCCESS' : 'CBMS_QUEUED_OFFLINE',
+          entityType: isCreditNoteInvoice(inv) ? 'CreditNote' : 'Invoice',
+          entityRef: inv.invoiceNumber,
+          details: outcome.success
+            ? `${inv.invoiceNumber} synced to IRD CBMS (${isRealtime ? 'Real-Time' : 'Queued Retry'}) — ACK ${outcome.updatedInvoice.irdSyncDetails?.cbmsAckNumber || 'OK'}.`
+            : `${inv.invoiceNumber} CBMS transmission deferred (${outcome.log.message || 'gateway unreachable'}) — retained in retry queue.`,
+          severity: outcome.success ? 'Info' : 'Warning',
+        };
+
+        updateDb({
+          invoices: (live.invoices || []).map((i) =>
+            i.id === inv.id
+              ? {
+                  ...i,
+                  cbmsStatus: outcome.updatedInvoice.cbmsStatus,
+                  isRealtimeSynced: outcome.updatedInvoice.isRealtimeSynced,
+                  cbmsQueuedAt: outcome.updatedInvoice.cbmsQueuedAt,
+                  irdSyncDetails: outcome.updatedInvoice.irdSyncDetails,
+                  irdCompliance: outcome.updatedInvoice.irdCompliance,
+                }
+              : i
+          ),
+          cbmsLogs: [outcome.log, ...(live.cbmsLogs || [])].slice(0, 1000),
+          tenantAuditLogs: [syncAudit, ...(live.tenantAuditLogs || [])].slice(0, 5000),
+        });
+      } catch {
+        // Never block billing if network request fails unexpectedly; invoice remains Pending in queue.
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isIrdMode, effectiveProfile, currentUser?.name, currentUser?.role]
+  );
+
+  const flushPendingCbmsQueue = useCallback(async () => {
+    if (!isIrdMode || effectiveProfile.irdCbmsEnabled === false) return;
+    if (!isBrowserOnline() || cbmsFlushInFlightRef.current) return;
+
+    const live = storage.getDatabase();
+    const pendingInvoices = (live.invoices || [])
+      .filter(
+        (inv) =>
+          !isInvoiceSyncedToCbms(inv) &&
+          (inv.cbmsStatus === 'Pending' ||
+            inv.cbmsStatus === 'Failed' ||
+            Boolean(inv.cbmsQueuedAt))
+      )
+      .slice()
+      .reverse(); // oldest first so fiscal sequence order is preserved
+
+    if (pendingInvoices.length === 0) return;
+    cbmsFlushInFlightRef.current = true;
+    try {
+      for (const queuedInv of pendingInvoices) {
+        if (!isBrowserOnline()) break;
+        await dispatchInvoiceToIrdCbms(queuedInv, false);
+      }
+    } finally {
+      cbmsFlushInFlightRef.current = false;
+    }
+  }, [isIrdMode, effectiveProfile.irdCbmsEnabled, dispatchInvoiceToIrdCbms]);
+
+  useEffect(() => {
+    if (surfaceMode !== 'tenant_workspace' || !isIrdMode) return;
+    const handleOnline = () => {
+      void flushPendingCbmsQueue();
+    };
+    window.addEventListener('online', handleOnline);
+    const startupTimer = window.setTimeout(() => {
+      if (isBrowserOnline()) {
+        void flushPendingCbmsQueue();
+      }
+    }, 2000);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.clearTimeout(startupTimer);
+    };
+  }, [surfaceMode, isIrdMode, activeTenant?.id, flushPendingCbmsQueue]);
 
   // --- SEPARATED AUTHENTICATION HANDLERS (WEBSITE, DEVELOPER PORTAL, TENANT WORKSPACE) ---
   const enterDemoTenantWorkspace = useCallback(
@@ -1990,11 +2125,15 @@ export default function App() {
     const todayIso = new Date().toISOString();
     const todayDate = todayIso.slice(0, 10);
     const fiscalYear = getNepalFiscalYear(todayDate) || db.profile.fiscalYear || '2083/84';
-    const nextInvoiceNumber = getNextSequentialDocNumber(
+    const reservedSeq = reserveNextFiscalDocNumber(
       (db.invoices || []).map((i) => i.invoiceNumber),
+      db.invoiceSequenceCounters,
       'TAX',
       fiscalYear
     );
+    const nextInvoiceNumber = reservedSeq.docNumber;
+    const issuerName = currentUser?.name || 'Billing Desk';
+    const onlineNow = isBrowserOnline();
 
     const newInvoice: Invoice = {
       id: generateUniqueId('INV'),
@@ -2039,11 +2178,19 @@ export default function App() {
       paymentStatus: isZeroDue ? 'Paid' : 'Unpaid',
       createdAt: todayIso,
       type: 'Tax Invoice',
-      isLocked: false,
+      isLocked: true,
+      lockedAt: todayIso,
+      lockedBy: issuerName,
+      enteredBy: issuerName,
+      isPrinted: false,
+      printCount: 0,
+      cbmsStatus: isIrdMode ? 'Pending' : undefined,
+      isRealtimeSynced: false,
+      cbmsQueuedAt: isIrdMode && !onlineNow ? todayIso : undefined,
       irdSyncDetails: {
-        isSynced: true,
-        syncedAt: todayIso,
-        cbmsAckNumber: generateUniqueId('CBMS'),
+        isSynced: false,
+        syncedAt: '',
+        cbmsAckNumber: '',
         fiscalYear
       },
       items: [
@@ -2208,18 +2355,34 @@ export default function App() {
     const updatedJournalEntries = invJv ? [invJv, ...(db.journalEntries || [])] : (db.journalEntries || []);
     const updatedGlAccounts = invJv ? applyJournalEntryToAccounts(db.glAccounts || [], invJv) : (db.glAccounts || []);
 
+    const issueAuditEntry: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: todayIso,
+      actorName: issuerName,
+      actorRole: currentUser?.role || 'Staff',
+      module: 'Billing & Payments',
+      action: 'ISSUE_TAX_INVOICE',
+      entityType: 'Invoice',
+      entityRef: newInvoice.invoiceNumber,
+      details: `Issued locked IRD Tax Invoice ${newInvoice.invoiceNumber} (${fiscalYear}) for ${newInvoice.customerName} — NPR ${grandTotal.toLocaleString('en-IN')}.`,
+      severity: 'Info',
+    };
+
     updateDb({ 
       jobCards: updatedCards, 
       bays: updatedBays,
       invoices: updatedInvoices, 
+      invoiceSequenceCounters: reservedSeq.nextCounters,
       gatePasses: updatedGatePasses,
       customers: updatedCustomers,
       journalEntries: updatedJournalEntries,
-      glAccounts: updatedGlAccounts
+      glAccounts: updatedGlAccounts,
+      tenantAuditLogs: [issueAuditEntry, ...(db.tenantAuditLogs || [])].slice(0, 5000),
     });
+    void dispatchInvoiceToIrdCbms(newInvoice, true);
     showLifecycleToast(
       `Job Card ${updatedJc.jobCardNumber} Closed & Locked`,
-      `Vehicle marked Delivered and IRD Tax Invoice ${newInvoice.invoiceNumber} generated. Only an Admin can reopen this Job Card.`,
+      `Vehicle marked Delivered and IRD Tax Invoice ${newInvoice.invoiceNumber} issued & locked. Only a Credit Note or Cancel Bill can adjust it.`,
       'locked'
     );
     setActiveTab('billing');
@@ -2241,11 +2404,43 @@ export default function App() {
       }
     }
 
-    const updated = [newInv, ...db.invoices];
     const now = new Date();
-    const invFy = newInv.fiscalYear || getNepalFiscalYear(newInv.date);
+    const nowIso = now.toISOString();
+    const invFy = newInv.fiscalYear || getNepalFiscalYear(newInv.date) || db.profile.fiscalYear || '2083/84';
+    const isCN = isCreditNoteInvoice(newInv);
+    const reservedSeq = reserveNextFiscalDocNumber(
+      (db.invoices || []).map((i) => i.invoiceNumber),
+      db.invoiceSequenceCounters,
+      isCN ? 'CN' : 'TAX',
+      invFy
+    );
+    const issuerName = currentUser?.name || 'Billing Desk';
+    const stampedInv: Invoice = {
+      ...newInv,
+      invoiceNumber: reservedSeq.docNumber,
+      fiscalYear: invFy,
+      date: newInv.date || nowIso.slice(0, 10),
+      bsDate: newInv.bsDate || toNepalBsDate(newInv.date || nowIso.slice(0, 10)),
+      createdAt: newInv.createdAt || nowIso,
+      isLocked: true,
+      lockedAt: nowIso,
+      lockedBy: issuerName,
+      enteredBy: newInv.enteredBy || issuerName,
+      isPrinted: false,
+      printCount: 0,
+      cbmsStatus: isIrdMode ? 'Pending' : newInv.cbmsStatus,
+      isRealtimeSynced: false,
+      cbmsQueuedAt: isIrdMode && !isBrowserOnline() ? nowIso : undefined,
+      irdSyncDetails: {
+        isSynced: false,
+        syncedAt: '',
+        cbmsAckNumber: '',
+        fiscalYear: invFy,
+      },
+    };
+    const updated = [stampedInv, ...db.invoices];
     // Automatically create vehicle gate pass upon invoice generation
-    const correspondingJc = db.jobCards.find(jc => jc.id === newInv.jobCardId || jc.jobCardNumber === newInv.jobCardNumber);
+    const correspondingJc = db.jobCards.find(jc => jc.id === stampedInv.jobCardId || jc.jobCardNumber === stampedInv.jobCardNumber);
     const vehicleGatePass: GatePass = {
       id: generateUniqueId('GP'),
       passNumber: getNextSequentialDocNumber(
@@ -2253,27 +2448,27 @@ export default function App() {
         'GP',
         invFy
       ),
-      invoiceId: newInv.id,
-      invoiceNumber: newInv.invoiceNumber,
-      jobCardId: newInv.jobCardId,
-      jobCardNumber: newInv.jobCardNumber,
-      vehicleReg: newInv.vehicleReg,
-      vehicleMake: newInv.vehicleBrand || correspondingJc?.vehicle?.brand || 'Multi-Brand',
-      vehicleModel: newInv.vehicleModel,
+      invoiceId: stampedInv.id,
+      invoiceNumber: stampedInv.invoiceNumber,
+      jobCardId: stampedInv.jobCardId,
+      jobCardNumber: stampedInv.jobCardNumber,
+      vehicleReg: stampedInv.vehicleReg,
+      vehicleMake: stampedInv.vehicleBrand || correspondingJc?.vehicle?.brand || 'Multi-Brand',
+      vehicleModel: stampedInv.vehicleModel,
       vinNumber: correspondingJc?.vehicle?.vinNumber || correspondingJc?.vehicle?.chassisNumber || 'N/A',
       engineNumber: correspondingJc?.vehicle?.engineNumber || 'N/A',
       odometerReading: correspondingJc?.vehicle?.odometerReading || 0,
-      arrivalDate: correspondingJc?.arrivalDate || newInv.createdAt.slice(0, 10),
+      arrivalDate: correspondingJc?.arrivalDate || (stampedInv.createdAt || nowIso).slice(0, 10),
       entryTime: correspondingJc?.entryTime || '09:30 AM',
-      customerName: newInv.customerName,
-      customerPhone: newInv.customerPhone,
+      customerName: stampedInv.customerName,
+      customerPhone: stampedInv.customerPhone,
       issueDate: now.toISOString().slice(0, 10),
       issueTime: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       authorizedBy: currentUser?.name || 'Workshop Manager',
       securityOfficerName: 'Main Gate Security',
       status: 'Cleared for Exit',
-      totalInvoiceAmount: newInv.grandTotal,
-      paymentStatus: newInv.status
+      totalInvoiceAmount: stampedInv.grandTotal,
+      paymentStatus: stampedInv.status
     };
     const updatedGatePasses = [vehicleGatePass, ...(db.gatePasses || [])];
 
@@ -2281,10 +2476,10 @@ export default function App() {
     let updatedCards = db.jobCards;
     let updatedBays = db.bays;
     let closedJobCardNumber: string | null = null;
-    if (newInv.jobCardId || newInv.jobCardNumber) {
+    if (stampedInv.jobCardId || stampedInv.jobCardNumber) {
       const closeIso = now.toISOString();
       updatedCards = db.jobCards.map(jc => {
-        if (jc.id === newInv.jobCardId || jc.jobCardNumber === newInv.jobCardNumber) {
+        if (jc.id === stampedInv.jobCardId || jc.jobCardNumber === stampedInv.jobCardNumber) {
           closedJobCardNumber = jc.jobCardNumber;
           return {
             ...jc,
@@ -2299,8 +2494,8 @@ export default function App() {
                 .substring(2, 8)
                 .toUpperCase()}`,
             reopenedByAdmin: false,
-            invoiceId: newInv.id,
-            invoiceNumber: newInv.invoiceNumber
+            invoiceId: stampedInv.id,
+            invoiceNumber: stampedInv.invoiceNumber
           };
         }
         return jc;
@@ -2322,10 +2517,10 @@ export default function App() {
     }
 
     // Automatically update customer directory: aggregate lifetime totalSpent, last visit date, and vehicle garage records
-    const invoiceCustName = (newInv.customerName || '').trim().toLowerCase();
-    const invoiceVehReg = (newInv.vehicleReg || '').trim().toUpperCase();
+    const invoiceCustName = (stampedInv.customerName || '').trim().toLowerCase();
+    const invoiceVehReg = (stampedInv.vehicleReg || '').trim().toUpperCase();
     const updatedCustomers = (db.customers || []).map(cust => {
-      const matchesId = newInv.customerId && cust.id === newInv.customerId;
+      const matchesId = stampedInv.customerId && cust.id === stampedInv.customerId;
       const matchesName = cust.name.trim().toLowerCase() === invoiceCustName;
       const matchesVeh = (cust.vehicles || []).some(v => (typeof v === 'string' ? v : v?.registrationNumber || '').toUpperCase() === invoiceVehReg);
       if (!matchesId && !matchesName && !matchesVeh) return cust;
@@ -2337,11 +2532,11 @@ export default function App() {
             ...(typeof v === 'object' ? v : {}),
             registrationNumber: typeof v === 'string' ? v : v?.registrationNumber || invoiceVehReg,
             totalServiceCount: ((typeof v === 'object' && v?.totalServiceCount) || 0) + 1,
-            totalBilledAmount: ((typeof v === 'object' && v?.totalBilledAmount) || 0) + newInv.grandTotal,
+            totalBilledAmount: ((typeof v === 'object' && v?.totalBilledAmount) || 0) + stampedInv.grandTotal,
             lastServiceDate: now.toISOString().slice(0, 10),
             nextServiceDueDate: new Date(now.getTime() + 120 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
             nextServiceDueKm: (correspondingJc?.vehicle?.odometerReading || (typeof v === 'object' ? v?.odometerReading : 0) || 0) + 5000,
-            lastJobCardNumber: newInv.jobCardNumber,
+            lastJobCardNumber: stampedInv.jobCardNumber,
             odometerReading: correspondingJc?.vehicle?.odometerReading || (typeof v === 'object' ? v?.odometerReading : 0)
           };
         }
@@ -2350,39 +2545,84 @@ export default function App() {
 
       return {
         ...cust,
-        totalSpent: (cust.totalSpent || 0) + newInv.grandTotal,
+        totalSpent: (cust.totalSpent || 0) + stampedInv.grandTotal,
         lastVisit: now.toISOString().slice(0, 10),
         vehicles: updatedVehicles
       };
     });
 
     // Post balanced Double-Entry GL Journal Entry
-    const invJv = isCreditNoteInvoice(newInv)
-      ? buildCreditNoteJournalEntry(newInv, (newInv.paidAmount ?? 0) !== 0, (db.journalEntries || []).length)
-      : buildInvoiceJournalEntry(newInv, (db.journalEntries || []).length);
+    const invJv = isCN
+      ? buildCreditNoteJournalEntry(stampedInv, (stampedInv.paidAmount ?? 0) !== 0, (db.journalEntries || []).length)
+      : buildInvoiceJournalEntry(stampedInv, (db.journalEntries || []).length);
     const updatedJournalEntries = invJv ? [invJv, ...(db.journalEntries || [])] : (db.journalEntries || []);
     const updatedGlAccounts = invJv ? applyJournalEntryToAccounts(db.glAccounts || [], invJv) : (db.glAccounts || []);
 
+    const issueAudit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: nowIso,
+      actorName: issuerName,
+      actorRole: currentUser?.role || 'Staff',
+      module: 'Billing & Payments',
+      action: isCN ? 'ISSUE_CREDIT_NOTE' : 'ISSUE_TAX_INVOICE',
+      entityType: isCN ? 'CreditNote' : 'Invoice',
+      entityRef: stampedInv.invoiceNumber,
+      details: `Issued locked ${isCN ? 'Credit Note' : 'IRD Tax Invoice'} ${stampedInv.invoiceNumber} (${invFy}) for ${stampedInv.customerName} — NPR ${Math.abs(stampedInv.grandTotal).toLocaleString('en-IN')}.`,
+      severity: 'Info',
+    };
+
     updateDb({
       invoices: updated,
+      invoiceSequenceCounters: reservedSeq.nextCounters,
       gatePasses: updatedGatePasses,
       jobCards: updatedCards,
       bays: updatedBays,
       customers: updatedCustomers,
       journalEntries: updatedJournalEntries,
-      glAccounts: updatedGlAccounts
+      glAccounts: updatedGlAccounts,
+      tenantAuditLogs: [issueAudit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
     });
+    void dispatchInvoiceToIrdCbms(stampedInv, true);
     if (closedJobCardNumber) {
       showLifecycleToast(
         `Job Card ${closedJobCardNumber} Closed & Locked`,
-        `Vehicle marked Delivered and Tax Invoice ${newInv.invoiceNumber} generated. Only an Admin can reopen this Job Card.`,
+        `Vehicle marked Delivered and Tax Invoice ${stampedInv.invoiceNumber} issued & locked.`,
         'locked'
       );
     }
   };
 
   const handleUpdateInvoice = (updatedInv: Invoice) => {
-    const updated = db.invoices.map(i => i.id === updatedInv.id ? updatedInv : i);
+    const existing = (db.invoices || []).find((i) => i.id === updatedInv.id);
+    if (!existing) return;
+    // Nepal IRD immutability: once issued/locked, never allow altering invoice number, financial totals, line items, customer, or unlocking.
+    const safeInv: Invoice = existing.isLocked
+      ? stampVersionedMutation(
+          {
+            ...existing,
+            status: updatedInv.status,
+            paymentStatus: updatedInv.paymentStatus,
+            paidAmount: updatedInv.paidAmount,
+            amountPaid: updatedInv.amountPaid,
+            balanceDue: updatedInv.balanceDue,
+            paymentMethod: updatedInv.paymentMethod,
+            paymentReference: updatedInv.paymentReference,
+            payments: updatedInv.payments,
+            cbmsStatus: updatedInv.cbmsStatus,
+            isRealtimeSynced: updatedInv.isRealtimeSynced,
+            cbmsQueuedAt: updatedInv.cbmsQueuedAt,
+            irdSyncDetails: updatedInv.irdSyncDetails,
+            irdCompliance: updatedInv.irdCompliance,
+            isPrinted: updatedInv.isPrinted,
+            printCount: updatedInv.printCount,
+            printedTime: updatedInv.printedTime,
+            printedBy: updatedInv.printedBy,
+            isLocked: true,
+          },
+          currentUser
+        )
+      : stampVersionedMutation(updatedInv, currentUser);
+    const updated = db.invoices.map((i) => (i.id === safeInv.id ? safeInv : i));
     updateDb({ invoices: updated });
   };
 
@@ -2506,7 +2746,7 @@ export default function App() {
       customers: updatedCustomers,
       journalEntries: updatedJournalEntries,
       glAccounts: updatedGlAccounts,
-      tenantAuditLogs: [paymentAuditEntry, ...(db.tenantAuditLogs || [])].slice(0, 500),
+      tenantAuditLogs: [paymentAuditEntry, ...(db.tenantAuditLogs || [])].slice(0, 5000),
     });
   };
 
@@ -2523,13 +2763,18 @@ export default function App() {
     const vatAmount = round2(cleanTaxable * 0.13);
     const grandTotal = round2(cleanTaxable + vatAmount);
     const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
+    const nowIso = now.toISOString();
+    const todayStr = nowIso.slice(0, 10);
     const fy = getNepalFiscalYear(todayStr) || db.profile.fiscalYear || '2083/84';
-    const cnNumber = getNextSequentialDocNumber(
+    const reservedSeq = reserveNextFiscalDocNumber(
       (db.invoices || []).map((i) => i.invoiceNumber),
+      db.invoiceSequenceCounters,
       'CN',
       fy
     );
+    const cnNumber = reservedSeq.docNumber;
+    const issuerName = currentUser?.name || 'Billing Desk';
+    const onlineNow = isBrowserOnline();
 
     // If original invoice had paid amount, treat refund as settled via selected payment mode; otherwise adjust AR
     const refundViaCash = (originalInv.paidAmount ?? 0) > 0;
@@ -2559,7 +2804,7 @@ export default function App() {
       type: 'Credit Note',
       date: todayStr,
       bsDate: toNepalBsDate(todayStr),
-      createdAt: now.toISOString(),
+      createdAt: nowIso,
       subTotal: -cleanTaxable,
       taxableAmount: -cleanTaxable,
       totalTaxableAmount: -cleanTaxable,
@@ -2575,10 +2820,18 @@ export default function App() {
       paymentMethod: refundMethod,
       paymentReference: `CN-REF-${originalInv.invoiceNumber}`,
       isLocked: true,
+      lockedAt: nowIso,
+      lockedBy: issuerName,
+      enteredBy: issuerName,
+      isPrinted: false,
+      printCount: 0,
+      cbmsStatus: isIrdMode ? 'Pending' : undefined,
+      isRealtimeSynced: false,
+      cbmsQueuedAt: isIrdMode && !onlineNow ? nowIso : undefined,
       irdSyncDetails: {
-        isSynced: true,
-        syncedAt: now.toISOString(),
-        cbmsAckNumber: generateUniqueId('CBMS-CN'),
+        isSynced: false,
+        syncedAt: '',
+        cbmsAckNumber: '',
         fiscalYear: fy
       },
       items: [
@@ -2602,7 +2855,7 @@ export default function App() {
               method: refundMethod as any,
               amount: -grandTotal,
               referenceNumber: cnNumber,
-              date: now.toISOString()
+              date: nowIso
             }
           ]
         : []
@@ -2622,12 +2875,248 @@ export default function App() {
       return c;
     });
 
+    const cnAudit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: nowIso,
+      actorName: issuerName,
+      actorRole: currentUser?.role || 'Staff',
+      module: 'Billing & Payments',
+      action: 'ISSUE_CREDIT_NOTE',
+      entityType: 'CreditNote',
+      entityRef: cnNumber,
+      details: `Issued IRD Credit Note ${cnNumber} against ${originalInv.invoiceNumber} — NPR ${grandTotal.toLocaleString('en-IN')} (${reason}).`,
+      severity: 'Warning',
+    };
+
     updateDb({
       invoices: [creditNote, ...(db.invoices || [])],
+      invoiceSequenceCounters: reservedSeq.nextCounters,
       customers: updatedCustomers,
       journalEntries: updatedJournalEntries,
-      glAccounts: updatedGlAccounts
+      glAccounts: updatedGlAccounts,
+      tenantAuditLogs: [cnAudit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
     });
+    void dispatchInvoiceToIrdCbms(creditNote, true);
+    setPrintInvoice(creditNote);
+  };
+
+  // Track original print & every reprint ("Copy of Original") for IRD Materialised View & Audit Trail
+  const handleRecordInvoicePrint = (inv: Invoice) => {
+    const live = storage.getDatabase();
+    const liveInv = (live.invoices || []).find((i) => i.id === inv.id) || inv;
+    const nextPrintCount = (liveInv.printCount || 0) + 1;
+    const nowIso = new Date().toISOString();
+    const actorName = currentUser?.name || 'Billing Desk';
+
+    const updatedInv: Invoice = stampVersionedMutation(
+      {
+        ...liveInv,
+        isPrinted: true,
+        printCount: nextPrintCount,
+        printedTime: nowIso,
+        printedBy: actorName,
+      },
+      currentUser
+    );
+
+    const printAudit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: nowIso,
+      actorName,
+      actorRole: currentUser?.role || 'Staff',
+      module: 'Billing & Payments',
+      action: nextPrintCount === 1 ? 'PRINT_TAX_INVOICE' : 'REPRINT_TAX_INVOICE',
+      entityType: isCreditNoteInvoice(liveInv) ? 'CreditNote' : 'Invoice',
+      entityRef: liveInv.invoiceNumber,
+      details:
+        nextPrintCount === 1
+          ? `Printed Original of ${liveInv.invoiceNumber} (Print #1).`
+          : `Reprinted ${liveInv.invoiceNumber} stamped "COPY OF ORIGINAL (Copy #${nextPrintCount - 1})" (Total Prints: ${nextPrintCount}).`,
+      severity: nextPrintCount === 1 ? 'Info' : 'Warning',
+    };
+
+    updateDb({
+      invoices: (live.invoices || []).map((i) => (i.id === liveInv.id ? updatedInv : i)),
+      tenantAuditLogs: [printAudit, ...(live.tenantAuditLogs || [])].slice(0, 5000),
+    });
+  };
+
+  // Formal IRD Bill Cancellation / Voiding — never hard-deletes; marks bill Voided on record + issues reversing Credit Note
+  const handleCancelInvoice = (
+    originalInv: Invoice,
+    reason: string,
+    refundMethod: NepalPaymentMethod
+  ) => {
+    if (isCreditNoteInvoice(originalInv) || originalInv.isCancelled || originalInv.status === 'Voided') {
+      return;
+    }
+    const cleanReason = reason.trim();
+    if (!cleanReason) return;
+
+    const cleanTaxable = round2(
+      Math.abs(originalInv.taxableAmount ?? originalInv.totalTaxableAmount ?? originalInv.subTotal ?? 0)
+    );
+    const vatAmount = round2(Math.abs(originalInv.vatAmount ?? originalInv.totalVatAmount ?? cleanTaxable * 0.13));
+    const grandTotal = round2(Math.abs(originalInv.grandTotal ?? cleanTaxable + vatAmount));
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const todayStr = nowIso.slice(0, 10);
+    const fy = getNepalFiscalYear(todayStr) || db.profile.fiscalYear || '2083/84';
+    const reservedSeq = reserveNextFiscalDocNumber(
+      (db.invoices || []).map((i) => i.invoiceNumber),
+      db.invoiceSequenceCounters,
+      'CN',
+      fy
+    );
+    const cnNumber = reservedSeq.docNumber;
+    const actorName = currentUser?.name || 'Billing Desk';
+    const onlineNow = isBrowserOnline();
+    const refundViaCash = (originalInv.paidAmount ?? 0) > 0;
+
+    const creditNote: Invoice = {
+      id: generateUniqueId('CN'),
+      invoiceNumber: cnNumber,
+      fiscalYear: fy,
+      jobCardId: originalInv.jobCardId || 'JC-VOID',
+      jobCardNumber: originalInv.jobCardNumber || 'BILL-CANCEL',
+      originalInvoiceId: originalInv.id,
+      originalInvoiceNumber: originalInv.invoiceNumber,
+      creditNoteReason: `Bill Cancelled / Voided: ${cleanReason}`,
+      customerId: originalInv.customerId,
+      customerName: originalInv.customerName,
+      customerPhone: originalInv.customerPhone,
+      customerPan: originalInv.customerPan,
+      customerPanVat: originalInv.customerPanVat || originalInv.customerPan,
+      customerAddress: originalInv.customerAddress,
+      billedToType: originalInv.billedToType,
+      companyName: originalInv.companyName,
+      companyAddress: originalInv.companyAddress,
+      companyPhone: originalInv.companyPhone,
+      vehicleReg: originalInv.vehicleReg,
+      vehicleBrand: originalInv.vehicleBrand,
+      vehicleModel: `Cancellation Credit Note vs ${originalInv.invoiceNumber}`,
+      type: 'Credit Note',
+      date: todayStr,
+      bsDate: toNepalBsDate(todayStr),
+      createdAt: nowIso,
+      subTotal: -cleanTaxable,
+      taxableAmount: -cleanTaxable,
+      totalTaxableAmount: -cleanTaxable,
+      vatRate: 13,
+      vatAmount: -vatAmount,
+      totalVatAmount: -vatAmount,
+      grandTotal: -grandTotal,
+      paidAmount: refundViaCash ? -grandTotal : 0,
+      amountPaid: refundViaCash ? -grandTotal : 0,
+      balanceDue: 0,
+      status: 'Paid',
+      paymentStatus: 'Paid',
+      paymentMethod: refundMethod,
+      paymentReference: `VOID-${originalInv.invoiceNumber}`,
+      isLocked: true,
+      lockedAt: nowIso,
+      lockedBy: actorName,
+      enteredBy: actorName,
+      isPrinted: false,
+      printCount: 0,
+      cbmsStatus: isIrdMode ? 'Pending' : undefined,
+      isRealtimeSynced: false,
+      cbmsQueuedAt: isIrdMode && !onlineNow ? nowIso : undefined,
+      irdSyncDetails: {
+        isSynced: false,
+        syncedAt: '',
+        cbmsAckNumber: '',
+        fiscalYear: fy,
+      },
+      items: [
+        {
+          id: generateUniqueId('VOID-ITEM'),
+          itemType: 'Part',
+          description: `Full Cancellation / Void of ${originalInv.invoiceNumber}: ${cleanReason}`,
+          hsnSacCode: '998714',
+          quantity: 1,
+          unitPrice: -cleanTaxable,
+          taxableAmount: -cleanTaxable,
+          vatRate: 13,
+          vatAmount: -vatAmount,
+          totalAmount: -grandTotal,
+        },
+      ],
+      payments: refundViaCash
+        ? [
+            {
+              id: generateUniqueId('PAY-VOID'),
+              method: refundMethod as any,
+              amount: -grandTotal,
+              referenceNumber: cnNumber,
+              date: nowIso,
+            },
+          ]
+        : [],
+    };
+
+    const voidedOriginal: Invoice = stampVersionedMutation(
+      {
+        ...originalInv,
+        status: 'Voided',
+        paymentStatus: 'Voided',
+        documentStatus: 'Voided',
+        balanceDue: 0,
+        isLocked: true,
+        isCancelled: true,
+        cancelledAt: nowIso,
+        cancelledBy: actorName,
+        cancellationReason: cleanReason,
+        cancellationCreditNoteNumber: cnNumber,
+      },
+      currentUser
+    );
+
+    const cnJv = buildCreditNoteJournalEntry(creditNote, refundViaCash, (db.journalEntries || []).length);
+    const updatedJournalEntries = cnJv ? [cnJv, ...(db.journalEntries || [])] : (db.journalEntries || []);
+    const updatedGlAccounts = cnJv ? applyJournalEntryToAccounts(db.glAccounts || [], cnJv) : (db.glAccounts || []);
+
+    const updatedCustomers = (db.customers || []).map((c) => {
+      if (c.id === originalInv.customerId || c.name.trim().toLowerCase() === originalInv.customerName.trim().toLowerCase()) {
+        return {
+          ...c,
+          totalSpent: Math.max(0, round2((c.totalSpent || 0) - grandTotal)),
+        };
+      }
+      return c;
+    });
+
+    const cancelAudit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: nowIso,
+      actorName,
+      actorRole: currentUser?.role || 'Staff',
+      module: 'Billing & Payments',
+      action: 'CANCEL_VOID_INVOICE',
+      entityType: 'Invoice',
+      entityRef: originalInv.invoiceNumber,
+      details: `Cancelled/Voided ${originalInv.invoiceNumber} (retained permanently on record) and issued reversing Credit Note ${cnNumber} for NPR ${grandTotal.toLocaleString('en-IN')}. Reason: ${cleanReason}`,
+      severity: 'Warning',
+    };
+
+    updateDb({
+      invoices: [
+        creditNote,
+        ...(db.invoices || []).map((i) => (i.id === originalInv.id ? voidedOriginal : i)),
+      ],
+      invoiceSequenceCounters: reservedSeq.nextCounters,
+      customers: updatedCustomers,
+      journalEntries: updatedJournalEntries,
+      glAccounts: updatedGlAccounts,
+      tenantAuditLogs: [cancelAudit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
+    });
+
+    void dispatchInvoiceToIrdCbms(creditNote, true);
+    showLifecycleToast(
+      `Bill ${originalInv.invoiceNumber} Voided & Reversed`,
+      `Original bill stays on record as Voided. Reversing Credit Note ${cnNumber} issued and queued for IRD CBMS.`,
+      'locked'
+    );
     setPrintInvoice(creditNote);
   };
 
@@ -2947,11 +3436,15 @@ export default function App() {
 
     const otcCb = order.companyBilling;
     const isOtcCompany = Boolean(otcCb?.isCompanyBill && otcCb.companyName?.trim());
-    const otcInvoiceNumber = getNextSequentialDocNumber(
+    const reservedSeq = reserveNextFiscalDocNumber(
       existingInvoices.map((i) => i.invoiceNumber),
+      db.invoiceSequenceCounters,
       'OTC',
       otcFy
     );
+    const otcInvoiceNumber = reservedSeq.docNumber;
+    const issuerName = currentUser?.name || 'Store Incharge';
+    const onlineNow = isBrowserOnline();
     const isOtcPaid = order.paymentStatus !== 'Unpaid' && order.dispatchStatus === 'Fully Dispatched';
     const resolvedMethod: NepalPaymentMethod = order.paymentMethod || 'Cash';
     const matchedCustomer = (db.customers || []).find((c) => c.id === order.customerId);
@@ -2985,6 +3478,14 @@ export default function App() {
       createdAt: nowIso,
       bsDate: toNepalBsDate(otcDate),
       isLocked: true,
+      lockedAt: nowIso,
+      lockedBy: issuerName,
+      enteredBy: issuerName,
+      isPrinted: false,
+      printCount: 0,
+      cbmsStatus: isIrdMode ? 'Pending' : undefined,
+      isRealtimeSynced: false,
+      cbmsQueuedAt: isIrdMode && !onlineNow ? nowIso : undefined,
       items: order.items.map((item, idx) => {
         const lineTaxable = round2(item.total ?? (item.quantity * item.unitPrice - (item.discount || 0)));
         const lineVat = round2(lineTaxable * 0.13);
@@ -3037,9 +3538,9 @@ export default function App() {
           ]
         : [],
       irdSyncDetails: {
-        isSynced: true,
-        syncedAt: nowIso,
-        cbmsAckNumber: generateUniqueId('CBMS-OTC'),
+        isSynced: false,
+        syncedAt: '',
+        cbmsAckNumber: '',
         fiscalYear: otcFy
       }
     };
@@ -3101,7 +3602,14 @@ export default function App() {
       }
     }
 
-    return { linkedOrder, otcInvoice, otcGatePass, nextEntries, nextAccounts };
+    return {
+      linkedOrder,
+      otcInvoice,
+      otcGatePass,
+      nextEntries,
+      nextAccounts,
+      nextSequenceCounters: reservedSeq.nextCounters,
+    };
   };
 
   const handleCreateSalesOrder = (order: PartsSalesOrder, deductStock: boolean = true) => {
@@ -3225,21 +3733,36 @@ export default function App() {
       return;
     }
 
-    const { linkedOrder, otcInvoice, otcGatePass, nextEntries, nextAccounts } =
+    const { linkedOrder, otcInvoice, otcGatePass, nextEntries, nextAccounts, nextSequenceCounters } =
       buildOtcTaxInvoiceAndRecords(order, db.invoices || [], db.gatePasses || []);
 
     const updatedOrders = [linkedOrder, ...(db.partsSalesOrders || [])];
+    const otcAudit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: new Date().toISOString(),
+      actorName: currentUser?.name || 'Store Incharge',
+      actorRole: currentUser?.role || 'Staff',
+      module: 'Billing & Payments',
+      action: 'ISSUE_TAX_INVOICE',
+      entityType: 'Invoice',
+      entityRef: otcInvoice.invoiceNumber,
+      details: `Issued locked OTC IRD Tax Invoice ${otcInvoice.invoiceNumber} for ${otcInvoice.customerName} — NPR ${otcInvoice.grandTotal.toLocaleString('en-IN')}.`,
+      severity: 'Info',
+    };
 
     updateDb({
       partsSalesOrders: updatedOrders,
       parts: updatedParts,
       partsQuotations: updatedQuotations,
       invoices: [otcInvoice, ...(db.invoices || [])],
+      invoiceSequenceCounters: nextSequenceCounters,
       gatePasses: [otcGatePass, ...(db.gatePasses || [])],
       journalEntries: nextEntries,
-      glAccounts: nextAccounts
+      glAccounts: nextAccounts,
+      tenantAuditLogs: [otcAudit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
     });
 
+    void dispatchInvoiceToIrdCbms(otcInvoice, true);
     // Open printable A4 IRD Tax Invoice immediately for counter printing / PDF
     setPrintInvoice(otcInvoice);
   };
@@ -3355,21 +3878,36 @@ export default function App() {
       return;
     }
 
-    const { linkedOrder, otcInvoice, otcGatePass, nextEntries, nextAccounts } =
+    const { linkedOrder, otcInvoice, otcGatePass, nextEntries, nextAccounts, nextSequenceCounters } =
       buildOtcTaxInvoiceAndRecords(order, db.invoices || [], db.gatePasses || []);
 
     const updatedOrders = (db.partsSalesOrders || []).map((o) =>
       o.id === order.id ? linkedOrder : o
     );
+    const otcAudit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: new Date().toISOString(),
+      actorName: currentUser?.name || 'Store Incharge',
+      actorRole: currentUser?.role || 'Staff',
+      module: 'Billing & Payments',
+      action: 'ISSUE_TAX_INVOICE',
+      entityType: 'Invoice',
+      entityRef: otcInvoice.invoiceNumber,
+      details: `Issued locked OTC IRD Tax Invoice ${otcInvoice.invoiceNumber} from order ${order.orderNumber} — NPR ${otcInvoice.grandTotal.toLocaleString('en-IN')}.`,
+      severity: 'Info',
+    };
 
     updateDb({
       partsSalesOrders: updatedOrders,
       invoices: [otcInvoice, ...(db.invoices || [])],
+      invoiceSequenceCounters: nextSequenceCounters,
       gatePasses: [otcGatePass, ...(db.gatePasses || [])],
       journalEntries: nextEntries,
-      glAccounts: nextAccounts
+      glAccounts: nextAccounts,
+      tenantAuditLogs: [otcAudit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
     });
 
+    void dispatchInvoiceToIrdCbms(otcInvoice, true);
     setPrintInvoice(otcInvoice);
   };
 
@@ -3546,20 +4084,46 @@ export default function App() {
       return;
     }
 
-    // Create Credit Note Invoice entry in invoices
+    // Create Credit Note Invoice entry in invoices with unbroken fiscal-year CN sequence
+    const nowIso = new Date().toISOString();
+    const retDate = returnData.date || nowIso.slice(0, 10);
+    const retFy = getNepalFiscalYear(retDate) || db.profile.fiscalYear || '2083/84';
+    const reservedSeq = reserveNextFiscalDocNumber(
+      (db.invoices || []).map((i) => i.invoiceNumber),
+      db.invoiceSequenceCounters,
+      'CN',
+      retFy
+    );
+    const actorName = currentUser?.name || 'Store Incharge';
+    const onlineNow = isBrowserOnline();
+    const returnSub = round2(returnData.totalRefundAmount / 1.13);
+    const returnVat = round2(returnData.totalRefundAmount - returnSub);
+
     const creditNoteInvoice: Invoice = {
       id: `CN-${returnData.id}`,
-      invoiceNumber: returnData.creditNoteNumber,
-      fiscalYear: db.profile.fiscalYear || '2081/82',
+      invoiceNumber: reservedSeq.docNumber,
+      fiscalYear: retFy,
       jobCardId: 'JC-RETURN',
       jobCardNumber: 'SALES-RETURN',
+      originalInvoiceNumber: returnData.originalInvoiceNumber,
+      creditNoteReason: returnData.reason,
+      customerId: returnData.customerId,
       customerName: returnData.customerName,
       customerPhone: matchingCustomer?.phone || '+977-9800000000',
+      customerPan: matchingCustomer?.panVatNumber || matchingCustomer?.panNumber,
+      customerPanVat: matchingCustomer?.panVatNumber || matchingCustomer?.panNumber,
       vehicleReg: 'SALES-RETURN',
       vehicleModel: `Credit Note for ${returnData.originalInvoiceNumber}`,
       type: 'Credit Note',
-      date: returnData.date || new Date().toISOString().slice(0, 10),
+      date: retDate,
+      bsDate: toNepalBsDate(retDate),
+      createdAt: nowIso,
       isLocked: true,
+      lockedAt: nowIso,
+      lockedBy: actorName,
+      enteredBy: actorName,
+      isPrinted: false,
+      printCount: 0,
       items: returnData.items.map((item, idx) => ({
         id: `CN-ITEM-${idx}`,
         itemType: 'Part' as const,
@@ -3567,41 +4131,65 @@ export default function App() {
         hsnSacCode: '87082900',
         quantity: item.quantity,
         unitPrice: -item.unitPrice,
-        taxableAmount: -item.quantity * item.unitPrice,
+        taxableAmount: -round2(item.quantity * item.unitPrice),
         vatRate: 13,
-        vatAmount: -Math.round(item.quantity * item.unitPrice * 0.13),
-        totalAmount: -Math.round(item.quantity * item.unitPrice * 1.13)
+        vatAmount: -round2(item.quantity * item.unitPrice * 0.13),
+        totalAmount: -round2(item.quantity * item.unitPrice * 1.13)
       })),
-      subTotal: -Math.round(returnData.totalRefundAmount / 1.13),
-      taxableAmount: -Math.round(returnData.totalRefundAmount / 1.13),
+      subTotal: -returnSub,
+      taxableAmount: -returnSub,
+      totalTaxableAmount: -returnSub,
       vatRate: 13,
-      vatAmount: -(returnData.totalRefundAmount - Math.round(returnData.totalRefundAmount / 1.13)),
-      grandTotal: -returnData.totalRefundAmount,
-      paidAmount: -returnData.totalRefundAmount,
+      vatAmount: -returnVat,
+      totalVatAmount: -returnVat,
+      grandTotal: -round2(returnData.totalRefundAmount),
+      paidAmount: -round2(returnData.totalRefundAmount),
+      amountPaid: -round2(returnData.totalRefundAmount),
       balanceDue: 0,
       status: 'Paid',
+      paymentStatus: 'Paid',
       paymentMethod: 'Cash',
+      cbmsStatus: 'Pending',
+      isRealtimeSynced: false,
+      cbmsQueuedAt: !onlineNow ? nowIso : undefined,
       irdSyncDetails: {
-        isSynced: true,
-        syncedAt: new Date().toISOString(),
-        cbmsAckNumber: `CBMS-CN-${Date.now().toString().slice(-6)}`,
-        fiscalYear: db.profile.fiscalYear
+        isSynced: false,
+        syncedAt: '',
+        cbmsAckNumber: '',
+        fiscalYear: retFy
       }
     };
 
     const cnJv = buildCreditNoteJournalEntry(creditNoteInvoice, true, (db.journalEntries || []).length);
     const updatedJournalEntries = cnJv ? [cnJv, ...(db.journalEntries || [])] : (db.journalEntries || []);
     const updatedGlAccounts = cnJv ? applyJournalEntryToAccounts(db.glAccounts || [], cnJv) : (db.glAccounts || []);
+    const retAudit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: nowIso,
+      actorName,
+      actorRole: currentUser?.role || 'Staff',
+      module: 'Billing & Payments',
+      action: 'ISSUE_CREDIT_NOTE',
+      entityType: 'CreditNote',
+      entityRef: creditNoteInvoice.invoiceNumber,
+      details: `Issued Parts Return Credit Note ${creditNoteInvoice.invoiceNumber} vs ${returnData.originalInvoiceNumber} — NPR ${returnData.totalRefundAmount.toLocaleString('en-IN')}.`,
+      severity: 'Warning',
+    };
 
     updateDb({
-      partsSalesReturns: updatedReturns,
+      partsSalesReturns: updatedReturns.map((r, idx) =>
+        idx === 0 ? { ...r, creditNoteNumber: creditNoteInvoice.invoiceNumber } : r
+      ),
       parts: updatedParts,
       customers: updatedCustomers,
       partsSalesOrders: updatedSalesOrders,
       invoices: [creditNoteInvoice, ...(db.invoices || [])],
+      invoiceSequenceCounters: reservedSeq.nextCounters,
       journalEntries: updatedJournalEntries,
-      glAccounts: updatedGlAccounts
+      glAccounts: updatedGlAccounts,
+      tenantAuditLogs: [retAudit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
     });
+    void dispatchInvoiceToIrdCbms(creditNoteInvoice, true);
   };
 
   // --- NON-IRD SALES & BILLING + ESTIMATE BILL & GATE PASS HANDLERS ---
@@ -4034,7 +4622,7 @@ export default function App() {
       id: generateUniqueId('AUD'),
       timestamp: new Date().toISOString()
     };
-    updateDb({ tenantAuditLogs: [entry, ...(db.tenantAuditLogs || [])].slice(0, 500) });
+    updateDb({ tenantAuditLogs: [entry, ...(db.tenantAuditLogs || [])].slice(0, 5000) });
   };
 
   const handleAddPdc = (pdc: PostDatedCheque) => {
@@ -4062,9 +4650,22 @@ export default function App() {
   };
 
   const handleVerifyAndSyncCbms = (updatedInv: Invoice, log: CbmsSubmissionLog) => {
+    const cbmsAudit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: new Date().toISOString(),
+      actorName: currentUser?.name || 'System',
+      actorRole: currentUser?.role || 'Staff',
+      module: 'IRD CBMS Sync',
+      action: log.status === 'Success' ? 'CBMS_TRANSMIT_SUCCESS' : 'CBMS_TRANSMIT_FAILED',
+      entityType: isCreditNoteInvoice(updatedInv) ? 'CreditNote' : 'Invoice',
+      entityRef: updatedInv.invoiceNumber,
+      details: `${log.documentType} ${updatedInv.invoiceNumber} CBMS status: ${log.status} (${log.message}).`,
+      severity: log.status === 'Success' ? 'Info' : 'Warning',
+    };
     updateDb({
       invoices: (db.invoices || []).map((i) => (i.id === updatedInv.id ? updatedInv : i)),
-      cbmsLogs: [log, ...(db.cbmsLogs || [])].slice(0, 300)
+      cbmsLogs: [log, ...(db.cbmsLogs || [])].slice(0, 1000),
+      tenantAuditLogs: [cbmsAudit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
     });
   };
 
@@ -4903,8 +5504,22 @@ export default function App() {
   };
 
   const handleDeleteFixedAsset = (assetId: string) => {
+    const target = (db.fixedAssets || []).find((a) => a.id === assetId);
+    const audit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: new Date().toISOString(),
+      actorName: currentUser?.name || 'Admin',
+      actorRole: currentUser?.role || 'Admin',
+      module: 'Fixed Assets',
+      action: 'ARCHIVE_FIXED_ASSET',
+      entityType: 'FixedAsset',
+      entityRef: target?.name || assetId,
+      details: `Removed fixed asset register entry "${target?.name || assetId}" (Cost NPR ${(target?.cost || 0).toLocaleString('en-IN')}).`,
+      severity: 'Warning',
+    };
     updateDb({
       fixedAssets: (db.fixedAssets || []).filter((a) => a.id !== assetId),
+      tenantAuditLogs: [audit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
     });
   };
 
@@ -5133,8 +5748,22 @@ export default function App() {
   };
 
   const handleDeleteLoan = (loanId: string) => {
+    const target = (db.loans || []).find((l) => l.id === loanId);
+    const audit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: new Date().toISOString(),
+      actorName: currentUser?.name || 'Admin',
+      actorRole: currentUser?.role || 'Admin',
+      module: 'Loans',
+      action: 'REMOVE_LOAN_RECORD',
+      entityType: 'LoanAccount',
+      entityRef: target?.lenderName || loanId,
+      details: `Removed loan record "${target?.lenderName || loanId}" (Principal NPR ${(target?.loanAmount || 0).toLocaleString('en-IN')}).`,
+      severity: 'Warning',
+    };
     updateDb({
       loans: (db.loans || []).filter((l) => l.id !== loanId),
+      tenantAuditLogs: [audit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
     });
   };
 
@@ -5708,6 +6337,8 @@ export default function App() {
               onUpdateInvoice={handleUpdateInvoice}
               onRecordPayment={handleRecordPayment}
               onCreateCreditNote={handleCreateCreditNote}
+              onCancelInvoice={handleCancelInvoice}
+              onRecordInvoicePrint={handleRecordInvoicePrint}
               onVerifyAndSyncCbms={handleVerifyAndSyncCbms}
               onViewGatePass={(gp) => setPrintGatePass(gp)}
               externalSubTab={activeSubTabs.billing}
@@ -6150,6 +6781,7 @@ export default function App() {
             profile={db.profile}
             onClose={() => setPrintInvoice(null)}
             onCreateCreditNote={handleCreateCreditNote}
+            onRecordPrint={handleRecordInvoicePrint}
           />
         );
       })()}
