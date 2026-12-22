@@ -48,7 +48,28 @@ import {
   FixedAssetTaxPoolOpening,
   PostedDepreciationRun,
   LoanAccount,
-  PostedLoanInterestRun
+  PostedLoanInterestRun,
+  DraftInvoice,
+  PayrollEmployee,
+  PayrollRun,
+  PayrollTaxSlab,
+  TdsRateConfig,
+  TdsLedgerEntry,
+  TdsDepositVoucher,
+  ExciseRateConfig,
+  ExciseLedgerEntry,
+  ExciseReturnFiling,
+  AdvanceTaxInstallment,
+  CustomerTdsCredit,
+  BillOfMaterial,
+  ProductionRun,
+  StockBatch,
+  SerialUnitRecord,
+  OpeningBalancesState,
+  VatPeriodFiling,
+  AuditReportConfig,
+  DocumentAttachment,
+  AutoBackupSnapshot
 } from '../types';
 import {
   recomputeGlBalancesFromJournal,
@@ -186,6 +207,27 @@ export interface AppDatabase {
   loans?: LoanAccount[];
   postedLoanInterestRuns?: PostedLoanInterestRun[];
   invoiceSequenceCounters?: Record<string, number>;
+  draftInvoices?: DraftInvoice[];
+  payrollEmployees?: PayrollEmployee[];
+  payrollRuns?: PayrollRun[];
+  payrollTaxSlabs?: PayrollTaxSlab[];
+  tdsRates?: TdsRateConfig[];
+  tdsEntries?: TdsLedgerEntry[];
+  tdsDeposits?: TdsDepositVoucher[];
+  exciseRates?: ExciseRateConfig[];
+  exciseEntries?: ExciseLedgerEntry[];
+  exciseFilings?: ExciseReturnFiling[];
+  advanceTaxInstallments?: AdvanceTaxInstallment[];
+  customerTdsCredits?: CustomerTdsCredit[];
+  boms?: BillOfMaterial[];
+  productionRuns?: ProductionRun[];
+  stockBatches?: StockBatch[];
+  serialUnits?: SerialUnitRecord[];
+  openingBalances?: OpeningBalancesState;
+  vatPeriodFilings?: VatPeriodFiling[];
+  auditReportConfig?: AuditReportConfig;
+  documents?: DocumentAttachment[];
+  autoBackupSnapshots?: AutoBackupSnapshot[];
   lastCloudSync: string;
   isCloudSynced: boolean;
 }
@@ -2027,6 +2069,27 @@ export class StorageService {
         parsed.invoiceSequenceCounters && typeof parsed.invoiceSequenceCounters === 'object'
           ? parsed.invoiceSequenceCounters
           : {},
+      draftInvoices: Array.isArray(parsed.draftInvoices) ? parsed.draftInvoices : [],
+      payrollEmployees: Array.isArray(parsed.payrollEmployees) ? parsed.payrollEmployees : [],
+      payrollRuns: Array.isArray(parsed.payrollRuns) ? parsed.payrollRuns : [],
+      payrollTaxSlabs: Array.isArray(parsed.payrollTaxSlabs) ? parsed.payrollTaxSlabs : [],
+      tdsRates: Array.isArray(parsed.tdsRates) ? parsed.tdsRates : [],
+      tdsEntries: Array.isArray(parsed.tdsEntries) ? parsed.tdsEntries : [],
+      tdsDeposits: Array.isArray(parsed.tdsDeposits) ? parsed.tdsDeposits : [],
+      exciseRates: Array.isArray(parsed.exciseRates) ? parsed.exciseRates : [],
+      exciseEntries: Array.isArray(parsed.exciseEntries) ? parsed.exciseEntries : [],
+      exciseFilings: Array.isArray(parsed.exciseFilings) ? parsed.exciseFilings : [],
+      advanceTaxInstallments: Array.isArray(parsed.advanceTaxInstallments) ? parsed.advanceTaxInstallments : [],
+      customerTdsCredits: Array.isArray(parsed.customerTdsCredits) ? parsed.customerTdsCredits : [],
+      boms: Array.isArray(parsed.boms) ? parsed.boms : [],
+      productionRuns: Array.isArray(parsed.productionRuns) ? parsed.productionRuns : [],
+      stockBatches: Array.isArray(parsed.stockBatches) ? parsed.stockBatches : [],
+      serialUnits: Array.isArray(parsed.serialUnits) ? parsed.serialUnits : [],
+      openingBalances: parsed.openingBalances || undefined,
+      vatPeriodFilings: Array.isArray(parsed.vatPeriodFilings) ? parsed.vatPeriodFilings : [],
+      auditReportConfig: parsed.auditReportConfig || undefined,
+      documents: Array.isArray(parsed.documents) ? parsed.documents : [],
+      autoBackupSnapshots: Array.isArray(parsed.autoBackupSnapshots) ? parsed.autoBackupSnapshots : [],
       lastCloudSync: parsed.lastCloudSync || new Date().toISOString(),
       isCloudSynced: typeof parsed.isCloudSynced === 'boolean' ? parsed.isCloudSynced : true
     };
@@ -2228,6 +2291,24 @@ export class StorageService {
       loans: [],
       postedLoanInterestRuns: [],
       invoiceSequenceCounters: {},
+      draftInvoices: [],
+      payrollEmployees: [],
+      payrollRuns: [],
+      tdsRates: [],
+      tdsEntries: [],
+      tdsDeposits: [],
+      exciseRates: [],
+      exciseEntries: [],
+      exciseFilings: [],
+      advanceTaxInstallments: [],
+      customerTdsCredits: [],
+      boms: [],
+      productionRuns: [],
+      stockBatches: [],
+      serialUnits: [],
+      vatPeriodFilings: [],
+      documents: [],
+      autoBackupSnapshots: [],
       lastCloudSync: new Date().toISOString(),
       isCloudSynced: true,
     };
@@ -2313,9 +2394,22 @@ export class StorageService {
         mergeAppendOnlyById(this.db.postedLoanInterestRuns, remotePartial.postedLoanInterestRuns) ||
         this.db.postedLoanInterestRuns ||
         [],
+      payrollRuns:
+        mergeAppendOnlyById(this.db.payrollRuns, remotePartial.payrollRuns) ||
+        this.db.payrollRuns ||
+        [],
+      tdsDeposits:
+        mergeAppendOnlyById(this.db.tdsDeposits, remotePartial.tdsDeposits) ||
+        this.db.tdsDeposits ||
+        [],
+      productionRuns:
+        mergeAppendOnlyById(this.db.productionRuns, remotePartial.productionRuns) ||
+        this.db.productionRuns ||
+        [],
       tenantAuditLogs:
         mergeAppendOnlyById(this.db.tenantAuditLogs, remotePartial.tenantAuditLogs) ||
         this.db.tenantAuditLogs,
+      autoBackupSnapshots: this.db.autoBackupSnapshots || [],
       invoiceSequenceCounters: (() => {
         const mergedCounters: Record<string, number> = { ...(this.db.invoiceSequenceCounters || {}) };
         Object.entries(remotePartial.invoiceSequenceCounters || {}).forEach(([k, v]) => {

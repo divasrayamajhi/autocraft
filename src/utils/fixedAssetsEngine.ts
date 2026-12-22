@@ -46,9 +46,16 @@ export const FIXED_ASSET_TAX_POOLS: Record<FixedAssetTaxPool, TaxPoolMeta> = {
     optionLabel: 'D: Plant, machinery and other assets (15%)',
     ratePct: 15,
   },
+  E: {
+    pool: 'E',
+    shortLabel: 'E: Intangible assets (patents, software, licenses)',
+    label: 'E: Intangible assets (Straight-line over useful life)',
+    optionLabel: 'E: Intangible assets (Straight-line over useful life)',
+    ratePct: 20,
+  },
 };
 
-export const TAX_POOL_ORDER: FixedAssetTaxPool[] = ['A', 'B', 'C', 'D'];
+export const TAX_POOL_ORDER: FixedAssetTaxPool[] = ['A', 'B', 'C', 'D', 'E'];
 
 export const NEPAL_FISCAL_YEARS: string[] = [
   '2080/081',
@@ -453,7 +460,20 @@ export const computeAnnex5TaxDepreciation = (
     const rawBase = round2(openingWdv + countedThisYear - saleProceeds);
     const taxableGain = rawBase < 0 ? round2(Math.abs(rawBase)) : 0;
     const base = rawBase > 0 ? rawBase : 0;
-    const depreciation = round2(base * (meta.ratePct / 100));
+    let depreciation = 0;
+    if (pool === 'E') {
+      // Nepal Income Tax Act Schedule 2 Pool E: Intangibles amortized straight-line over rounded-down useful life
+      const perAssetSlm = poolAssets
+        .filter((a) => a.status === 'in_use')
+        .reduce((sum, a) => {
+          const lifeYears = Math.max(1, Math.floor(Number(a.usefulLifeYears) || (a.bookDepRatePct > 0 ? 100 / a.bookDepRatePct : 5)));
+          const annualSlm = round2((Number(a.costWithoutVat) || 0) / lifeYears);
+          return sum + annualSlm;
+        }, 0);
+      depreciation = round2(Math.min(base, perAssetSlm > 0 ? perAssetSlm : base * (meta.ratePct / 100)));
+    } else {
+      depreciation = round2(base * (meta.ratePct / 100));
+    }
     const closingWdv = round2(Math.max(0, base - depreciation));
 
     return {
@@ -601,6 +621,136 @@ export const buildAnnualDepreciationJournalEntry = (
       { accountCode: '6070', accountName: 'Depreciation Expense - Fixed Assets', debit: amt, credit: 0 },
       { accountCode: '1510', accountName: 'Accumulated Depreciation - Fixed Assets', debit: 0, credit: amt },
     ],
+  };
+};
+
+/**
+ * 1-click Undo of a posted annual depreciation run via audit-safe reversing journal entry:
+ * Dr 1510 Accumulated Depreciation - Fixed Assets
+ *   Cr 6070 Depreciation Expense - Fixed Assets
+ */
+export const buildUndoDepreciationJournalEntry = (
+  fiscalYear: string,
+  amount: number,
+  endAd: string,
+  existingEntriesCount: number,
+  createdBy: string,
+  reason = 'Undo annual book depreciation run'
+): GLJournalEntry | null => {
+  const amt = round2(Math.max(0, Number(amount) || 0));
+  if (amt <= 0) return null;
+  const seq = String(existingEntriesCount + 1).padStart(5, '0');
+  const fyShort = fiscalYear.replace('/', '-');
+  return {
+    id: generateUniqueId('JV-DEP-REV'),
+    entryNumber: `DEPREV-${fyShort}-${seq}`,
+    date: endAd.slice(0, 10),
+    sourceDocument: `DEP-UNDO-${fiscalYear}`,
+    documentSource: 'manual_journal',
+    postingKey: makePostingKey('manual_journal', `FA-DEP-UNDO-${fiscalYear}-${Date.now()}`),
+    voucherType: 'Journal',
+    narration: `Reversal of annual book depreciation for FY ${fiscalYear} — ${reason}`,
+    createdBy,
+    totalAmount: amt,
+    lines: [
+      { accountCode: '1510', accountName: 'Accumulated Depreciation - Fixed Assets', debit: amt, credit: 0 },
+      { accountCode: '6070', accountName: 'Depreciation Expense - Fixed Assets', debit: 0, credit: amt },
+    ],
+  };
+};
+
+/**
+ * Posts automatic Disposal Gain or Loss GL entry when an asset is Sold or Scrapped:
+ * Dr Cash/Bank (if sale proceeds > 0)
+ * Dr 1510 Accumulated Depreciation (cost - book value at disposal)
+ * Dr 6075 Loss on Disposal of Fixed Assets (if proceeds < NBV)
+ *   Cr 1500 Fixed Assets (original cost)
+ *   Cr 4090 Gain on Disposal of Fixed Assets (if proceeds > NBV)
+ */
+export const buildAssetDisposalGainLossJournalEntry = (
+  asset: FixedAsset,
+  disposalDateAd: string,
+  saleProceeds: number,
+  bookValueAtDisposal: number,
+  financialAccountId: string | undefined,
+  financialAccounts: FinancialAccount[],
+  existingEntriesCount: number,
+  createdBy: string
+): { journalEntry: GLJournalEntry | null; gainOrLoss: number } => {
+  const cost = round2(Math.max(0, Number(asset.costWithoutVat) || 0));
+  if (cost <= 0) return { journalEntry: null, gainOrLoss: 0 };
+
+  const nbv = round2(Math.max(0, Math.min(cost, bookValueAtDisposal)));
+  const accumDep = round2(Math.max(0, cost - nbv));
+  const proceeds = round2(Math.max(0, Number(saleProceeds) || 0));
+  const gainOrLoss = round2(proceeds - nbv); // positive = gain, negative = loss
+
+  const lines: GLJournalEntry['lines'] = [];
+  let resolvedFinId: string | undefined;
+
+  if (proceeds > 0) {
+    const ledger = resolveFinancialAccountLedger(financialAccountId, financialAccounts, 'Bank');
+    resolvedFinId = ledger.financialAccountId;
+    lines.push({
+      accountCode: ledger.accountCode,
+      accountName: ledger.accountName,
+      debit: proceeds,
+      credit: 0,
+    });
+  }
+  if (accumDep > 0) {
+    lines.push({
+      accountCode: '1510',
+      accountName: 'Accumulated Depreciation - Fixed Assets',
+      debit: accumDep,
+      credit: 0,
+    });
+  }
+  if (gainOrLoss < 0) {
+    lines.push({
+      accountCode: '6075',
+      accountName: 'Loss on Disposal of Fixed Assets',
+      debit: round2(Math.abs(gainOrLoss)),
+      credit: 0,
+    });
+  }
+
+  lines.push({
+    accountCode: '1500',
+    accountName: 'Fixed Assets (Property, Plant & Equipment)',
+    debit: 0,
+    credit: cost,
+  });
+
+  if (gainOrLoss > 0) {
+    lines.push({
+      accountCode: '4090',
+      accountName: 'Gain on Disposal of Fixed Assets',
+      debit: 0,
+      credit: gainOrLoss,
+    });
+  }
+
+  const totalDebit = round2(lines.reduce((s, l) => s + l.debit, 0));
+  const seq = String(existingEntriesCount + 1).padStart(5, '0');
+  const entryDate = (disposalDateAd || new Date().toISOString().slice(0, 10)).slice(0, 10);
+
+  return {
+    gainOrLoss,
+    journalEntry: {
+      id: generateUniqueId('JV-FADISP'),
+      entryNumber: `FADISP-${entryDate.slice(0, 4)}-${seq}`,
+      date: entryDate,
+      sourceDocument: asset.assetCode,
+      documentSource: 'manual_journal',
+      postingKey: makePostingKey('manual_journal', `FA-DISPOSAL-${asset.id}`),
+      voucherType: proceeds > 0 ? 'Bank Receipt' : 'Journal',
+      financialAccountId: resolvedFinId,
+      narration: `Fixed asset ${asset.status === 'sold' ? 'sale' : 'scrap'}: ${asset.name} (Cost Rs. ${formatNepaliDecimal(cost)}, Proceeds Rs. ${formatNepaliDecimal(proceeds)}, ${gainOrLoss >= 0 ? 'Gain' : 'Loss'} Rs. ${formatNepaliDecimal(Math.abs(gainOrLoss))})`,
+      createdBy,
+      totalAmount: totalDebit,
+      lines,
+    },
   };
 };
 

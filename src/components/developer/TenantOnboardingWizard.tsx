@@ -867,7 +867,7 @@ export const TenantOnboardingWizard: React.FC<TenantOnboardingWizardProps> = ({
                     </p>
                   </div>
                 ) : enabledModules.some((m) =>
-                    ['sales_billing', 'accounting', 'fixed_assets', 'loans', 'security_audit_vat', 'trade_reports'].includes(m)
+                    ['sales_billing', 'accounting', 'fixed_assets', 'loans', 'payroll', 'tax_compliance', 'year_end_audit', 'invoice_designer', 'security_audit_vat', 'trade_reports'].includes(m)
                   ) ? (
                   <div className="p-3 rounded-lg border border-blue-200 bg-blue-50/70 text-[11px] text-slate-800">
                     <p className="font-bold text-[#2450e6]">Non-IRD Tenant Configuration (Selected ERP + Finance Modules)</p>

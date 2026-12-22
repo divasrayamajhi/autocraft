@@ -1,16 +1,24 @@
 import React, { useRef, useState } from 'react';
-import { GatePass, Invoice, JobCard, NepalPaymentMethod, WorkshopProfile } from '../../types';
+import { BillingTemplateConfig, GatePass, Invoice, JobCard, NepalPaymentMethod, WorkshopProfile } from '../../types';
 import { Printer, X, CheckCircle2, Shield, QrCode, Lock, RotateCcw, Scissors } from 'lucide-react';
 import { printElement, numberToWordsNPR, formatNPR } from '../../utils/printDocument';
 import { adToBs } from '../../utils/nepaliDate';
 import { formatAccountingNPR, round2 } from '../../utils/accountingEngine';
 import { useEscapeKey, usePrintShortcut } from '../../hooks/useKeyboardShortcuts';
+import {
+  getDesignerFontClass,
+  getDesignerLogoHeightClass,
+  getReadableTextColor,
+  resolveInvoiceLayout,
+} from '../../utils/invoiceDesignerCatalog';
+import { renderInvoiceHeaderDecoration } from '../billing/InvoiceDesignerModule';
 
 interface PrintInvoiceModalProps {
   invoice: Invoice;
   jobCard?: JobCard;
   gatePass?: GatePass;
   profile?: WorkshopProfile;
+  templateConfig?: BillingTemplateConfig;
   onClose: () => void;
   onRecordPrint?: (invoice: Invoice) => void;
   onCreateCreditNote?: (
@@ -26,11 +34,20 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
   jobCard,
   gatePass,
   profile,
+  templateConfig,
   onClose,
   onRecordPrint,
   onCreateCreditNote
 }) => {
   const printAreaRef = useRef<HTMLDivElement>(null);
+  const activeLayout = resolveInvoiceLayout(templateConfig?.layoutId);
+  const brandPrimary = templateConfig?.primaryColor || '#2450e6';
+  const brandAccent = templateConfig?.accentColor || '#0f172a';
+  const brandText = getReadableTextColor(brandPrimary);
+  const designerFontClass = getDesignerFontClass(templateConfig?.fontFamily);
+  const designerLogoClass = getDesignerLogoHeightClass(templateConfig?.logoSize);
+  const isPanBill = invoice.billCategory === 'PAN' || (Number(invoice.vatRate ?? 13) === 0 && Number(invoice.vatAmount ?? 0) === 0);
+  const exciseTotal = Number(invoice.exciseAmount || 0);
   const [isCnOpen, setIsCnOpen] = useState(false);
   const [cnTaxable, setCnTaxable] = useState<number>(Math.abs(Number(invoice.taxableAmount ?? invoice.subTotal ?? 0)));
   const [cnReason, setCnReason] = useState('Customer billing adjustment / service or part return');
@@ -89,7 +106,13 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
     (invoice.jobCardNumber && invoice.jobCardNumber !== 'OTC-SALES' ? invoice.jobCardNumber : invoice.paymentReference) ||
     invoice.invoiceNumber;
   const totalPartsQty = items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-  const docTitle = isCreditNote ? 'CREDIT NOTE' : isOtcInvoice ? 'OTC TAX INVOICE' : 'TAX INVOICE';
+  const docTitle = isCreditNote
+    ? 'CREDIT NOTE'
+    : isPanBill
+      ? 'PAN BILL (NON-VAT)'
+      : isOtcInvoice
+        ? 'OTC TAX INVOICE'
+        : 'TAX INVOICE';
 
   const existingPrintCount = Math.max(0, Number(invoice.printCount || 0));
   const isCopyPrint = existingPrintCount >= 1;
@@ -221,7 +244,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
           {/* Single-Page A4 Printable Sheet (Tax Invoice + Detachable Vehicle Exit Gate Pass) */}
           <div
             ref={printAreaRef}
-            className="a4-sheet invoice-single-a4 relative bg-[#FFFFFF] mx-auto max-w-[210mm] border border-[#E2E8F0] print:border-0 text-[#0F172A] text-xs overflow-hidden"
+            className={`a4-sheet invoice-single-a4 relative bg-[#FFFFFF] mx-auto max-w-[210mm] border border-[#E2E8F0] print:border-0 text-[#0F172A] text-xs overflow-hidden ${designerFontClass}`}
           >
             {/* IRD Print Watermark for Reprints ("COPY OF ORIGINAL") or Voided Invoices */}
             {(isCopyPrint || isVoided) && (
@@ -238,8 +261,17 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
               </div>
             )}
 
-            {/* Top Brand Accent Bar */}
-            <div className="h-1.5 print:h-1 w-full bg-[#2450e6]" />
+            {/* Top Brand Accent / 60-Layout Designer Header Decoration */}
+            {templateConfig?.layoutId ? (
+              renderInvoiceHeaderDecoration(
+                templateConfig.headerStyle || activeLayout.headerStyle,
+                brandPrimary,
+                brandAccent,
+                activeLayout.variantIndex
+              )
+            ) : (
+              <div className="h-1.5 print:h-1 w-full" style={{ backgroundColor: brandPrimary }} />
+            )}
 
             <div className="p-5 sm:p-6 print:p-0 print:pt-1.5 space-y-3.5 print:space-y-2 relative z-20">
               {isVoided && (
@@ -256,9 +288,22 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
               )}
 
               {/* Two-Column Executive Masthead */}
-              <div className="flex flex-col sm:flex-row justify-between items-start gap-3 print:gap-2 pb-3 print:pb-2 border-b-2 border-[#2450e6]">
+              <div
+                className="flex flex-col sm:flex-row justify-between items-start gap-3 print:gap-2 pb-3 print:pb-2 border-b-2"
+                style={{ borderColor: brandPrimary }}
+              >
                 <div className="space-y-0.5 max-w-[60%]">
-                  <h1 className="text-base print:text-sm font-extrabold text-[#2450e6] tracking-tight uppercase leading-tight">
+                  {templateConfig?.showLogo && templateConfig?.logoDataUrl && (
+                    <img
+                      src={templateConfig.logoDataUrl}
+                      alt={workshopName}
+                      className={`${designerLogoClass} object-contain mb-1`}
+                    />
+                  )}
+                  <h1
+                    className="text-base print:text-sm font-extrabold tracking-tight uppercase leading-tight"
+                    style={{ color: brandPrimary }}
+                  >
                     {workshopName}
                   </h1>
                   {legalEntity && legalEntity !== workshopName && (
@@ -274,13 +319,16 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
                     )}
                   </p>
                   <p className="text-[11px] print:text-[10px] font-mono font-bold text-[#0F172A]">
-                    Seller PAN / VAT No.: <span className="text-[#2450e6]">{workshopPan}</span>
+                    Seller PAN / VAT No.: <span style={{ color: brandPrimary }}>{workshopPan}</span>
                   </p>
                 </div>
 
                 <div className="sm:text-right flex flex-col sm:items-end space-y-1 print:space-y-0.5">
                   <div className="flex flex-wrap items-center sm:justify-end gap-1.5">
-                    <div className="inline-block px-3 py-0.5 border-2 border-[#2450e6] text-[#2450e6] font-extrabold text-xs tracking-widest uppercase">
+                    <div
+                      className="inline-block px-3 py-0.5 border-2 font-extrabold text-xs tracking-widest uppercase"
+                      style={{ borderColor: brandPrimary, color: brandPrimary }}
+                    >
                       {docTitle}
                     </div>
                     <span className={`inline-block px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider border rounded ${statusBadge}`}>
@@ -432,7 +480,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
               <div>
                 <table className="w-full text-left border-collapse border border-[#CBD5E1] text-[10px]">
                   <thead>
-                    <tr className="bg-[#2450e6] text-white font-semibold">
+                    <tr className="font-semibold" style={{ backgroundColor: brandPrimary, color: brandText }}>
                       <th className="py-1.5 print:py-1 px-2 border-r border-white/20 w-8 text-center">S.N.</th>
                       <th className="py-1.5 print:py-1 px-2.5 border-r border-white/20">Particulars / Description</th>
                       <th className="py-1.5 print:py-1 px-2 border-r border-white/20 text-center w-18">HSN / SAC</th>
@@ -464,6 +512,15 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
                             <td className="py-1.5 print:py-1 px-2.5 border-r border-[#E2E8F0]">
                               <span className="font-semibold text-[#0F172A]">{item.description}</span>
                               <span className="text-[9px] text-[#64748B] ml-1.5">({item.itemType || 'Service'})</span>
+                              {(item.batchNumber || (item.serialNumbers && item.serialNumbers.length > 0) || item.warrantyEndDate) && (
+                                <div className="text-[8.5px] font-mono text-[#475569] mt-0.5">
+                                  {item.batchNumber ? `Batch: ${item.batchNumber}${item.expiryDate ? ` · Exp: ${item.expiryDate}` : ''}` : ''}
+                                  {item.serialNumbers && item.serialNumbers.length > 0
+                                    ? `${item.batchNumber ? ' · ' : ''}SN/IMEI: ${item.serialNumbers.join(', ')}`
+                                    : ''}
+                                  {item.warrantyEndDate ? ` · Warranty till: ${item.warrantyEndDate}` : ''}
+                                </div>
+                              )}
                             </td>
                             <td className="py-1.5 print:py-1 px-2 border-r border-[#E2E8F0] text-center font-mono text-[9px] text-[#64748B]">
                               {item.hsnSacCode || (item.itemType === 'Labor' ? '998714' : '87082900')}
@@ -551,19 +608,34 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
                         </span>
                       </div>
                     )}
+                    {exciseTotal > 0 && (
+                      <div className="flex justify-between px-3 py-1.5 print:py-1">
+                        <span className="text-[#64748B]">Excise Duty (Schedule 13)</span>
+                        <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
+                          NPR {formatNPR(exciseTotal)}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between px-3 py-1.5 print:py-1">
-                      <span className="text-[#64748B]">Taxable Amount</span>
+                      <span className="text-[#64748B]">{isPanBill ? 'Net Amount (Non-VAT)' : 'Taxable Amount'}</span>
                       <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
                         NPR {formatNPR(taxableAmount)}
                       </span>
                     </div>
-                    <div className="flex justify-between px-3 py-1.5 print:py-1">
-                      <span className="text-[#2450e6] font-semibold">Value Added Tax ({vatRate}%)</span>
-                      <span className="font-mono font-bold text-[#2450e6] tabular-nums">
-                        NPR {formatNPR(vatAmount)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between px-3 py-2 print:py-1.5 bg-[#2450e6] text-white text-[11px] font-extrabold">
+                    {!isPanBill && (
+                      <div className="flex justify-between px-3 py-1.5 print:py-1">
+                        <span className="font-semibold" style={{ color: brandPrimary }}>
+                          Value Added Tax ({vatRate}%)
+                        </span>
+                        <span className="font-mono font-bold tabular-nums" style={{ color: brandPrimary }}>
+                          NPR {formatNPR(vatAmount)}
+                        </span>
+                      </div>
+                    )}
+                    <div
+                      className="flex justify-between px-3 py-2 print:py-1.5 text-[11px] font-extrabold"
+                      style={{ backgroundColor: brandPrimary, color: brandText }}
+                    >
                       <span>Grand Total</span>
                       <span className="font-mono tabular-nums">NPR {formatNPR(grandTotal)}</span>
                     </div>
@@ -587,9 +659,10 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
               <div className="pt-2.5 print:pt-1.5 border-t border-[#E2E8F0] space-y-4 print:space-y-2.5 print-avoid-break">
                 <div className="text-[9px] text-[#64748B] leading-snug">
                   <strong className="text-[#0F172A]">Terms &amp; Conditions:</strong>{' '}
-                  {isOtcInvoice
-                    ? 'Over-the-counter genuine spare parts once sold and unsealed cannot be returned unless defective under OEM policy. Please verify part SKUs and quantities at the spares counter before leaving. E.&O.E.'
-                    : 'Goods and services once invoiced are subject to standard workshop warranty terms. Please verify vehicle items and gate pass prior to exit. E.&O.E.'}
+                  {templateConfig?.footerNote ||
+                    (isOtcInvoice
+                      ? 'Over-the-counter genuine spare parts once sold and unsealed cannot be returned unless defective under OEM policy. Please verify part SKUs and quantities at the spares counter before leaving. E.&O.E.'
+                      : 'Goods and services once invoiced are subject to standard workshop warranty terms. Please verify vehicle items and gate pass prior to exit. E.&O.E.')}
                 </div>
 
                 <div className="grid grid-cols-3 gap-6 pt-4 print:pt-3 text-center text-[10px]">

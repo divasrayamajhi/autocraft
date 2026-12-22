@@ -336,7 +336,7 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "opType": { "type": "string", "enum": ["quotation", "otc_order", "sales_return", "purchase_order"] },
+        "opType": { "type": "string", "enum": ["quotation", "otc_order", "sales_return", "purchase_order", "bom", "production_run", "stock_batch", "serial_unit"] },
         "docNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
         "status": { "type": "string", "minLength": 1, "maxLength": 80 },
         "totalAmount": { "type": "number" },
@@ -363,7 +363,7 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "recordType": { "type": "string", "enum": ["gl_account", "journal_entry", "vat_ledger", "cashier_voucher", "financial_account", "payment_allocation", "expense_record", "supplier_payment", "cashier_day_close", "fixed_asset", "fixed_asset_pool_opening", "depreciation_run", "loan_account", "loan_interest_run", "invoice_sequence_counter"] },
+        "recordType": { "type": "string", "enum": ["gl_account", "journal_entry", "vat_ledger", "cashier_voucher", "financial_account", "payment_allocation", "expense_record", "supplier_payment", "cashier_day_close", "fixed_asset", "fixed_asset_pool_opening", "depreciation_run", "loan_account", "loan_interest_run", "invoice_sequence_counter", "draft_invoice", "payroll_employee", "payroll_run", "payroll_tax_slabs", "tds_rate_config", "tds_ledger", "tds_deposit", "excise_rate_config", "excise_ledger", "excise_filing", "advance_tax_installment", "customer_tds_credit", "opening_balances", "vat_period_filing", "audit_report_config", "document_attachment", "billing_template_config"] },
         "docNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
         "date": { "type": "string", "maxLength": 40 },
         "amount": { "type": "number" },

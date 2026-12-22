@@ -72,6 +72,12 @@ export type TenantModuleKey =
   | 'accounting'
   | 'fixed_assets'
   | 'loans'
+  | 'payroll'
+  | 'tax_compliance'
+  | 'manufacturing'
+  | 'year_end_audit'
+  | 'documents'
+  | 'invoice_designer'
   | 'security_audit_vat'
   | 'trade_reports'
   | 'analytics'
@@ -124,13 +130,49 @@ export const ALL_TENANT_MODULES: Array<{
   {
     key: 'fixed_assets',
     label: 'Fixed Assets & Annex 5 Depreciation',
-    description: 'Asset register, WDV/SLM book depreciation posting & Income Tax Act Schedule 2 (Annex 5) tax pools with Excel year-end pack',
+    description: 'Asset register, WDV/SLM book depreciation posting & Income Tax Act Schedule 2 (Annex 5, Pools A–E) with Excel year-end pack',
     category: 'core',
   },
   {
     key: 'loans',
     label: 'Loans, EMI & Interest TDS',
-    description: 'Bank loans, hire purchase, overdrafts & personal loans with EMI amortization, Sec 88 interest TDS & NFRS short/long-term split',
+    description: 'Bank loans, hire purchase, overdrafts & personal loans with EMI amortization, rate changes, extra repayments, Sec 88 interest TDS & NFRS split',
+    category: 'core',
+  },
+  {
+    key: 'payroll',
+    label: 'Payroll & Salary TDS (2083/84)',
+    description: 'One-click monthly salary runs, Nepal 2083/84 tax slabs, 10% resident woman rebate, SSF/PF/CIT, ConnectIPS bank file & printable payslips',
+    category: 'core',
+  },
+  {
+    key: 'tax_compliance',
+    label: 'TDS, Excise Duty & Advance Tax',
+    description: 'Supplier/expense TDS & ETDS, Schedule 13 Excise Duty return & credit, and Poush/Chaitra/Ashadh Advance Income Tax instalments',
+    category: 'core',
+  },
+  {
+    key: 'manufacturing',
+    label: 'Manufacturing, Batches & Serials',
+    description: 'Bills of materials, production runs, FIFO COGS, FEFO batch & expiry tracking, recall trace, IMEI/serial warranty & A4/roll barcode labels',
+    category: 'core',
+  },
+  {
+    key: 'year_end_audit',
+    label: 'Year-End Filing & NFRS Audit',
+    description: 'Annex 13 (> Rs 1L), combined year-end Excel pack, income tax computation, VAT filing locks, Opening Balances & NFRS Audit Report with comparatives',
+    category: 'core',
+  },
+  {
+    key: 'documents',
+    label: 'Documents Vault & Auto-Backups',
+    description: 'Attach scans/PDFs/photos to bills, purchases, expenses & loans without modifying locked bills, plus daily auto-backups & restore',
+    category: 'core',
+  },
+  {
+    key: 'invoice_designer',
+    label: 'Invoice Designer (60 Layouts)',
+    description: '60 brandable IRD-compliant bill layouts across 8 header styles with color pickers, logo sizing, typography & live preview',
     category: 'core',
   },
   {
@@ -154,7 +196,7 @@ export const ALL_TENANT_MODULES: Array<{
   {
     key: 'billing',
     label: 'Invoicing & IRD Tax (Optional Integration)',
-    description: 'IRD electronic tax invoices, IRD credit notes, CBMS real-time submission/verification/sync & IRD error logs',
+    description: 'IRD electronic tax invoices, PAN bills, drafts, IRD credit notes, CBMS real-time submission/verification/sync & IRD error logs',
     category: 'integration',
   },
 ];

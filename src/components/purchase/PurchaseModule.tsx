@@ -29,6 +29,8 @@ import {
   SparePart,
   SupplierPaymentRecord,
   SupplierRecord,
+  TdsLedgerEntry,
+  TdsRateConfig,
   WorkshopProfile,
 } from '../../types';
 import {
@@ -51,6 +53,9 @@ import {
   STANDARD_PAYMENT_LIMIT_DAYS,
   VAT_ORDINANCE_2083_BS_LABEL,
 } from '../../utils/vatOrdinance2083';
+import { DEFAULT_NEPAL_TDS_RATES, resolveTdsRate } from '../../utils/taxComplianceEngine';
+import { adToBs } from '../../utils/nepaliDate';
+import { getNextBsMonthDue25 } from '../../utils/payrollEngine';
 
 export type PurchaseSubTab =
   | 'suppliers'
@@ -109,6 +114,8 @@ export interface PurchaseModuleProps {
     allocatedAmount: number;
   }) => { success: boolean; error?: string } | void;
   onReverseAllocation: (allocationId: string, reason: string) => { success: boolean; error?: string } | void;
+  tdsRates?: TdsRateConfig[];
+  onAddTdsEntry?: (entry: TdsLedgerEntry) => void;
 }
 
 export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
@@ -138,6 +145,8 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
   onAddGLAccount,
   onAllocateSupplierPayment,
   onReverseAllocation,
+  tdsRates,
+  onAddTdsEntry,
 }) => {
   const [activeTab, setActiveTab] = useState<PurchaseSubTab>(() =>
     externalSubTab && VALID_PURCHASE_TABS.includes(externalSubTab as PurchaseSubTab)
@@ -205,6 +214,11 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
   const [billAgreedTermDays, setBillAgreedTermDays] = useState('240');
   const [billAgreementDate, setBillAgreementDate] = useState(new Date().toISOString().slice(0, 10));
   const [billAgreementRef, setBillAgreementRef] = useState('');
+  const [billTdsCategoryCode, setBillTdsCategoryCode] = useState('');
+  const activeTdsRates = useMemo(
+    () => (tdsRates && tdsRates.length > 0 ? tdsRates : DEFAULT_NEPAL_TDS_RATES),
+    [tdsRates]
+  );
 
   // Inline Written Agreement Modal state for existing Purchase Bills
   const [editingAgreementPo, setEditingAgreementPo] = useState<PurchaseOrder | null>(null);
@@ -621,6 +635,42 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
       onCreatePurchaseOrder(newBill);
     }
 
+    let tdsNote = '';
+    if (billTdsCategoryCode && onAddTdsEntry) {
+      const resolvedTds = resolveTdsRate(billTdsCategoryCode, billIsVatInvoice, activeTdsRates);
+      const tdsAmt = round2((taxable * resolvedTds.ratePct) / 100);
+      if (tdsAmt > 0 && resolvedTds.config) {
+        const bsDateStr = adToBs(invDate).formatted;
+        const bsMonthKey = bsDateStr.slice(0, 7);
+        const dueDateBs = getNextBsMonthDue25(bsMonthKey);
+        onAddTdsEntry({
+          id: generateUniqueId('TDS'),
+          entryNumber: `TDS-${bsMonthKey.replace('-', '')}-${Date.now().toString().slice(-4)}`,
+          dateAd: invDate,
+          dateBs: bsDateStr,
+          bsMonthKey,
+          fiscalYear: profile.fiscalYear || '2083/084',
+          sourceType: 'Purchase Bill',
+          sourceRefNumber: cleanBillNo,
+          partyName: sup.name,
+          partyPan: cleanPan || undefined,
+          partyVatRegistered: billIsVatInvoice,
+          tdsCategoryCode: resolvedTds.config.code,
+          tdsCategoryLabel: resolvedTds.config.label,
+          revenueCode: resolvedTds.config.revenueCode,
+          grossPaymentAmount: taxable,
+          tdsRatePct: resolvedTds.ratePct,
+          tdsAmount: tdsAmt,
+          netPaidToParty: round2(totalAmount - tdsAmt),
+          dueDateBs,
+          status: 'Pending Deposit',
+          createdAt: new Date().toISOString(),
+          createdBy: currentUserName,
+        });
+        tdsNote = ` • TDS (${resolvedTds.ratePct}%): ${formatAccountingNPR(tdsAmt)} logged to TDS Ledger`;
+      }
+    }
+
     setBillLinkedPoId('');
     setBillNumber('');
     setBillTaxableAmount('');
@@ -629,10 +679,11 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
     setBillPaidReference('');
     setBillWrittenAgreement(false);
     setBillAgreementRef('');
+    setBillTdsCategoryCode('');
     setBanner(
       billIsVatInvoice
-        ? `Supplier Tax Bill ${cleanBillNo} posted to IRD Purchase Book (${billPaidBy}) • 13% Input VAT: ${formatAccountingNPR(vatTotal)}.`
-        : `Supplier Non-VAT Bill ${cleanBillNo} posted (${billPaidBy}) • No Input VAT claimed.`
+        ? `Supplier Tax Bill ${cleanBillNo} posted to IRD Purchase Book (${billPaidBy}) • 13% Input VAT: ${formatAccountingNPR(vatTotal)}${tdsNote}.`
+        : `Supplier Non-VAT Bill ${cleanBillNo} posted (${billPaidBy}) • No Input VAT claimed${tdsNote}.`
     );
   };
 
@@ -1483,6 +1534,47 @@ export const PurchaseModule: React.FC<PurchaseModuleProps> = ({
                   VAT: {formatAccountingNPR(billIsVatInvoice ? round2((parseFloat(billTaxableAmount) || 0) * 0.13) : 0)}
                 </span>
               </label>
+
+              {/* Optional Nepal TDS Deduction Category (Sec 88/89) */}
+              {onAddTdsEntry && (
+                <div className="p-2.5 rounded-lg border border-slate-200 bg-white space-y-1.5">
+                  <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                    TDS Withholding Category (Optional — Auto VAT / Non-VAT Rate)
+                  </label>
+                  <select
+                    value={billTdsCategoryCode}
+                    onChange={(e) => setBillTdsCategoryCode(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                  >
+                    <option value="">None (No TDS deducted on this bill)</option>
+                    {activeTdsRates.map((r) => {
+                      const effRate = billIsVatInvoice ? r.vatRegisteredRatePct : r.nonVatRatePct;
+                      return (
+                        <option key={r.code} value={r.code}>
+                          {r.label} ({r.section}) — {effRate}% ({billIsVatInvoice ? 'VAT' : 'Non-VAT'})
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {billTdsCategoryCode && (() => {
+                    const resolved = resolveTdsRate(billTdsCategoryCode, billIsVatInvoice, activeTdsRates);
+                    const taxablePreview = round2(parseFloat(billTaxableAmount) || 0);
+                    const vatPreview = billIsVatInvoice ? round2(taxablePreview * 0.13) : 0;
+                    const tdsPreview = round2((taxablePreview * resolved.ratePct) / 100);
+                    const netPayPreview = round2(taxablePreview + vatPreview - tdsPreview);
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+                        <span className="text-amber-900 font-medium">
+                          TDS ({resolved.ratePct}% on taxable): <strong className="font-mono">{formatAccountingNPR(tdsPreview)}</strong>
+                        </span>
+                        <span className="text-slate-700 font-semibold">
+                          Net Payable: <strong className="font-mono text-[#2450e6]">{formatAccountingNPR(netPayPreview)}</strong>
+                        </span>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
 
               {/* Ordinance of 23 Mangsir 2083: Written Advance Payment Agreement Exception */}
               <div className="p-2.5 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF]/60 space-y-2">

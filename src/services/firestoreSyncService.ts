@@ -53,6 +53,27 @@ import {
   PostedDepreciationRun,
   LoanAccount,
   PostedLoanInterestRun,
+  DraftInvoice,
+  PayrollEmployee,
+  PayrollRun,
+  PayrollTaxSlab,
+  TdsRateConfig,
+  TdsLedgerEntry,
+  TdsDepositVoucher,
+  ExciseRateConfig,
+  ExciseLedgerEntry,
+  ExciseReturnFiling,
+  AdvanceTaxInstallment,
+  CustomerTdsCredit,
+  BillOfMaterial,
+  ProductionRun,
+  StockBatch,
+  SerialUnitRecord,
+  OpeningBalancesState,
+  VatPeriodFiling,
+  AuditReportConfig,
+  DocumentAttachment,
+  BillingTemplateConfig,
 } from '../types';
 
 export const COLLECTIONS = {
@@ -91,7 +112,6 @@ const APPEND_ONLY_ACCOUNTING_TYPES = new Set([
   'cashier_voucher',
   'supplier_payment',
   'cashier_day_close',
-  'depreciation_run',
   'loan_interest_run',
 ]);
 
@@ -531,6 +551,50 @@ const buildAllPreparedDocs = (
       data: po,
     });
   });
+  (state.boms || []).forEach((bom) => {
+    const safeId = resolveDocId(COLLECTIONS.partsOperations, 'bom', bom.id || bom.finishedPartId);
+    pushDoc(COLLECTIONS.partsOperations, safeId, {
+      id: safeId,
+      opType: 'bom',
+      docNumber: clampString(bom.bomCode || bom.finishedPartName || bom.id, 80, safeId),
+      status: 'Active',
+      totalAmount: toSafeNumber(bom.overheadCostPerUnit, 0),
+      data: bom,
+    });
+  });
+  (state.productionRuns || []).forEach((run) => {
+    const safeId = resolveDocId(COLLECTIONS.partsOperations, 'prod', run.id || run.runNumber);
+    pushDoc(COLLECTIONS.partsOperations, safeId, {
+      id: safeId,
+      opType: 'production_run',
+      docNumber: clampString(run.runNumber, 80, safeId),
+      status: 'Completed',
+      totalAmount: toSafeNumber(run.totalFinishedCost, 0),
+      data: run,
+    });
+  });
+  (state.stockBatches || []).forEach((b) => {
+    const safeId = resolveDocId(COLLECTIONS.partsOperations, 'batch', b.id || b.batchNumber);
+    pushDoc(COLLECTIONS.partsOperations, safeId, {
+      id: safeId,
+      opType: 'stock_batch',
+      docNumber: clampString(b.batchNumber, 80, safeId),
+      status: clampString(b.status, 80, 'Active'),
+      totalAmount: toSafeNumber(b.remainingQty * b.unitCost, 0),
+      data: b,
+    });
+  });
+  (state.serialUnits || []).forEach((su) => {
+    const safeId = resolveDocId(COLLECTIONS.partsOperations, 'ser', su.id || su.serialNumber);
+    pushDoc(COLLECTIONS.partsOperations, safeId, {
+      id: safeId,
+      opType: 'serial_unit',
+      docNumber: clampString(su.serialNumber, 80, safeId),
+      status: clampString(su.status, 80, 'In Stock'),
+      totalAmount: toSafeNumber(su.unitCost, 0),
+      data: su,
+    });
+  });
 
   // 11. Accounting Records (GL Accounts, Journal Entries, VAT Ledger, Cashier Vouchers)
   (state.glAccounts || []).forEach((gl) => {
@@ -664,7 +728,7 @@ const buildAllPreparedDocs = (
       date: clampString(dr.postingDateAd, 40, ''),
       amount: toSafeNumber(dr.totalDepreciation, 0),
       data: dr,
-    }, true);
+    });
   });
   (state.loans || []).forEach((ln) => {
     const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'loan', ln.id || ln.loanNumber);
@@ -700,6 +764,199 @@ const buildAllPreparedDocs = (
       data: { counterKey, lastSequence: toSafeNumber(seqVal, 0) },
     });
   });
+  (state.draftInvoices || []).forEach((drf) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'draftinv', drf.id || drf.draftNumber);
+    const estTotal = (drf.items || []).reduce((s, i) => s + (i.quantity || 0) * (i.unitPrice || 0), 0);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'draft_invoice',
+      docNumber: clampString(drf.draftNumber, 80, safeId),
+      date: clampString((drf.updatedAt || drf.createdAt || '').slice(0, 10), 40, ''),
+      amount: toSafeNumber(estTotal, 0),
+      data: drf,
+    });
+  });
+  (state.payrollEmployees || []).forEach((emp) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'payemp', emp.id || emp.employeeCode);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'payroll_employee',
+      docNumber: clampString(emp.employeeCode || emp.fullName, 80, safeId),
+      date: clampString(emp.joinDateAd, 40, ''),
+      amount: toSafeNumber(emp.basicSalary, 0),
+      data: emp,
+    });
+  });
+  (state.payrollRuns || []).forEach((run) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'payrun', run.id || run.bsMonthKey);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'payroll_run',
+      docNumber: clampString(run.bsMonthKey, 80, safeId),
+      date: clampString(run.runDateAd, 40, ''),
+      amount: toSafeNumber(run.totalNetPay, 0),
+      data: run,
+    });
+  });
+  if (Array.isArray(state.payrollTaxSlabs) && state.payrollTaxSlabs.length > 0) {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'payslab', 'current');
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'payroll_tax_slabs',
+      docNumber: 'PAYROLL-SLABS',
+      date: '',
+      amount: state.payrollTaxSlabs.length,
+      data: { slabs: state.payrollTaxSlabs },
+    });
+  }
+  (state.tdsRates || []).forEach((tr) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'tdsrate', tr.code);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'tds_rate_config',
+      docNumber: clampString(tr.code, 80, safeId),
+      date: '',
+      amount: toSafeNumber(tr.nonVatRatePct, 0),
+      data: tr,
+    });
+  });
+  (state.tdsEntries || []).forEach((te) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'tdsent', te.id);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'tds_ledger',
+      docNumber: clampString(te.sourceRefNumber || te.id, 80, safeId),
+      date: clampString(te.dateAd, 40, ''),
+      amount: toSafeNumber(te.tdsAmount, 0),
+      data: te,
+    });
+  });
+  (state.tdsDeposits || []).forEach((td) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'tdsdep', td.id || td.voucherNumber);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'tds_deposit',
+      docNumber: clampString(td.voucherNumber, 80, safeId),
+      date: clampString(td.depositDateAd, 40, ''),
+      amount: toSafeNumber(td.totalAmount, 0),
+      data: td,
+    });
+  });
+  (state.exciseRates || []).forEach((er) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'exrate', er.id || er.code);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'excise_rate_config',
+      docNumber: clampString(er.code, 80, safeId),
+      date: clampString((er.updatedAt || '').slice(0, 10), 40, ''),
+      amount: toSafeNumber(er.rate, 0),
+      data: er,
+    });
+  });
+  (state.exciseEntries || []).forEach((ee) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'exent', ee.id);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'excise_ledger',
+      docNumber: clampString(ee.refDocNumber || ee.entryNumber || ee.id, 80, safeId),
+      date: clampString(ee.dateAd, 40, ''),
+      amount: toSafeNumber(ee.exciseAmount, 0),
+      data: ee,
+    });
+  });
+  (state.exciseFilings || []).forEach((ef) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'exfil', ef.id || ef.bsMonthKey);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'excise_filing',
+      docNumber: clampString(ef.bsMonthKey, 80, safeId),
+      date: clampString((ef.filedAt || '').slice(0, 10), 40, ''),
+      amount: toSafeNumber(ef.netPayable, 0),
+      data: ef,
+    });
+  });
+  (state.advanceTaxInstallments || []).forEach((at) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'advtax', at.id);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'advance_tax_installment',
+      docNumber: clampString(at.voucherNumber || at.instalmentTerm, 80, safeId),
+      date: clampString(at.paymentDateAd, 40, ''),
+      amount: toSafeNumber(at.amount, 0),
+      data: at,
+    });
+  });
+  (state.customerTdsCredits || []).forEach((ct) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'ctds', ct.id);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'customer_tds_credit',
+      docNumber: clampString(ct.tdsCertificateNo || ct.customerName, 80, safeId),
+      date: clampString(ct.dateAd, 40, ''),
+      amount: toSafeNumber(ct.amount, 0),
+      data: ct,
+    });
+  });
+  if (state.openingBalances) {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'openbal', state.openingBalances.fiscalYear || 'initial');
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'opening_balances',
+      docNumber: clampString(state.openingBalances.fiscalYear, 80, 'OB'),
+      date: clampString(state.openingBalances.booksStartDateAd, 40, ''),
+      amount: toSafeNumber(state.openingBalances.priorVatCreditCarryForward, 0),
+      data: state.openingBalances,
+    });
+  }
+  (state.vatPeriodFilings || []).forEach((vf) => {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'vatfil', vf.id || vf.bsMonthKey);
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'vat_period_filing',
+      docNumber: clampString(vf.bsMonthKey, 80, safeId),
+      date: clampString((vf.filedDateAd || vf.lockedAt || '').slice(0, 10), 40, ''),
+      amount: toSafeNumber(vf.filedNetPayable, 0),
+      data: vf,
+    });
+  });
+  if (state.auditReportConfig) {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'auditcfg', 'primary');
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'audit_report_config',
+      docNumber: 'AUDIT-CONFIG',
+      date: '',
+      amount: 0,
+      data: state.auditReportConfig,
+    });
+  }
+  (state.documents || []).forEach((docItem) => {
+    // Keep large base64 dataUrls safely below Firestore 1MB doc ceiling
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'docatt', docItem.id);
+    const payload =
+      docItem.dataUrl && docItem.dataUrl.length > 650_000
+        ? { ...docItem, dataUrl: undefined }
+        : docItem;
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'document_attachment',
+      docNumber: clampString(docItem.entityRef || docItem.title, 80, safeId),
+      date: clampString((docItem.uploadedAt || '').slice(0, 10), 40, ''),
+      amount: toSafeNumber(docItem.sizeBytes, 0),
+      data: payload,
+    });
+  });
+  if (state.billingTemplateConfig) {
+    const safeId = resolveDocId(COLLECTIONS.accountingRecords, 'billtpl', 'primary');
+    pushDoc(COLLECTIONS.accountingRecords, safeId, {
+      id: safeId,
+      recordType: 'billing_template_config',
+      docNumber: clampString(state.billingTemplateConfig.layoutId || 'default', 80, 'TPL'),
+      date: '',
+      amount: 0,
+      data: state.billingTemplateConfig,
+    });
+  }
 
   // 12. Warranty Records, Warranty Claims, Insurance Claims, Ready Notifications
   (state.warrantyRecords || []).forEach((wr) => {
@@ -895,12 +1152,20 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
   const partsSalesOrders: PartsSalesOrder[] = [];
   const partsSalesReturns: PartsSalesReturn[] = [];
   const purchaseOrders: PurchaseOrder[] = [];
+  const boms: BillOfMaterial[] = [];
+  const productionRuns: ProductionRun[] = [];
+  const stockBatches: StockBatch[] = [];
+  const serialUnits: SerialUnitRecord[] = [];
   Object.values(buckets.parts_operations).forEach((docData) => {
     if (!docData.data) return;
     if (docData.opType === 'quotation') partsQuotations.push(docData.data as PartsQuotation);
     else if (docData.opType === 'otc_order') partsSalesOrders.push(docData.data as PartsSalesOrder);
     else if (docData.opType === 'sales_return') partsSalesReturns.push(docData.data as PartsSalesReturn);
     else if (docData.opType === 'purchase_order') purchaseOrders.push(docData.data as PurchaseOrder);
+    else if (docData.opType === 'bom') boms.push(docData.data as BillOfMaterial);
+    else if (docData.opType === 'production_run') productionRuns.push(docData.data as ProductionRun);
+    else if (docData.opType === 'stock_batch') stockBatches.push(docData.data as StockBatch);
+    else if (docData.opType === 'serial_unit') serialUnits.push(docData.data as SerialUnitRecord);
   });
 
   const glAccounts: GLAccount[] = [];
@@ -918,6 +1183,23 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
   const loans: LoanAccount[] = [];
   const postedLoanInterestRuns: PostedLoanInterestRun[] = [];
   const invoiceSequenceCounters: Record<string, number> = {};
+  const draftInvoices: DraftInvoice[] = [];
+  const payrollEmployees: PayrollEmployee[] = [];
+  const payrollRuns: PayrollRun[] = [];
+  let payrollTaxSlabs: PayrollTaxSlab[] = [];
+  const tdsRates: TdsRateConfig[] = [];
+  const tdsEntries: TdsLedgerEntry[] = [];
+  const tdsDeposits: TdsDepositVoucher[] = [];
+  const exciseRates: ExciseRateConfig[] = [];
+  const exciseEntries: ExciseLedgerEntry[] = [];
+  const exciseFilings: ExciseReturnFiling[] = [];
+  const advanceTaxInstallments: AdvanceTaxInstallment[] = [];
+  const customerTdsCredits: CustomerTdsCredit[] = [];
+  let openingBalances: OpeningBalancesState | undefined;
+  const vatPeriodFilings: VatPeriodFiling[] = [];
+  let auditReportConfig: AuditReportConfig | undefined;
+  const documents: DocumentAttachment[] = [];
+  let billingTemplateConfig: BillingTemplateConfig | undefined;
   Object.values(buckets.accounting_records).forEach((docData) => {
     if (!docData.data) return;
     if (docData.recordType === 'gl_account') glAccounts.push(docData.data as GLAccount);
@@ -934,6 +1216,26 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
     else if (docData.recordType === 'depreciation_run') postedDepreciationRuns.push(docData.data as PostedDepreciationRun);
     else if (docData.recordType === 'loan_account') loans.push(docData.data as LoanAccount);
     else if (docData.recordType === 'loan_interest_run') postedLoanInterestRuns.push(docData.data as PostedLoanInterestRun);
+    else if (docData.recordType === 'draft_invoice') draftInvoices.push(docData.data as DraftInvoice);
+    else if (docData.recordType === 'payroll_employee') payrollEmployees.push(docData.data as PayrollEmployee);
+    else if (docData.recordType === 'payroll_run') payrollRuns.push(docData.data as PayrollRun);
+    else if (docData.recordType === 'payroll_tax_slabs') {
+      const wrapped = docData.data as { slabs?: PayrollTaxSlab[] } | PayrollTaxSlab[];
+      payrollTaxSlabs = Array.isArray(wrapped) ? wrapped : (Array.isArray(wrapped?.slabs) ? wrapped.slabs : []);
+    }
+    else if (docData.recordType === 'tds_rate_config') tdsRates.push(docData.data as TdsRateConfig);
+    else if (docData.recordType === 'tds_ledger') tdsEntries.push(docData.data as TdsLedgerEntry);
+    else if (docData.recordType === 'tds_deposit') tdsDeposits.push(docData.data as TdsDepositVoucher);
+    else if (docData.recordType === 'excise_rate_config') exciseRates.push(docData.data as ExciseRateConfig);
+    else if (docData.recordType === 'excise_ledger') exciseEntries.push(docData.data as ExciseLedgerEntry);
+    else if (docData.recordType === 'excise_filing') exciseFilings.push(docData.data as ExciseReturnFiling);
+    else if (docData.recordType === 'advance_tax_installment') advanceTaxInstallments.push(docData.data as AdvanceTaxInstallment);
+    else if (docData.recordType === 'customer_tds_credit') customerTdsCredits.push(docData.data as CustomerTdsCredit);
+    else if (docData.recordType === 'opening_balances') openingBalances = docData.data as OpeningBalancesState;
+    else if (docData.recordType === 'vat_period_filing') vatPeriodFilings.push(docData.data as VatPeriodFiling);
+    else if (docData.recordType === 'audit_report_config') auditReportConfig = docData.data as AuditReportConfig;
+    else if (docData.recordType === 'document_attachment') documents.push(docData.data as DocumentAttachment);
+    else if (docData.recordType === 'billing_template_config') billingTemplateConfig = docData.data as BillingTemplateConfig;
     else if (docData.recordType === 'invoice_sequence_counter') {
       const rec = docData.data as { counterKey?: string; lastSequence?: number };
       if (rec?.counterKey) {
@@ -982,6 +1284,10 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
     partsSalesOrders,
     partsSalesReturns,
     purchaseOrders,
+    boms,
+    productionRuns,
+    stockBatches,
+    serialUnits,
     glAccounts,
     journalEntries,
     vatLedger,
@@ -997,6 +1303,23 @@ const reconstructPartialDbFromBuckets = (buckets: RawCollectionBuckets): Partial
     loans,
     postedLoanInterestRuns,
     invoiceSequenceCounters,
+    draftInvoices,
+    payrollEmployees,
+    payrollRuns,
+    ...(payrollTaxSlabs.length > 0 ? { payrollTaxSlabs } : {}),
+    tdsRates,
+    tdsEntries,
+    tdsDeposits,
+    exciseRates,
+    exciseEntries,
+    exciseFilings,
+    advanceTaxInstallments,
+    customerTdsCredits,
+    ...(openingBalances ? { openingBalances } : {}),
+    vatPeriodFilings,
+    ...(auditReportConfig ? { auditReportConfig } : {}),
+    documents,
+    ...(billingTemplateConfig ? { billingTemplateConfig } : {}),
     warrantyRecords,
     warrantyClaims,
     insuranceClaims,

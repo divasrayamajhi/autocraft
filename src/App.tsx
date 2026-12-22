@@ -64,6 +64,12 @@ import { PrintEstimateBillModal, EstimateBillData } from './components/billing/P
 import { AccountingReports } from './components/accounting/AccountingReports';
 import { FixedAssetsModule } from './components/fixedAssets/FixedAssetsModule';
 import { LoansModule } from './components/loans/LoansModule';
+import { PayrollModule, PayrollSubTab } from './components/payroll/PayrollModule';
+import { TaxComplianceModule, TaxComplianceSubTab } from './components/tax/TaxComplianceModule';
+import { ManufacturingBatchModule, ManufacturingSubTab } from './components/manufacturing/ManufacturingBatchModule';
+import { YearEndAuditModule, YearEndSubTab } from './components/yearEnd/YearEndAuditModule';
+import { DocumentsVaultModule } from './components/documents/DocumentsVaultModule';
+import { InvoiceDesignerModule } from './components/billing/InvoiceDesignerModule';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { ReportsModule } from './components/reports/ReportsModule';
 import type { ReportCategory } from './reports/types';
@@ -145,20 +151,58 @@ import {
   FixedAssetTaxPoolOpening,
   PostedDepreciationRun,
   LoanAccount,
-  PostedLoanInterestRun
+  PostedLoanInterestRun,
+  DraftInvoice,
+  PayrollEmployee,
+  PayrollRun,
+  PayrollTaxSlab,
+  TdsRateConfig,
+  TdsLedgerEntry,
+  TdsDepositVoucher,
+  ExciseRateConfig,
+  ExciseLedgerEntry,
+  ExciseReturnFiling,
+  AdvanceTaxInstallment,
+  CustomerTdsCredit,
+  BillOfMaterial,
+  ProductionRun,
+  StockBatch,
+  SerialUnitRecord,
+  OpeningBalancesState,
+  VatPeriodFiling,
+  AuditReportConfig,
+  DocumentAttachment,
+  AutoBackupSnapshot
 } from './types';
 import {
   buildAnnualDepreciationJournalEntry,
+  buildAssetDisposalGainLossJournalEntry,
   buildFixedAssetRecognitionJournalEntry,
+  buildUndoDepreciationJournalEntry,
   computeBookDepreciationForYear,
   normalizeFiscalYear3,
 } from './utils/fixedAssetsEngine';
 import {
+  applyLoanExtraRepayment,
+  applyLoanRateChange,
   buildLoanDisbursementJournalEntry,
   buildLoanInstallmentPaymentJournalEntry,
   buildLoanYearEndInterestJournalEntry,
   computeYearEndLoanInterest,
 } from './utils/loansEngine';
+import {
+  buildPayrollRunJournalEntry,
+  buildSalaryTdsLedgerEntries,
+  DEFAULT_NEPAL_2083_84_TAX_SLABS,
+} from './utils/payrollEngine';
+import {
+  buildAdvanceTaxJournalEntry,
+  buildTdsDepositJournalEntry,
+  DEFAULT_EXCISE_RATES,
+  DEFAULT_NEPAL_TDS_RATES,
+} from './utils/taxComplianceEngine';
+import { buildProductionRunJournalEntry } from './utils/manufacturingEngine';
+import { isDateInLockedVatPeriod } from './utils/yearEndAuditEngine';
 import { buildAuditDiffEntry, stampVersionedMutation } from './utils/auditDiff';
 import { TaxInvoiceGenerationOptions } from './components/billing/GenerateTaxInvoiceModal';
 import {
@@ -5458,6 +5502,7 @@ export default function App() {
     }
   ) => {
     const nowIso = new Date().toISOString();
+    const targetAsset = (db.fixedAssets || []).find((a) => a.id === assetId);
     const updatedAssets = (db.fixedAssets || []).map((a) =>
       a.id === assetId
         ? {
@@ -5471,7 +5516,35 @@ export default function App() {
           }
         : a
     );
-    updateDb({ fixedAssets: updatedAssets });
+    let nextJournalEntries = db.journalEntries || [];
+    let nextGlAccounts = db.glAccounts || [];
+    if (targetAsset) {
+      const fyNorm = normalizeFiscalYear3(db.profile.fiscalYear || '2083/084');
+      const schedule = computeBookDepreciationForYear([targetAsset], fyNorm);
+      const bookValAtDisposal =
+        schedule.rows[0]?.bookValueAtStart ??
+        Math.max(0, round2((targetAsset.costWithoutVat || 0) - (targetAsset.priorDepreciation || 0)));
+      const { journalEntry } = buildAssetDisposalGainLossJournalEntry(
+        targetAsset,
+        disposal.disposalDateAd,
+        disposal.saleProceeds,
+        bookValAtDisposal,
+        undefined,
+        db.financialAccounts || [],
+        nextJournalEntries.length,
+        currentUser.name
+      );
+      if (journalEntry) {
+        const posted = postJournalEntryIdempotent(nextJournalEntries, nextGlAccounts, journalEntry);
+        nextJournalEntries = posted.journalEntries;
+        nextGlAccounts = posted.glAccounts;
+      }
+    }
+    updateDb({
+      fixedAssets: updatedAssets,
+      journalEntries: nextJournalEntries,
+      glAccounts: nextGlAccounts,
+    });
   };
 
   const handleSetTaxPoolOpening = (
@@ -5579,6 +5652,51 @@ export default function App() {
     return {
       success: true,
       message: `Posted ${depJv.entryNumber} dated ${schedule.bounds.endBs} BS (Dr 6070 Depreciation Expense / Cr 1510 Accumulated Depreciation).`,
+    };
+  };
+
+  const handleUndoAnnualDepreciation = (
+    fiscalYear: string
+  ): { success: boolean; message: string } => {
+    const fyNorm = normalizeFiscalYear3(fiscalYear);
+    const existingRun = (db.postedDepreciationRuns || []).find(
+      (r) => normalizeFiscalYear3(r.fiscalYear) === fyNorm
+    );
+    if (!existingRun) {
+      return {
+        success: false,
+        message: `No posted depreciation run found for FY ${fyNorm}.`,
+      };
+    }
+    const revJv = buildUndoDepreciationJournalEntry(
+      fyNorm,
+      existingRun.totalDepreciation,
+      existingRun.postingDateAd,
+      (db.journalEntries || []).length,
+      currentUser.name
+    );
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], revJv);
+    const audit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: new Date().toISOString(),
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      module: 'Fixed Assets',
+      action: 'UNDO_DEPRECIATION_RUN',
+      entityType: 'PostedDepreciationRun',
+      entityRef: existingRun.journalEntryNumber || fyNorm,
+      details: `Reversed FY ${fyNorm} book depreciation (NPR ${existingRun.totalDepreciation.toLocaleString('en-IN')}) via ${revJv?.entryNumber || 'reversing JV'}.`,
+      severity: 'Warning',
+    };
+    updateDb({
+      postedDepreciationRuns: (db.postedDepreciationRuns || []).filter((r) => r.id !== existingRun.id),
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+      tenantAuditLogs: [audit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
+    });
+    return {
+      success: true,
+      message: `Reversed FY ${fyNorm} depreciation via ${revJv?.entryNumber || 'reversing JV'}. You may re-run depreciation whenever ready.`,
     };
   };
 
@@ -5766,6 +5884,623 @@ export default function App() {
       tenantAuditLogs: [audit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
     });
   };
+
+  const handleApplyLoanRateChange = (
+    loanId: string,
+    newRatePct: number,
+    effectiveDateBs: string,
+    effectiveDateAd: string,
+    note?: string
+  ): { success: boolean; message: string } => {
+    const target = (db.loans || []).find((l) => l.id === loanId);
+    if (!target) return { success: false, message: 'Loan not found.' };
+    const updated = applyLoanRateChange(target, newRatePct, effectiveDateBs, effectiveDateAd, note);
+    const audit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: new Date().toISOString(),
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      module: 'Loans',
+      action: 'LOAN_RATE_CHANGE',
+      entityType: 'LoanAccount',
+      entityRef: target.loanNumber || target.lenderName,
+      details: `Updated interest rate on ${target.lenderName} from ${target.interestRateAnnualPct}% to ${newRatePct}% effective ${effectiveDateBs} BS.`,
+      severity: 'Info',
+    };
+    updateDb({
+      loans: (db.loans || []).map((l) => (l.id === loanId ? updated : l)),
+      tenantAuditLogs: [audit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
+    });
+    return {
+      success: true,
+      message: `Updated ${target.lenderName} interest rate to ${newRatePct}% and rebuilt remaining schedule.`,
+    };
+  };
+
+  const handleApplyLoanExtraRepayment = (
+    loanId: string,
+    amount: number,
+    dateBs: string,
+    dateAd: string,
+    financialAccountId?: string,
+    note?: string
+  ): { success: boolean; message: string } => {
+    const target = (db.loans || []).find((l) => l.id === loanId);
+    if (!target) return { success: false, message: 'Loan not found.' };
+    const { updatedLoan, journalEntry } = applyLoanExtraRepayment(
+      target,
+      amount,
+      dateBs,
+      dateAd,
+      financialAccountId,
+      db.financialAccounts || [],
+      (db.journalEntries || []).length,
+      currentUser.name,
+      note
+    );
+    const posted = postJournalEntryIdempotent(
+      db.journalEntries || [],
+      db.glAccounts || [],
+      journalEntry
+    );
+    updateDb({
+      loans: (db.loans || []).map((l) => (l.id === loanId ? updatedLoan : l)),
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+    return {
+      success: true,
+      message: `Recorded extra principal repayment of NPR ${amount.toLocaleString('en-IN')} on ${target.lenderName}${journalEntry ? ` (${journalEntry.entryNumber})` : ''}.`,
+    };
+  };
+
+  // --- DRAFT BILLS & PAN BILLS HANDLERS ---
+  const handleSaveDraftInvoice = (draft: DraftInvoice) => {
+    const existing = db.draftInvoices || [];
+    const next = existing.some((d) => d.id === draft.id)
+      ? existing.map((d) => (d.id === draft.id ? draft : d))
+      : [draft, ...existing];
+    updateDb({ draftInvoices: next });
+  };
+
+  const handleDeleteDraftInvoice = (draftId: string) => {
+    updateDb({ draftInvoices: (db.draftInvoices || []).filter((d) => d.id !== draftId) });
+  };
+
+  const handleIssueDraftInvoice = (draft: DraftInvoice): { ok: boolean; message: string } => {
+    const issueDateAd = new Date().toISOString().slice(0, 10);
+    const lockedPeriod = isDateInLockedVatPeriod(issueDateAd, db.vatPeriodFilings || []);
+    if (lockedPeriod) {
+      return {
+        ok: false,
+        message: `VAT period ${lockedPeriod.bsMonthKey} is locked as filed. Unlock it in Year-End & NFRS Audit before issuing bills in this period.`,
+      };
+    }
+    const isPanBill = draft.billCategory === 'PAN';
+    const computedItems = draft.items.map((it) => {
+      const lineSub = round2(it.quantity * it.unitPrice);
+      const exciseAmt =
+        it.exciseMode === 'percent' && it.exciseRate
+          ? round2((lineSub * it.exciseRate) / 100)
+          : it.exciseMode === 'per_unit' && it.exciseRate
+            ? round2(it.quantity * it.exciseRate)
+            : 0;
+      const taxableAmt = round2(lineSub + exciseAmt);
+      const vatRate = isPanBill ? 0 : 13;
+      const vatAmt = isPanBill ? 0 : round2(taxableAmt * 0.13);
+      return {
+        id: it.id,
+        itemType: 'Part' as const,
+        description: it.description,
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        exciseAmount: exciseAmt,
+        taxableAmount: taxableAmt,
+        vatRate,
+        vatAmount: vatAmt,
+        totalAmount: round2(taxableAmt + vatAmt),
+        batchNumber: it.batchNumber,
+        expiryDate: it.expiryDate,
+        serialNumbers: it.serialNumbers,
+      };
+    });
+    const rawSubTotal = round2(computedItems.reduce((s, i) => s + i.quantity * i.unitPrice, 0));
+    const discountAmt =
+      draft.discountType === 'percent'
+        ? round2((rawSubTotal * (draft.discountValue || 0)) / 100)
+        : round2(Math.min(rawSubTotal, draft.discountValue || 0));
+    const exciseTotal = round2(computedItems.reduce((s, i) => s + (i.exciseAmount || 0), 0));
+    const taxableTotal = round2(Math.max(0, rawSubTotal - discountAmt + exciseTotal));
+    const vatTotal = isPanBill ? 0 : round2(taxableTotal * 0.13);
+    const grandTotal = round2(taxableTotal + vatTotal);
+    const isPaid = !String(draft.paymentMethod || '').toLowerCase().includes('credit');
+
+    const inv: Invoice = {
+      id: generateUniqueId('INV'),
+      invoiceNumber: 'PENDING',
+      jobCardId: '',
+      jobCardNumber: '',
+      fiscalYear: db.profile.fiscalYear || '2083/084',
+      date: issueDateAd,
+      bsDate: toNepalBsDate(issueDateAd),
+      createdAt: new Date().toISOString(),
+      customerId: draft.customerId || 'WALK-IN',
+      customerName: draft.customerName,
+      customerPhone: draft.customerPhone || '',
+      customerPan: draft.customerPan,
+      vehicleReg: draft.vehicleReg || 'COUNTER',
+      vehicleModel: 'Direct Counter Sale',
+      type: isPanBill ? 'PAN Bill' : 'Tax Invoice',
+      billCategory: isPanBill ? 'PAN' : 'VAT',
+      items: computedItems,
+      subTotal: rawSubTotal,
+      taxableAmount: taxableTotal,
+      totalTaxableAmount: isPanBill ? 0 : taxableTotal,
+      totalNonTaxableAmount: isPanBill ? taxableTotal : 0,
+      exciseAmount: exciseTotal,
+      vatRate: isPanBill ? 0 : 13,
+      vatAmount: vatTotal,
+      totalVatAmount: vatTotal,
+      totalDiscount: discountAmt,
+      discountTotal: discountAmt,
+      grandTotal,
+      paidAmount: isPaid ? grandTotal : 0,
+      amountPaid: isPaid ? grandTotal : 0,
+      balanceDue: isPaid ? 0 : grandTotal,
+      status: isPaid ? 'Paid' : 'Unpaid',
+      paymentStatus: isPaid ? 'Paid' : 'Unpaid',
+      paymentMethod: draft.paymentMethod,
+      payments: isPaid
+        ? [
+            {
+              id: generateUniqueId('PAY'),
+              method: draft.paymentMethod,
+              amount: grandTotal,
+              date: new Date().toISOString(),
+              referenceNumber: 'COUNTER-SETTLED',
+            },
+          ]
+        : [],
+      isLocked: true,
+    };
+    handleCreateInvoice(inv);
+    updateDb({
+      draftInvoices: (db.draftInvoices || []).filter((d) => d.id !== draft.id),
+    });
+    return {
+      ok: true,
+      message: `Issued ${isPanBill ? 'PAN Bill (0% Non-VAT)' : 'IRD 13% VAT Tax Invoice'} for ${draft.customerName}.`,
+    };
+  };
+
+  // --- PAYROLL & SALARY TDS HANDLERS ---
+  const handleSavePayrollEmployee = (emp: PayrollEmployee) => {
+    const existing = db.payrollEmployees || [];
+    const next = existing.some((e) => e.id === emp.id)
+      ? existing.map((e) => (e.id === emp.id ? emp : e))
+      : [emp, ...existing];
+    updateDb({ payrollEmployees: next });
+  };
+
+  const handlePostPayrollRun = (run: PayrollRun, paymentAccountId?: string) => {
+    const jv = buildPayrollRunJournalEntry(
+      run,
+      (db.journalEntries || []).length,
+      db.financialAccounts || [],
+      paymentAccountId,
+      currentUser.name
+    );
+    const posted = jv
+      ? postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], jv)
+      : { journalEntries: db.journalEntries || [], glAccounts: db.glAccounts || [] };
+    const salaryTdsEntries = buildSalaryTdsLedgerEntries(run, currentUser.name);
+    const stampedRun: PayrollRun = {
+      ...run,
+      journalEntryId: jv?.id,
+      journalEntryNumber: jv?.entryNumber,
+      tdsPushedToLedger: true,
+    };
+    const audit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: new Date().toISOString(),
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      module: 'Payroll',
+      action: 'POST_PAYROLL_RUN',
+      entityType: 'PayrollRun',
+      entityRef: run.bsMonthKey,
+      details: `Posted payroll run for ${run.bsMonthLabel} (${run.lines.length} staff, Net NPR ${run.totalNetPay.toLocaleString('en-IN')}, Salary TDS/SST NPR ${(run.totalTds + run.totalSst).toLocaleString('en-IN')}).`,
+      severity: 'Info',
+    };
+    updateDb({
+      payrollRuns: [stampedRun, ...(db.payrollRuns || [])],
+      tdsEntries: [...salaryTdsEntries, ...(db.tdsEntries || [])],
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+      tenantAuditLogs: [audit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
+    });
+  };
+
+  const handleSavePayrollTaxSlabs = (slabs: PayrollTaxSlab[]) => {
+    updateDb({ payrollTaxSlabs: slabs });
+  };
+
+  // --- TDS, EXCISE & ADVANCE INCOME TAX HANDLERS ---
+  const handleSaveTdsRates = (rates: TdsRateConfig[]) => {
+    updateDb({ tdsRates: rates });
+  };
+
+  const handleAddTdsEntry = (entry: TdsLedgerEntry) => {
+    updateDb({ tdsEntries: [entry, ...(db.tdsEntries || [])] });
+  };
+
+  const handleRecordTdsDeposit = (voucher: TdsDepositVoucher, entryIds: string[]) => {
+    const jv = buildTdsDepositJournalEntry(voucher, db.financialAccounts || [], currentUser.name);
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], jv);
+    const stampedVoucher: TdsDepositVoucher = {
+      ...voucher,
+      journalEntryId: jv.id,
+      journalEntryNumber: jv.entryNumber,
+    };
+    const idSet = new Set(entryIds);
+    const updatedEntries = (db.tdsEntries || []).map((e) =>
+      idSet.has(e.id)
+        ? {
+            ...e,
+            status: 'Deposited' as const,
+            depositVoucherId: voucher.id,
+            depositDateBs: voucher.depositDateBs,
+          }
+        : e
+    );
+    updateDb({
+      tdsEntries: updatedEntries,
+      tdsDeposits: [stampedVoucher, ...(db.tdsDeposits || [])],
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+  };
+
+  const handleSaveExciseRates = (rates: ExciseRateConfig[]) => {
+    updateDb({ exciseRates: rates });
+  };
+
+  const handleAddExciseEntry = (entry: ExciseLedgerEntry) => {
+    // Flag filed month as modified after filing if an entry is added to an already-filed BS month
+    const nowIso = new Date().toISOString();
+    const nextFilings = (db.exciseFilings || []).map((f) =>
+      f.bsMonthKey === entry.bsMonthKey
+        ? { ...f, lastModifiedAfterFiling: true, modifiedAfterFilingAt: nowIso }
+        : f
+    );
+    updateDb({
+      exciseEntries: [entry, ...(db.exciseEntries || [])],
+      exciseFilings: nextFilings,
+    });
+  };
+
+  const handleMarkExciseFiled = (filing: ExciseReturnFiling) => {
+    const existing = db.exciseFilings || [];
+    const next = existing.some((f) => f.bsMonthKey === filing.bsMonthKey)
+      ? existing.map((f) => (f.bsMonthKey === filing.bsMonthKey ? filing : f))
+      : [filing, ...existing];
+    updateDb({ exciseFilings: next });
+  };
+
+  const handleRecordAdvanceTax = (inst: AdvanceTaxInstallment) => {
+    const jv = buildAdvanceTaxJournalEntry(inst, db.financialAccounts || [], currentUser.name);
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], jv);
+    const stamped: AdvanceTaxInstallment = {
+      ...inst,
+      journalEntryId: jv.id,
+      journalEntryNumber: jv.entryNumber,
+    };
+    updateDb({
+      advanceTaxInstallments: [stamped, ...(db.advanceTaxInstallments || [])],
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+  };
+
+  const handleAddCustomerTdsCredit = (credit: CustomerTdsCredit) => {
+    updateDb({ customerTdsCredits: [credit, ...(db.customerTdsCredits || [])] });
+  };
+
+  // --- MANUFACTURING, BATCHES, SERIALS & BARCODES HANDLERS ---
+  const handleSaveBom = (bom: BillOfMaterial) => {
+    const existing = db.boms || [];
+    const next = existing.some((b) => b.id === bom.id)
+      ? existing.map((b) => (b.id === bom.id ? bom : b))
+      : [bom, ...existing];
+    updateDb({ boms: next });
+  };
+
+  const handleExecuteProductionRun = (
+    run: ProductionRun,
+    consumedBatchPicks: { batchId: string; qty: number }[],
+    outputBatch?: StockBatch
+  ) => {
+    const pickMap = new Map<string, number>();
+    consumedBatchPicks.forEach((p) => {
+      pickMap.set(p.batchId, (pickMap.get(p.batchId) || 0) + p.qty);
+    });
+    const nextBatches: StockBatch[] = (db.stockBatches || []).map((b) => {
+      const deducted = pickMap.get(b.id) || 0;
+      if (deducted <= 0) return b;
+      const rem = round2(Math.max(0, b.remainingQty - deducted));
+      return {
+        ...b,
+        remainingQty: rem,
+        status: rem <= 0 ? ('Depleted' as const) : b.status,
+      };
+    });
+    if (outputBatch) {
+      nextBatches.unshift(outputBatch);
+    }
+
+    const rawConsumption = new Map<string, number>();
+    run.materialsConsumed.forEach((m) => {
+      rawConsumption.set(m.partId, (rawConsumption.get(m.partId) || 0) + m.quantityUsed);
+    });
+    const nextParts = (db.parts || []).map((p) => {
+      let nextQty = p.currentStock;
+      let nextCost = p.costPrice;
+      const used = rawConsumption.get(p.id) || 0;
+      if (used > 0) {
+        nextQty = Math.max(0, round2(nextQty - used));
+      }
+      if (p.id === run.finishedPartId) {
+        nextQty = round2(nextQty + run.quantityProduced);
+        if (run.unitFinishedCost > 0) nextCost = run.unitFinishedCost;
+      }
+      return nextQty !== p.currentStock || nextCost !== p.costPrice
+        ? { ...p, currentStock: nextQty, costPrice: nextCost }
+        : p;
+    });
+
+    const jv = buildProductionRunJournalEntry(run, currentUser.name);
+    const posted = postJournalEntryIdempotent(db.journalEntries || [], db.glAccounts || [], jv);
+    const stampedRun: ProductionRun = {
+      ...run,
+      journalEntryId: jv.id,
+      journalEntryNumber: jv.entryNumber,
+    };
+
+    updateDb({
+      parts: nextParts,
+      stockBatches: nextBatches,
+      productionRuns: [stampedRun, ...(db.productionRuns || [])],
+      journalEntries: posted.journalEntries,
+      glAccounts: posted.glAccounts,
+    });
+  };
+
+  const handleSaveBatch = (batch: StockBatch) => {
+    const existing = db.stockBatches || [];
+    const next = existing.some((b) => b.id === batch.id)
+      ? existing.map((b) => (b.id === batch.id ? batch : b))
+      : [batch, ...existing];
+    updateDb({ stockBatches: next });
+  };
+
+  const handleUpdateBatch = (batch: StockBatch) => {
+    updateDb({
+      stockBatches: (db.stockBatches || []).map((b) => (b.id === batch.id ? batch : b)),
+    });
+  };
+
+  const handleSaveSerialUnit = (unit: SerialUnitRecord) => {
+    const existing = db.serialUnits || [];
+    const next = existing.some((s) => s.id === unit.id)
+      ? existing.map((s) => (s.id === unit.id ? unit : s))
+      : [unit, ...existing];
+    updateDb({ serialUnits: next });
+  };
+
+  const handleBulkUpdatePartTracking = (
+    updates: Array<{
+      partId: string;
+      trackingMode: 'quantity' | 'batch_expiry' | 'serial_imei';
+      warrantyMonths?: number;
+      barcode?: string;
+    }>
+  ) => {
+    const byId = new Map(updates.map((u) => [u.partId, u]));
+    const nextParts = (db.parts || []).map((p) => {
+      const upd = byId.get(p.id);
+      if (!upd) return p;
+      return {
+        ...p,
+        trackingMode: upd.trackingMode,
+        ...(upd.warrantyMonths !== undefined ? { defaultWarrantyMonths: upd.warrantyMonths } : {}),
+        ...(upd.barcode ? { barcode: upd.barcode } : {}),
+      };
+    });
+    updateDb({ parts: nextParts });
+  };
+
+  // --- YEAR-END FILING, VAT PERIOD LOCKS, OPENING BALANCES & NFRS AUDIT HANDLERS ---
+  const handleSaveVatPeriodFiling = (filing: VatPeriodFiling) => {
+    const existing = db.vatPeriodFilings || [];
+    const next = existing.some((f) => f.bsMonthKey === filing.bsMonthKey)
+      ? existing.map((f) => (f.bsMonthKey === filing.bsMonthKey ? filing : f))
+      : [filing, ...existing];
+    updateDb({ vatPeriodFilings: next });
+  };
+
+  const handleToggleVatPeriodLock = (bsMonthKey: string, isLocked: boolean) => {
+    const existing = db.vatPeriodFilings || [];
+    const found = existing.find((f) => f.bsMonthKey === bsMonthKey);
+    const nowIso = new Date().toISOString();
+    const updatedFiling: VatPeriodFiling = found
+      ? { ...found, isLocked, lockedAt: isLocked ? nowIso : undefined, lockedBy: isLocked ? currentUser.name : undefined }
+      : {
+          id: generateUniqueId('VATF'),
+          fiscalYear: db.profile.fiscalYear || '2083/084',
+          bsMonthKey,
+          bsMonthLabel: bsMonthKey,
+          filedOutputVat: 0,
+          filedInputVat: 0,
+          filedNetPayable: 0,
+          isLocked,
+          lockedAt: isLocked ? nowIso : undefined,
+          lockedBy: isLocked ? currentUser.name : undefined,
+        };
+    const next = found
+      ? existing.map((f) => (f.bsMonthKey === bsMonthKey ? updatedFiling : f))
+      : [updatedFiling, ...existing];
+    const audit: TenantAuditLogEntry = {
+      id: generateUniqueId('AUD'),
+      timestamp: nowIso,
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      module: 'Year-End & VAT',
+      action: isLocked ? 'LOCK_VAT_PERIOD' : 'UNLOCK_VAT_PERIOD',
+      entityType: 'VatPeriodFiling',
+      entityRef: bsMonthKey,
+      details: `${isLocked ? 'Locked' : 'Unlocked'} BS VAT period ${bsMonthKey}.`,
+      severity: isLocked ? 'Info' : 'Warning',
+    };
+    updateDb({
+      vatPeriodFilings: next,
+      tenantAuditLogs: [audit, ...(db.tenantAuditLogs || [])].slice(0, 5000),
+    });
+  };
+
+  const handlePostJournalEntries = (entries: GLJournalEntry[]) => {
+    let nextEntries = db.journalEntries || [];
+    let nextGl = db.glAccounts || [];
+    entries.forEach((jv) => {
+      const posted = postJournalEntryIdempotent(nextEntries, nextGl, jv);
+      nextEntries = posted.journalEntries;
+      nextGl = posted.glAccounts;
+    });
+    updateDb({ journalEntries: nextEntries, glAccounts: nextGl });
+  };
+
+  const handleSaveOpeningBalances = (
+    state: OpeningBalancesState,
+    journalEntry?: GLJournalEntry | null
+  ) => {
+    let nextEntries = db.journalEntries || [];
+    let nextGl = db.glAccounts || [];
+    if (journalEntry) {
+      const posted = postJournalEntryIdempotent(nextEntries, nextGl, journalEntry);
+      nextEntries = posted.journalEntries;
+      nextGl = posted.glAccounts;
+    }
+    updateDb({
+      openingBalances: state,
+      journalEntries: nextEntries,
+      glAccounts: nextGl,
+    });
+  };
+
+  const handleSaveAuditReportConfig = (config: AuditReportConfig) => {
+    updateDb({ auditReportConfig: config });
+  };
+
+  // --- DOCUMENTS VAULT & AUTO-BACKUPS HANDLERS ---
+  const handleAddDocument = (docItem: DocumentAttachment) => {
+    updateDb({ documents: [docItem, ...(db.documents || [])] });
+  };
+
+  const handleUpdateDocument = (docItem: DocumentAttachment) => {
+    updateDb({
+      documents: (db.documents || []).map((d) => (d.id === docItem.id ? docItem : d)),
+    });
+  };
+
+  const handleCreateManualBackup = () => {
+    const nowIso = new Date().toISOString();
+    const jsonPayload = storage.exportBackupJson();
+    const totalRecords =
+      (db.invoices || []).length +
+      (db.purchaseOrders || []).length +
+      (db.journalEntries || []).length +
+      (db.customers || []).length +
+      (db.parts || []).length;
+    const snap: AutoBackupSnapshot = {
+      id: generateUniqueId('BKP'),
+      backupDate: nowIso.slice(0, 10),
+      createdAt: nowIso,
+      trigger: 'Manual',
+      recordCount: totalRecords,
+      documentCount: (db.documents || []).length,
+      sizeBytes: jsonPayload.length,
+      notes: `Manual snapshot by ${currentUser.name}`,
+    };
+    updateDb({
+      autoBackupSnapshots: [snap, ...(db.autoBackupSnapshots || [])].slice(0, 30),
+    });
+  };
+
+  const handleExportFullBackupJson = () => {
+    const jsonPayload = storage.exportBackupJson();
+    const blob = new Blob([jsonPayload], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `AutoCraftPro_FullBackup_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFullBackupJson = (rawJson: string): { ok: boolean; message: string } => {
+    const ok = storage.importBackupJson(rawJson);
+    if (!ok) {
+      return {
+        ok: false,
+        message: 'Invalid backup file. Please select a valid AutoCraft Pro JSON backup.',
+      };
+    }
+    const restored = storage.getDatabase();
+    setDb(restored);
+    return {
+      ok: true,
+      message: `Restored backup (${(restored.invoices || []).length} invoices, ${(restored.journalEntries || []).length} JVs, ${(restored.documents || []).length} vault documents).`,
+    };
+  };
+
+  // --- INVOICE DESIGNER (60 LAYOUTS) HANDLER ---
+  const handleSaveBillingTemplateConfig = (config: BillingTemplateConfig) => {
+    updateDb({ billingTemplateConfig: config });
+  };
+
+  // Automatic silent daily local backup snapshot (Your Data, Your Computer)
+  useEffect(() => {
+    if (surfaceMode !== 'workspace') return;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const existingSnaps = db.autoBackupSnapshots || [];
+    const hasTodayAuto = existingSnaps.some(
+      (s) => s.trigger === 'Auto Daily' && (s.backupDate || (s.createdAt || '').slice(0, 10)) === todayStr
+    );
+    if (!hasTodayAuto) {
+      const jsonSize = storage.exportBackupJson().length;
+      const totalRecords =
+        (db.invoices || []).length +
+        (db.purchaseOrders || []).length +
+        (db.journalEntries || []).length +
+        (db.customers || []).length +
+        (db.parts || []).length;
+      const autoSnap: AutoBackupSnapshot = {
+        id: generateUniqueId('BKP-AUTO'),
+        backupDate: todayStr,
+        createdAt: new Date().toISOString(),
+        trigger: 'Auto Daily',
+        recordCount: totalRecords,
+        documentCount: (db.documents || []).length,
+        sizeBytes: jsonSize,
+        notes: 'Automatic daily local snapshot',
+      };
+      updateDb({
+        autoBackupSnapshots: [autoSnap, ...existingSnaps].slice(0, 30),
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [surfaceMode]);
 
   // --- CUSTOMER HANDLERS ---
   const handleAddCustomer = (customer: Customer) => {
@@ -6343,6 +7078,12 @@ export default function App() {
               onViewGatePass={(gp) => setPrintGatePass(gp)}
               externalSubTab={activeSubTabs.billing}
               onSubTabChange={(sub) => handleModuleSubTabChange('billing', sub)}
+              templateConfig={db.billingTemplateConfig}
+              draftInvoices={db.draftInvoices || []}
+              vatPeriodFilings={db.vatPeriodFilings || []}
+              onSaveDraftInvoice={handleSaveDraftInvoice}
+              onDeleteDraftInvoice={handleDeleteDraftInvoice}
+              onIssueDraftInvoice={handleIssueDraftInvoice}
             />
           )}
 
@@ -6429,6 +7170,8 @@ export default function App() {
                   handleAllocatePayment({ ...params, direction: 'supplier' })
                 }
                 onReverseAllocation={handleReverseAllocation}
+                tdsRates={db.tdsRates && db.tdsRates.length > 0 ? db.tdsRates : DEFAULT_NEPAL_TDS_RATES}
+                onAddTdsEntry={handleAddTdsEntry}
               />
             )}
 
@@ -6522,6 +7265,7 @@ export default function App() {
               onResetTaxPoolOpening={handleResetTaxPoolOpening}
               onDeleteAsset={handleDeleteFixedAsset}
               onPostDepreciation={handlePostAnnualDepreciation}
+              onUndoDepreciation={handleUndoAnnualDepreciation}
             />
           )}
 
@@ -6539,6 +7283,134 @@ export default function App() {
               onRecordInstallmentPayment={handleRecordLoanInstallmentPayment}
               onDeleteLoan={handleDeleteLoan}
               onPostYearEndInterest={handlePostLoanYearEndInterest}
+              onApplyRateChange={handleApplyLoanRateChange}
+              onApplyExtraRepayment={handleApplyLoanExtraRepayment}
+            />
+          )}
+
+          {/* TAB 8PY: Payroll & Salary TDS (Nepal FY Slabs, SSF/PF/CIT, ConnectIPS & Payslips) */}
+          {activeTab === 'payroll' && hasTenantModule(activeTenant, 'payroll') && (
+            <PayrollModule
+              initialTab={(activeSubTabs.payroll as PayrollSubTab) || 'run'}
+              workshopProfile={effectiveProfile}
+              employees={db.payrollEmployees || []}
+              payrollRuns={db.payrollRuns || []}
+              taxSlabs={
+                db.payrollTaxSlabs && db.payrollTaxSlabs.length > 0
+                  ? db.payrollTaxSlabs
+                  : DEFAULT_NEPAL_2083_84_TAX_SLABS
+              }
+              financialAccounts={db.financialAccounts || []}
+              currentUserName={currentUser.name}
+              onSaveEmployee={handleSavePayrollEmployee}
+              onPostPayrollRun={handlePostPayrollRun}
+              onSaveTaxSlabs={handleSavePayrollTaxSlabs}
+            />
+          )}
+
+          {/* TAB 8TC: TDS, Schedule 13 Excise Duty & Advance Income Tax */}
+          {activeTab === 'tax_compliance' && hasTenantModule(activeTenant, 'tax_compliance') && (
+            <TaxComplianceModule
+              initialTab={(activeSubTabs.tax_compliance as TaxComplianceSubTab) || 'tds'}
+              workshopProfile={effectiveProfile}
+              financialAccounts={db.financialAccounts || []}
+              journalEntries={db.journalEntries || []}
+              tdsRates={
+                db.tdsRates && db.tdsRates.length > 0 ? db.tdsRates : DEFAULT_NEPAL_TDS_RATES
+              }
+              tdsEntries={db.tdsEntries || []}
+              tdsDeposits={db.tdsDeposits || []}
+              exciseRates={
+                db.exciseRates && db.exciseRates.length > 0 ? db.exciseRates : DEFAULT_EXCISE_RATES
+              }
+              exciseEntries={db.exciseEntries || []}
+              exciseFilings={db.exciseFilings || []}
+              advanceTaxInstallments={db.advanceTaxInstallments || []}
+              customerTdsCredits={db.customerTdsCredits || []}
+              currentUserName={currentUser.name}
+              onSaveTdsRates={handleSaveTdsRates}
+              onAddTdsEntry={handleAddTdsEntry}
+              onRecordTdsDeposit={handleRecordTdsDeposit}
+              onSaveExciseRates={handleSaveExciseRates}
+              onAddExciseEntry={handleAddExciseEntry}
+              onMarkExciseFiled={handleMarkExciseFiled}
+              onRecordAdvanceTax={handleRecordAdvanceTax}
+              onAddCustomerTdsCredit={handleAddCustomerTdsCredit}
+            />
+          )}
+
+          {/* TAB 8MF: Manufacturing (BOMs & Production Runs), Batches/Expiry (FEFO), Serial/IMEI & Barcodes */}
+          {activeTab === 'manufacturing' && hasTenantModule(activeTenant, 'manufacturing') && (
+            <ManufacturingBatchModule
+              initialTab={(activeSubTabs.manufacturing as ManufacturingSubTab) || 'production'}
+              workshopProfile={effectiveProfile}
+              parts={db.parts || []}
+              boms={db.boms || []}
+              productionRuns={db.productionRuns || []}
+              stockBatches={db.stockBatches || []}
+              serialUnits={db.serialUnits || []}
+              currentUserName={currentUser.name}
+              onSaveBom={handleSaveBom}
+              onExecuteProductionRun={handleExecuteProductionRun}
+              onSaveBatch={handleSaveBatch}
+              onUpdateBatch={handleUpdateBatch}
+              onSaveSerialUnit={handleSaveSerialUnit}
+              onBulkUpdatePartTracking={handleBulkUpdatePartTracking}
+            />
+          )}
+
+          {/* TAB 8YE: Year-End Filing (Annex 13, VAT Locks, Income Tax, Opening Balances & NFRS Audit Pack) */}
+          {activeTab === 'year_end_audit' && hasTenantModule(activeTenant, 'year_end_audit') && (
+            <YearEndAuditModule
+              initialTab={(activeSubTabs.year_end_audit as YearEndSubTab) || 'vat_filing'}
+              workshopProfile={effectiveProfile}
+              invoices={db.invoices || []}
+              salesReturns={db.manualSalesReturns || []}
+              purchaseOrders={db.purchaseOrders || []}
+              purchaseReturns={db.purchaseReturns || []}
+              customers={db.customers || []}
+              suppliers={db.suppliers || []}
+              expenses={db.expenses || []}
+              journalEntries={db.journalEntries || []}
+              fixedAssets={db.fixedAssets || []}
+              poolOpenings={db.fixedAssetTaxPoolOpenings || []}
+              loans={db.loans || []}
+              financialAccounts={db.financialAccounts || []}
+              advanceTaxInstallments={db.advanceTaxInstallments || []}
+              customerTdsCredits={db.customerTdsCredits || []}
+              vatPeriodFilings={db.vatPeriodFilings || []}
+              openingBalances={db.openingBalances}
+              auditReportConfig={db.auditReportConfig}
+              currentUserName={currentUser.name}
+              onSaveVatPeriodFiling={handleSaveVatPeriodFiling}
+              onToggleVatPeriodLock={handleToggleVatPeriodLock}
+              onPostJournalEntries={handlePostJournalEntries}
+              onSaveOpeningBalances={handleSaveOpeningBalances}
+              onSaveAuditReportConfig={handleSaveAuditReportConfig}
+            />
+          )}
+
+          {/* TAB 8ID: 60-Layout Invoice Designer */}
+          {activeTab === 'invoice_designer' && hasTenantModule(activeTenant, 'invoice_designer') && (
+            <InvoiceDesignerModule
+              workshopProfile={effectiveProfile}
+              templateConfig={db.billingTemplateConfig}
+              onSaveTemplateConfig={handleSaveBillingTemplateConfig}
+            />
+          )}
+
+          {/* TAB 8DC: Documents Vault & Local Auto-Backups */}
+          {activeTab === 'documents' && hasTenantModule(activeTenant, 'documents') && (
+            <DocumentsVaultModule
+              initialView={activeSubTabs.documents === 'backups' ? 'backups' : 'vault'}
+              documents={db.documents || []}
+              backupSnapshots={db.autoBackupSnapshots || []}
+              currentUserName={currentUser.name}
+              onAddDocument={handleAddDocument}
+              onUpdateDocument={handleUpdateDocument}
+              onCreateManualBackup={handleCreateManualBackup}
+              onExportFullBackupJson={handleExportFullBackupJson}
+              onImportFullBackupJson={handleImportFullBackupJson}
             />
           )}
 
@@ -6779,6 +7651,7 @@ export default function App() {
               gp => gp.invoiceId === activePrintInvoice.id || gp.invoiceNumber === activePrintInvoice.invoiceNumber
             )}
             profile={db.profile}
+            templateConfig={db.billingTemplateConfig}
             onClose={() => setPrintInvoice(null)}
             onCreateCreditNote={handleCreateCreditNote}
             onRecordPrint={handleRecordInvoicePrint}

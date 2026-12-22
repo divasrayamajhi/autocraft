@@ -68,6 +68,7 @@ interface FixedAssetsModuleProps {
   onResetTaxPoolOpening?: (fiscalYear: string, pool: FixedAssetTaxPool) => void;
   onDeleteAsset?: (assetId: string) => void;
   onPostDepreciation: (fiscalYear: string) => { success: boolean; message: string };
+  onUndoDepreciation?: (fiscalYear: string) => { success: boolean; message: string };
 }
 
 const VALID_SUBTABS: FixedAssetsSubTab[] = ['register', 'depreciation', 'tax_depreciation'];
@@ -98,6 +99,7 @@ export const FixedAssetsModule: React.FC<FixedAssetsModuleProps> = ({
   onResetTaxPoolOpening,
   onDeleteAsset,
   onPostDepreciation,
+  onUndoDepreciation,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<FixedAssetsSubTab>(() =>
     externalSubTab && VALID_SUBTABS.includes(externalSubTab as FixedAssetsSubTab)
@@ -769,14 +771,28 @@ export const FixedAssetsModule: React.FC<FixedAssetsModuleProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {postedRunForFy ? (
-                  <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#ECFDF3] border border-[#D1FADF] text-xs font-semibold text-[#15803D]">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>
-                      Posted for {selectedFy} ({postedRunForFy.journalEntryNumber})
-                    </span>
-                  </div>
+                  <>
+                    <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#ECFDF3] border border-[#D1FADF] text-xs font-semibold text-[#15803D]">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>
+                        Posted for {selectedFy} ({postedRunForFy.journalEntryNumber})
+                      </span>
+                    </div>
+                    {onUndoDepreciation && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = onUndoDepreciation(selectedFy);
+                          setBanner({ tone: res.success ? 'success' : 'error', text: res.message });
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-300 bg-white hover:bg-rose-50 text-xs font-semibold text-rose-700 cursor-pointer"
+                      >
+                        <span>Undo Run</span>
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <button
                     type="button"

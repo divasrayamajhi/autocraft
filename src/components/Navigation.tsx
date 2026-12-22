@@ -25,6 +25,12 @@ import {
   BadgeCheck,
   Building2,
   Landmark,
+  Wallet,
+  Scale,
+  Factory,
+  FileCheck2,
+  FolderLock,
+  Palette,
 } from 'lucide-react';
 import { UserRole, WorkshopProfile, UserAccount } from '../types';
 import {
@@ -50,6 +56,12 @@ export type TabType =
   | 'accounting'
   | 'fixed_assets'
   | 'loans'
+  | 'payroll'
+  | 'tax_compliance'
+  | 'manufacturing'
+  | 'year_end_audit'
+  | 'documents'
+  | 'invoice_designer'
   | 'reports'
   | 'security_audit_vat'
   | 'trade_reports'
@@ -151,6 +163,36 @@ export const MODULE_SUBTABS: Partial<Record<TabType, NavigationSubTabConfig[]>> 
   loans: [
     { id: 'loans_list', label: 'Loans' },
     { id: 'year_end_interest', label: 'Year-end interest' },
+  ],
+  payroll: [
+    { id: 'run', label: 'Monthly Payroll Run' },
+    { id: 'staff', label: 'Staff Master' },
+    { id: 'history', label: 'Payroll History & Payslips' },
+    { id: 'slabs', label: 'Salary Tax Slabs (FY)' },
+  ],
+  tax_compliance: [
+    { id: 'tds', label: 'TDS Ledger & ETDS' },
+    { id: 'excise', label: 'Excise Duty (Sch. 13)' },
+    { id: 'advance_tax', label: 'Advance Income Tax' },
+  ],
+  manufacturing: [
+    { id: 'production', label: 'BOMs & Production Runs' },
+    { id: 'batches', label: 'Batches, Expiry & Recall' },
+    { id: 'serials', label: 'Serial / IMEI & Warranty' },
+    { id: 'barcodes', label: 'Barcode Label Studio' },
+  ],
+  year_end_audit: [
+    { id: 'vat_filing', label: 'VAT Filing & Period Locks' },
+    { id: 'annex13_tax', label: 'Annex 13 & Income Tax' },
+    { id: 'nfrs_audit', label: 'NFRS Audit Pack & Checks' },
+    { id: 'opening_balances', label: 'Opening Balances' },
+  ],
+  documents: [
+    { id: 'vault', label: 'Document Vault' },
+    { id: 'backups', label: 'Auto-Backups & Restore' },
+  ],
+  invoice_designer: [
+    { id: 'designer', label: '60-Layout Designer' },
   ],
   reports: [
     { id: 'finance', label: 'Finance & Accounting' },
@@ -348,6 +390,48 @@ export const Navigation: React.FC<NavigationProps> = ({
       allowedRoles: ['Admin', 'Cashier']
     },
     {
+      id: 'payroll',
+      label: 'Payroll & Salary TDS',
+      group: 'Finance & Controls',
+      icon: Wallet,
+      allowedRoles: ['Admin', 'Cashier']
+    },
+    {
+      id: 'tax_compliance',
+      label: 'TDS, Excise & Adv. Tax',
+      group: 'Finance & Controls',
+      icon: Scale,
+      allowedRoles: ['Admin', 'Cashier']
+    },
+    {
+      id: 'manufacturing',
+      label: 'Mfg, Batches & Serials',
+      group: 'Operations',
+      icon: Factory,
+      allowedRoles: ['Admin', 'Inventory Manager', 'Service Advisor']
+    },
+    {
+      id: 'year_end_audit',
+      label: 'Year-End & NFRS Audit',
+      group: 'Finance & Controls',
+      icon: FileCheck2,
+      allowedRoles: ['Admin', 'Cashier']
+    },
+    {
+      id: 'invoice_designer',
+      label: 'Invoice Designer',
+      group: 'Finance & Controls',
+      icon: Palette,
+      allowedRoles: ['Admin', 'Cashier']
+    },
+    {
+      id: 'documents',
+      label: 'Documents & Backups',
+      group: 'System',
+      icon: FolderLock,
+      allowedRoles: ['Admin', 'Cashier', 'Inventory Manager', 'Service Advisor']
+    },
+    {
       id: 'reports',
       label: 'Reports',
       group: 'Finance & Controls',
@@ -418,6 +502,12 @@ export const Navigation: React.FC<NavigationProps> = ({
     irdMode ||
     hasTenantModule(activeTenant, 'sales_billing') ||
     hasTenantModule(activeTenant, 'accounting') ||
+    hasTenantModule(activeTenant, 'fixed_assets') ||
+    hasTenantModule(activeTenant, 'loans') ||
+    hasTenantModule(activeTenant, 'payroll') ||
+    hasTenantModule(activeTenant, 'tax_compliance') ||
+    hasTenantModule(activeTenant, 'year_end_audit') ||
+    hasTenantModule(activeTenant, 'invoice_designer') ||
     hasTenantModule(activeTenant, 'security_audit_vat') ||
     hasTenantModule(activeTenant, 'trade_reports') ||
     hasTenantModule(activeTenant, 'analytics');

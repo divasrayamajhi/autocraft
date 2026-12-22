@@ -159,7 +159,7 @@ service cloud.firestore {
         && (!('maxStaffUsers' in data) || (isValidNumber(data.maxStaffUsers) && data.maxStaffUsers >= 1 && data.maxStaffUsers <= 500))
         && (!('maintenanceMode' in data) || data.maintenanceMode is bool)
         && isValidOptionalString(data, 'maintenanceMessage', 240)
-        && (!('enabledModules' in data) || (data.enabledModules is list && data.enabledModules.size() <= 20 && (data.enabledModules.size() == 0 || data.enabledModules[0] is string)))
+        && (!('enabledModules' in data) || (data.enabledModules is list && data.enabledModules.size() <= 30 && (data.enabledModules.size() == 0 || data.enabledModules[0] is string)))
         && isValidOptionalString(data, 'notes', 500)
         && (!('storageUsedBytes' in data) || (isValidNumber(data.storageUsedBytes) && data.storageUsedBytes >= 0))
         && (!('bandwidthUsedBytes' in data) || (isValidNumber(data.bandwidthUsedBytes) && data.bandwidthUsedBytes >= 0))
@@ -428,7 +428,7 @@ service cloud.firestore {
           'data', 'ownerUid', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
-        && data.opType in ['quotation', 'otc_order', 'sales_return', 'purchase_order']
+        && data.opType in ['quotation', 'otc_order', 'sales_return', 'purchase_order', 'bom', 'production_run', 'stock_batch', 'serial_unit']
         && isValidString(data.docNumber, 1, 80)
         && isValidString(data.status, 1, 80)
         && isValidNumber(data.totalAmount)
@@ -449,7 +449,7 @@ service cloud.firestore {
           'ownerUid', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
-        && data.recordType in ['gl_account', 'journal_entry', 'vat_ledger', 'cashier_voucher', 'financial_account', 'payment_allocation', 'expense_record', 'supplier_payment', 'cashier_day_close', 'fixed_asset', 'fixed_asset_pool_opening', 'depreciation_run', 'loan_account', 'loan_interest_run', 'invoice_sequence_counter']
+        && data.recordType in ['gl_account', 'journal_entry', 'vat_ledger', 'cashier_voucher', 'financial_account', 'payment_allocation', 'expense_record', 'supplier_payment', 'cashier_day_close', 'fixed_asset', 'fixed_asset_pool_opening', 'depreciation_run', 'loan_account', 'loan_interest_run', 'invoice_sequence_counter', 'draft_invoice', 'payroll_employee', 'payroll_run', 'payroll_tax_slabs', 'tds_rate_config', 'tds_ledger', 'tds_deposit', 'excise_rate_config', 'excise_ledger', 'excise_filing', 'advance_tax_installment', 'customer_tds_credit', 'opening_balances', 'vat_period_filing', 'audit_report_config', 'document_attachment', 'billing_template_config']
         && isValidString(data.docNumber, 1, 80)
         && isValidString(data.date, 0, 40)
         && isValidNumber(data.amount)
@@ -1061,8 +1061,8 @@ service cloud.firestore {
         && hasImmutableBaseFields()
         && hasValidOptimisticVersion()
         && incoming().recordType == existing().recordType
-        // Append-only integrity: posted ledger entries and posted year-end runs cannot be mutated (use reversing entries instead)
-        && !(existing().recordType in ['journal_entry', 'vat_ledger', 'cashier_voucher', 'supplier_payment', 'cashier_day_close', 'depreciation_run', 'loan_interest_run'])
+        // Append-only integrity: posted ledger entries and loan interest runs cannot be mutated (use reversing entries instead)
+        && !(existing().recordType in ['journal_entry', 'vat_ledger', 'cashier_voucher', 'supplier_payment', 'cashier_day_close', 'loan_interest_run'])
         // Monotonic fiscal-year bill numbering: sequence counters can only advance, never decrease or reset
         && (existing().recordType != 'invoice_sequence_counter' || incoming().amount >= existing().amount)
         && (
@@ -1076,8 +1076,8 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(recordId) && isVerifiedUser()
-        // Append-only integrity: posted ledger entries, year-end runs, and invoice sequence counters cannot be deleted
-        && !(existing().recordType in ['journal_entry', 'vat_ledger', 'cashier_voucher', 'supplier_payment', 'cashier_day_close', 'depreciation_run', 'loan_interest_run', 'invoice_sequence_counter'])
+        // Append-only integrity: posted ledger entries, loan interest runs, and invoice sequence counters cannot be deleted
+        && !(existing().recordType in ['journal_entry', 'vat_ledger', 'cashier_voucher', 'supplier_payment', 'cashier_day_close', 'loan_interest_run', 'invoice_sequence_counter'])
         && (isOwner(existing().ownerUid) || isAdmin());
     }
 

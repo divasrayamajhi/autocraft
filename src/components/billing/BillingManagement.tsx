@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import {
+  BillingTemplateConfig,
   CbmsSubmissionLog,
+  DraftInvoice,
   Invoice,
   JobCard,
   Customer,
@@ -8,6 +10,7 @@ import {
   NepalPaymentMethod,
   UserRole,
   GatePass,
+  VatPeriodFiling,
   WorkshopProfile,
 } from '../../types';
 import {
@@ -77,6 +80,12 @@ interface BillingManagementProps {
   onViewGatePass?: (gatePass: GatePass) => void;
   externalSubTab?: string;
   onSubTabChange?: (subTab: string) => void;
+  templateConfig?: BillingTemplateConfig;
+  draftInvoices?: DraftInvoice[];
+  vatPeriodFilings?: VatPeriodFiling[];
+  onSaveDraftInvoice?: (draft: DraftInvoice) => void;
+  onDeleteDraftInvoice?: (draftId: string) => void;
+  onIssueDraftInvoice?: (draft: DraftInvoice) => { ok: boolean; message: string };
 }
 
 export const BillingManagement: React.FC<BillingManagementProps> = ({
@@ -99,18 +108,40 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
   onViewGatePass,
   externalSubTab,
   onSubTabChange,
+  templateConfig,
+  draftInvoices = [],
+  vatPeriodFilings = [],
+  onSaveDraftInvoice,
+  onDeleteDraftInvoice,
+  onIssueDraftInvoice,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Paid' | 'Partially Paid' | 'Unpaid' | 'Credit Note' | 'Voided'>('All');
   const [selectedInvoiceForPrint, setSelectedInvoiceForPrint] = useState<Invoice | null>(null);
-  const [billingSubTab, setBillingSubTab] = useState<'invoices' | 'materialized_view' | 'cbms_logs'>(() =>
-    externalSubTab === 'invoices' || externalSubTab === 'cbms_logs' || externalSubTab === 'materialized_view'
+  const [billingSubTab, setBillingSubTab] = useState<'invoices' | 'drafts' | 'materialized_view' | 'cbms_logs'>(() =>
+    externalSubTab === 'invoices' || externalSubTab === 'drafts' || externalSubTab === 'cbms_logs' || externalSubTab === 'materialized_view'
       ? externalSubTab
       : 'invoices'
   );
 
+  // Quick Draft / PAN Bill (Non-VAT) / VAT Tax Invoice modal
+  const [isDraftModalOpen, setIsDraftModalOpen] = useState(false);
+  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [draftForm, setDraftForm] = useState({
+    billCategory: 'VAT' as 'VAT' | 'PAN',
+    customerName: '',
+    customerPan: '',
+    customerPhone: '',
+    description: '',
+    quantity: 1,
+    unitPrice: 0,
+    discountAmount: 0,
+    paymentMethod: 'Cash' as NepalPaymentMethod,
+    notes: '',
+  });
+
   React.useEffect(() => {
-    if (externalSubTab === 'invoices' || externalSubTab === 'cbms_logs' || externalSubTab === 'materialized_view') {
+    if (externalSubTab === 'invoices' || externalSubTab === 'drafts' || externalSubTab === 'cbms_logs' || externalSubTab === 'materialized_view') {
       setBillingSubTab((prev) => (prev === externalSubTab ? prev : externalSubTab));
     }
   }, [externalSubTab]);
@@ -370,7 +401,8 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
       <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {([
-            { id: 'invoices', label: `Tax Invoices & Credit Notes (${invoices.length})` },
+            { id: 'invoices', label: `Tax & PAN Bills (${invoices.length})` },
+            { id: 'drafts', label: `Saved Drafts (${draftInvoices.length})` },
             { id: 'materialized_view', label: 'IRD Materialised View' },
             { id: 'cbms_logs', label: `CBMS Sync & Queue (${metrics.syncedCount}/${invoices.length})` },
           ] as const).map((t) => (
@@ -391,13 +423,130 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
             </button>
           ))}
         </div>
-        <span className="text-xs font-mono text-[#64748B]">
-          PAN {workshopPan} · FY {profile?.fiscalYear || '2083/84'}
-        </span>
+        <div className="flex items-center gap-2">
+          {onSaveDraftInvoice && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingDraftId(null);
+                setDraftForm({
+                  billCategory: 'PAN',
+                  customerName: '',
+                  customerPan: '',
+                  customerPhone: '',
+                  description: '',
+                  quantity: 1,
+                  unitPrice: 0,
+                  discountAmount: 0,
+                  paymentMethod: 'Cash',
+                  notes: '',
+                });
+                setIsDraftModalOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              New PAN / Draft Bill
+            </button>
+          )}
+          <span className="text-xs font-mono text-[#64748B]">
+            PAN {workshopPan} · FY {profile?.fiscalYear || '2083/84'}
+          </span>
+        </div>
       </div>
 
-      {/* Render CBMS Logs View or IRD Materialised View when selected */}
-      {billingSubTab === 'cbms_logs' ? (
+      {/* Render Saved Drafts, CBMS Logs View, or IRD Materialised View when selected */}
+      {billingSubTab === 'drafts' ? (
+        <div className="bg-[#FFFFFF] rounded-xl border border-[#E2E8F0] overflow-hidden">
+          <div className="px-4 py-3.5 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#0F172A]">Saved Draft Bills ({draftInvoices.length})</h3>
+              <p className="text-xs text-[#64748B]">
+                Drafts never consume an IRD bill sequence number until you click Issue Bill. Supports both 13% VAT Tax Invoices and 0% Non-VAT PAN Bills.
+              </p>
+            </div>
+            {vatPeriodFilings.some((f) => f.isLocked) && (
+              <span className="text-[11px] font-semibold text-amber-700">
+                Filed VAT months locked: {vatPeriodFilings.filter((f) => f.isLocked).map((f) => f.bsMonthKey).join(', ')}
+              </span>
+            )}
+          </div>
+          {draftInvoices.length === 0 ? (
+            <div className="p-10 text-center text-xs text-[#64748B]">
+              No draft bills saved yet. Click <strong>New PAN / Draft Bill</strong> above to start a draft and finish it later.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#F1F5F9]">
+              {draftInvoices.map((dr) => {
+                const sub = round2(dr.items.reduce((s, it) => s + it.quantity * it.unitPrice, 0));
+                const taxable = round2(Math.max(0, sub - (dr.discountAmount || 0)));
+                const vat = dr.billCategory === 'VAT' ? round2(taxable * 0.13) : 0;
+                const grand = round2(taxable + vat);
+                return (
+                  <div key={dr.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div>
+                      <div className="font-bold text-[#0F172A]">
+                        {dr.draftNumber} · {dr.customerName}{' '}
+                        <span className="font-mono text-[#2450e6]">({dr.billCategory === 'PAN' ? 'PAN Bill 0%' : 'VAT 13%'})</span>
+                      </div>
+                      <div className="text-[#64748B] mt-0.5">
+                        {dr.items.map((i) => `${i.quantity}× ${i.description}`).join(', ')} · Updated {dr.updatedAt.slice(0, 10)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-[#0F172A] mr-2">Rs. {formatAccountingNPR(grand)}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingDraftId(dr.id);
+                          setDraftForm({
+                            billCategory: dr.billCategory,
+                            customerName: dr.customerName,
+                            customerPan: dr.customerPan || '',
+                            customerPhone: dr.customerPhone || '',
+                            description: dr.items[0]?.description || '',
+                            quantity: dr.items[0]?.quantity || 1,
+                            unitPrice: dr.items[0]?.unitPrice || 0,
+                            discountAmount: dr.discountAmount || 0,
+                            paymentMethod: dr.paymentMethod || 'Cash',
+                            notes: dr.notes || '',
+                          });
+                          setIsDraftModalOpen(true);
+                        }}
+                        className="px-2.5 py-1.5 rounded border border-[#CBD5E1] text-[#334155] font-semibold hover:bg-[#F8FAFC] cursor-pointer"
+                      >
+                        Resume
+                      </button>
+                      {onIssueDraftInvoice && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = onIssueDraftInvoice(dr);
+                            setNotification(res.message);
+                            setTimeout(() => setNotification(null), 4000);
+                          }}
+                          className="px-3 py-1.5 rounded bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold cursor-pointer"
+                        >
+                          Issue Final Bill
+                        </button>
+                      )}
+                      {onDeleteDraftInvoice && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteDraftInvoice(dr.id)}
+                          className="px-2.5 py-1.5 rounded border border-rose-200 text-rose-600 font-semibold hover:bg-rose-50 cursor-pointer"
+                        >
+                          Discard
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : billingSubTab === 'cbms_logs' ? (
         <CbmsCompliancePanel
           profile={profile}
           invoices={invoices}
@@ -1524,10 +1673,219 @@ export const BillingManagement: React.FC<BillingManagementProps> = ({
               gp.invoiceNumber === livePrintInvoice.invoiceNumber
           )}
           profile={profile}
+          templateConfig={templateConfig}
           onClose={() => setSelectedInvoiceForPrint(null)}
           onRecordPrint={onRecordInvoicePrint}
           onCreateCreditNote={onCreateCreditNote}
         />
+      )}
+
+      {/* MODAL: NEW / RESUME PAN BILL OR VAT DRAFT BILL */}
+      {isDraftModalOpen && onSaveDraftInvoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 backdrop-blur-[2px] p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full border border-[#E8EBF0] overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#ECEEF2] flex items-center justify-between">
+              <div>
+                <h4 className="font-bold text-sm text-[#111827]">
+                  {editingDraftId ? 'Resume Draft Bill' : 'Create PAN Bill (Non-VAT) or VAT Draft'}
+                </h4>
+                <p className="text-[11px] text-[#6B7280]">
+                  Save as Draft without consuming an IRD sequence number, or issue immediately.
+                </p>
+              </div>
+              <button type="button" onClick={() => setIsDraftModalOpen(false)}>
+                <X className="w-4 h-4 text-[#6B7280]" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDraftForm({ ...draftForm, billCategory: 'VAT' })}
+                  className={`py-2 rounded-lg border font-semibold cursor-pointer ${
+                    draftForm.billCategory === 'VAT'
+                      ? 'bg-[#2450e6] text-white border-[#2450e6]'
+                      : 'bg-white text-[#374151] border-[#D0D5DD]'
+                  }`}
+                >
+                  13% VAT Tax Invoice
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraftForm({ ...draftForm, billCategory: 'PAN' })}
+                  className={`py-2 rounded-lg border font-semibold cursor-pointer ${
+                    draftForm.billCategory === 'PAN'
+                      ? 'bg-[#2450e6] text-white border-[#2450e6]'
+                      : 'bg-white text-[#374151] border-[#D0D5DD]'
+                  }`}
+                >
+                  PAN Bill (Non-VAT 0%)
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1">Customer / Buyer Name *</label>
+                  <input
+                    value={draftForm.customerName}
+                    onChange={(e) => setDraftForm({ ...draftForm, customerName: e.target.value })}
+                    placeholder="e.g. Walk-in / Company Name"
+                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1">Buyer PAN (Optional)</label>
+                  <input
+                    value={draftForm.customerPan}
+                    onChange={(e) => setDraftForm({ ...draftForm, customerPan: e.target.value })}
+                    placeholder="9-digit PAN"
+                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg font-mono"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-[#374151] mb-1">Item / Service Description *</label>
+                <input
+                  value={draftForm.description}
+                  onChange={(e) => setDraftForm({ ...draftForm, description: e.target.value })}
+                  placeholder="e.g. Brake Pad Replacement / General Service"
+                  className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1">Qty</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={draftForm.quantity}
+                    onChange={(e) => setDraftForm({ ...draftForm, quantity: Math.max(1, Number(e.target.value) || 1) })}
+                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1">Unit Rate (Rs)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={draftForm.unitPrice || ''}
+                    onChange={(e) => setDraftForm({ ...draftForm, unitPrice: Math.max(0, Number(e.target.value) || 0) })}
+                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#374151] mb-1">Discount (Rs)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={draftForm.discountAmount || ''}
+                    onChange={(e) => setDraftForm({ ...draftForm, discountAmount: Math.max(0, Number(e.target.value) || 0) })}
+                    className="w-full px-3 py-2 border border-[#D0D5DD] rounded-lg tabular-nums"
+                  />
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex justify-between font-semibold">
+                <span>
+                  {draftForm.billCategory === 'PAN' ? 'Non-VAT Total (0% VAT)' : 'Total incl. 13% VAT'}
+                </span>
+                <span className="font-mono text-[#2450e6]">
+                  Rs.{' '}
+                  {formatAccountingNPR(
+                    round2(
+                      Math.max(0, draftForm.quantity * draftForm.unitPrice - draftForm.discountAmount) *
+                        (draftForm.billCategory === 'VAT' ? 1.13 : 1)
+                    )
+                  )}
+                </span>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setIsDraftModalOpen(false)}
+                  className="px-3.5 py-2 rounded-lg border border-[#D0D5DD] font-semibold text-[#374151]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!draftForm.customerName.trim() || !draftForm.description.trim() || draftForm.unitPrice <= 0) return;
+                    const nowIso = new Date().toISOString();
+                    const draft: DraftInvoice = {
+                      id: editingDraftId || generateUniqueId('DRF'),
+                      draftNumber: `DRF-${String(draftInvoices.length + 1).padStart(4, '0')}`,
+                      billCategory: draftForm.billCategory,
+                      customerName: draftForm.customerName.trim(),
+                      customerPan: draftForm.customerPan.trim() || undefined,
+                      customerPhone: draftForm.customerPhone.trim(),
+                      items: [
+                        {
+                          id: generateUniqueId('DI'),
+                          description: draftForm.description.trim(),
+                          quantity: draftForm.quantity,
+                          unitPrice: draftForm.unitPrice,
+                        },
+                      ],
+                      discountType: 'amount',
+                      discountValue: draftForm.discountAmount,
+                      paymentMethod: draftForm.paymentMethod,
+                      notes: draftForm.notes.trim() || undefined,
+                      createdBy: currentUserName || 'Billing Desk',
+                      createdAt: nowIso,
+                      updatedAt: nowIso,
+                    };
+                    onSaveDraftInvoice(draft);
+                    setIsDraftModalOpen(false);
+                    setBillingSubTab('drafts');
+                    setNotification(`Saved draft ${draft.draftNumber} without consuming an IRD invoice number.`);
+                    setTimeout(() => setNotification(null), 4000);
+                  }}
+                  className="px-4 py-2 rounded-lg border border-[#2450e6] text-[#2450e6] font-semibold hover:bg-blue-50 cursor-pointer"
+                >
+                  Save Draft
+                </button>
+                {onIssueDraftInvoice && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!draftForm.customerName.trim() || !draftForm.description.trim() || draftForm.unitPrice <= 0) return;
+                      const nowIso = new Date().toISOString();
+                      const draft: DraftInvoice = {
+                        id: editingDraftId || generateUniqueId('DRF'),
+                        draftNumber: `DRF-${String(draftInvoices.length + 1).padStart(4, '0')}`,
+                        billCategory: draftForm.billCategory,
+                        customerName: draftForm.customerName.trim(),
+                        customerPan: draftForm.customerPan.trim() || undefined,
+                        customerPhone: draftForm.customerPhone.trim(),
+                        items: [
+                          {
+                            id: generateUniqueId('DI'),
+                            description: draftForm.description.trim(),
+                            quantity: draftForm.quantity,
+                            unitPrice: draftForm.unitPrice,
+                          },
+                        ],
+                        discountType: 'amount',
+                        discountValue: draftForm.discountAmount,
+                        paymentMethod: draftForm.paymentMethod,
+                        notes: draftForm.notes.trim() || undefined,
+                        createdBy: currentUserName || 'Billing Desk',
+                        createdAt: nowIso,
+                        updatedAt: nowIso,
+                      };
+                      const res = onIssueDraftInvoice(draft);
+                      setIsDraftModalOpen(false);
+                      setNotification(res.message);
+                      setTimeout(() => setNotification(null), 4000);
+                    }}
+                    className="px-4 py-2 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-white font-semibold cursor-pointer"
+                  >
+                    Issue Now
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* MODAL 5: PICK UNBILLED JOB CARD TO GENERATE TAX INVOICE */}

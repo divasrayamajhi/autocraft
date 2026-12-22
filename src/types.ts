@@ -265,6 +265,11 @@ export interface SparePart {
     quantity: number;
     unitCost: number;
   }[];
+  // Stock Tracking (Quantity-only, Batch+Expiry FEFO, or Serial/IMEI) & Schedule 13 Excise
+  trackingMode?: 'quantity' | 'batch_expiry' | 'serial_imei';
+  warrantyMonths?: number;
+  exciseMode?: 'none' | 'percent' | 'per_unit';
+  exciseRate?: number; // % when exciseMode === 'percent', NPR/unit when 'per_unit'
   version?: number;
   lastModifiedBy?: string;
   lastModifiedByRole?: string;
@@ -592,6 +597,9 @@ export interface Invoice {
   totalVatAmount?: number; // 13%
   totalDiscount?: number;
   roundOff?: number;
+  billCategory?: 'VAT' | 'PAN'; // VAT = 13% VAT Tax Invoice, PAN = Non-VAT PAN Bill (0% VAT)
+  exciseAmount?: number; // Schedule 13 Excise Duty (added before 13% VAT)
+  customerTdsWithheld?: number; // Advance tax credit withheld by customer on receipt
   grandTotal: number; // In NPR
   
   paidAmount?: number;
@@ -658,9 +666,14 @@ export interface Invoice {
     quantity: number;
     unitPrice: number;
     taxableAmount: number;
+    exciseAmount?: number;
     vatRate: number;
     vatAmount: number;
     totalAmount: number;
+    batchNumber?: string;
+    expiryDate?: string;
+    serialNumbers?: string[];
+    warrantyEndDate?: string;
   }[];
   dueDate?: string;
   documentStatus?: DocumentLifecycleStatus;
@@ -756,6 +769,13 @@ export interface PurchaseOrder {
   vatReversalPeriod?: string; // Period in which 180 days (or agreed period) expired
   vatReversalAmount?: number;
   vatReversalPostedAt?: string;
+  // TDS Withholding & Excise Input Credit on Supplier Purchase Bills
+  tdsCategoryCode?: string;
+  tdsRatePct?: number;
+  tdsAmount?: number;
+  netPayableAfterTds?: number;
+  exciseAmount?: number;
+  isCapitalAssetBill?: boolean;
 }
 
 export interface InsuranceClaim {
@@ -1279,6 +1299,19 @@ export interface ImportCostingRecord {
   notes?: string;
 }
 
+export type InvoiceDesignerHeaderStyle =
+  | 'clean_lines'
+  | 'colour_bands'
+  | 'waves'
+  | 'curves'
+  | 'circles'
+  | 'dots'
+  | 'stripes'
+  | 'rounded_boxes';
+
+export type InvoiceDesignerFont = 'sans' | 'serif' | 'typewriter';
+export type InvoiceDesignerLogoSize = 'small' | 'medium' | 'large';
+
 export interface BillingTemplateConfig {
   headerTitle: string;
   footerNote: string;
@@ -1287,6 +1320,15 @@ export interface BillingTemplateConfig {
   termsText: string;
   paperSize: 'A4' | 'A5' | 'Thermal-80mm';
   posQuickPrintEnabled: boolean;
+  // 60-Layout Invoice Designer fields
+  layoutId?: string; // e.g. 'layout_01' .. 'layout_60'
+  headerStyle?: InvoiceDesignerHeaderStyle;
+  primaryColor?: string; // Hex e.g. '#2450e6'
+  accentColor?: string; // Hex e.g. '#0f172a'
+  logoSize?: InvoiceDesignerLogoSize;
+  logoDataUrl?: string;
+  fontFamily?: InvoiceDesignerFont;
+  updatedAt?: string;
 }
 
 // --- INVOICING & IRD TAX CBMS LOGS ---
@@ -1551,6 +1593,12 @@ export interface ExpenseRecord {
   currencyCode?: string;
   referenceNumber?: string;
   notes?: string;
+  // Supplier / Expense TDS Withholding
+  supplierVatRegistered?: boolean;
+  tdsCategoryCode?: string;
+  tdsRatePct?: number;
+  tdsAmount?: number;
+  netPayableAfterTds?: number;
   createdBy: string;
   createdAt: string;
 }
@@ -1630,7 +1678,7 @@ export type PurchaseBillPaymentMethod =
 // FIXED ASSETS & NEPAL INCOME TAX ACT 2058 SCHEDULE 2 (ANNEX 5) TYPES
 // ============================================================================
 
-export type FixedAssetTaxPool = 'A' | 'B' | 'C' | 'D';
+export type FixedAssetTaxPool = 'A' | 'B' | 'C' | 'D' | 'E';
 
 export type FixedAssetOrigin = 'owned_before_app' | 'bought_in_app';
 
@@ -1642,7 +1690,8 @@ export interface FixedAsset {
   id: string;
   assetCode: string;
   name: string;
-  taxPool: FixedAssetTaxPool; // A: 5%, B: 25%, C: 20%, D: 15%
+  taxPool: FixedAssetTaxPool; // A: 5%, B: 25%, C: 20%, D: 15%, E: Intangibles (SLM)
+  usefulLifeYears?: number; // For Pool E (Intangible assets)
   origin: FixedAssetOrigin;
   datePutToUseBs: string; // YYYY-MM-DD BS
   datePutToUseAd: string; // YYYY-MM-DD AD
@@ -1652,6 +1701,7 @@ export interface FixedAsset {
   priorDepreciation: number; // Depreciation charged until takeover (Rs)
   purchasePaidBy?: PurchaseBillPaymentMethod | 'Hire Purchase / Loan';
   purchaseFinancialAccountId?: string;
+  linkedPurchaseBillId?: string;
   bookDepMethod: FixedAssetBookDepMethod; // 'wdv' | 'straight_line'
   bookDepRatePct: number; // e.g. 25
   note?: string;
@@ -1659,6 +1709,8 @@ export interface FixedAsset {
   disposalDateBs?: string;
   disposalDateAd?: string;
   saleProceeds?: number;
+  disposalGainLoss?: number;
+  disposalJournalNumber?: string;
   disposalNote?: string;
   createdBy?: string;
   createdAt: string;
@@ -1685,6 +1737,9 @@ export interface PostedDepreciationRun {
   journalEntryNumber: string;
   postedBy: string;
   postedAt: string;
+  isReversed?: boolean;
+  reversalJournalNumber?: string;
+  reversedAt?: string;
 }
 
 // ============================================================================
@@ -1700,12 +1755,34 @@ export type LoanLenderCategory =
 export type LoanFacilityType =
   | 'Term loan (EMI)'
   | 'Hire purchase'
+  | 'Interest-only loan'
   | 'Overdraft / Working capital'
   | 'Loan from a person';
 
 export type LoanOrigin = 'received_in_app' | 'taken_before_app';
 
 export type LoanDisbursementTarget = 'our_account' | 'supplier_direct';
+
+export interface LoanRateChange {
+  id: string;
+  effectiveDateAd: string;
+  effectiveDateBs: string;
+  previousRatePct: number;
+  newRatePct: number;
+  note?: string;
+}
+
+export interface LoanExtraRepayment {
+  id: string;
+  dateAd: string;
+  dateBs: string;
+  amount: number;
+  financialAccountId?: string;
+  reference?: string;
+  journalEntryId?: string;
+  journalEntryNumber?: string;
+  note?: string;
+}
 
 export interface LoanInstallment {
   installmentNumber: number;
@@ -1752,6 +1829,8 @@ export interface LoanAccount {
   notes?: string;
   status: 'Active' | 'Closed';
   schedule: LoanInstallment[];
+  rateChanges?: LoanRateChange[];
+  extraRepayments?: LoanExtraRepayment[];
   disbursementJournalNumber?: string;
   createdBy?: string;
   createdAt: string;
@@ -1771,4 +1850,512 @@ export interface PostedLoanInterestRun {
   postedBy: string;
   postedAt: string;
 }
+
+// ============================================================================
+// ०१ DRAFT BILLS & PAN BILLING
+// ============================================================================
+
+export interface DraftInvoiceItem {
+  id: string;
+  partId?: string;
+  sku?: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  exciseMode?: 'none' | 'percent' | 'per_unit';
+  exciseRate?: number;
+  batchNumber?: string;
+  expiryDate?: string;
+  serialNumbers?: string[];
+}
+
+export interface DraftInvoice {
+  id: string;
+  draftNumber: string;
+  billCategory: 'VAT' | 'PAN';
+  customerId?: string;
+  customerName: string;
+  customerPhone: string;
+  customerPan?: string;
+  customerAddress?: string;
+  vehicleReg?: string;
+  paymentMethod: NepalPaymentMethod;
+  discountType: 'percent' | 'amount';
+  discountValue: number;
+  items: DraftInvoiceItem[];
+  notes?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ============================================================================
+// ०९ PAYROLL & SALARY TDS (NEPAL FY 2083/84)
+// ============================================================================
+
+export interface PayrollTaxSlab {
+  id: string;
+  maritalStatus: 'Single' | 'Married';
+  bandLabel: string;
+  upToAmount: number | null; // null = infinity (top bracket)
+  ratePct: number; // e.g. 1, 10, 20, 27, 29 (or 36/39 if amended)
+}
+
+export interface PayrollEmployee {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  designation: string;
+  department: string;
+  panNumber?: string;
+  phone?: string;
+  email?: string;
+  joinDateBs: string;
+  joinDateAd: string;
+  maritalStatus: 'Single' | 'Married';
+  isResidentWomanRebate: boolean; // 10% tax rebate on salary-only income
+  fundScheme: 'SSF' | 'PF_CIT' | 'NONE';
+  // SSF: 11% employee + 20% employer (waives 1% Social Security Tax)
+  employeePfPct?: number; // default 10%
+  employerPfPct?: number; // default 10%
+  monthlyCitAmount?: number; // Citizen Investment Trust deduction
+  basicSalary: number;
+  allowances: number;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankBranch?: string;
+  connectIpsId?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface PayrollPayslipLine {
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  designation: string;
+  panNumber?: string;
+  bankName?: string;
+  bankAccountNumber?: string;
+  basicSalary: number;
+  allowances: number;
+  bonus: number;
+  advanceDeduction: number;
+  grossEarnings: number;
+  ssfEmployee: number;
+  ssfEmployer: number;
+  pfEmployee: number;
+  pfEmployer: number;
+  citDeduction: number;
+  annualProjectedIncome: number;
+  annualTaxableIncome: number;
+  annualTaxBeforeRebate: number;
+  womanRebateAmount: number;
+  sstWaivedForSsf: boolean;
+  monthlySalaryTds: number;
+  monthlySst: number; // 1% social security tax (0 when SSF)
+  totalDeductions: number;
+  netPayable: number;
+}
+
+export interface PayrollRun {
+  id: string;
+  runNumber: string;
+  fiscalYear: string; // e.g. '2083/84'
+  bsMonthKey: string; // e.g. '2083-08'
+  bsMonthLabel: string; // e.g. 'Mangsir 2083'
+  runDateAd: string;
+  runDateBs: string;
+  monthIndexInFy: number; // 1 (Shrawan) .. 12 (Ashadh)
+  status: 'Draft' | 'Posted';
+  lines: PayrollPayslipLine[];
+  totalGross: number;
+  totalSsfEmployee?: number;
+  totalSsfEmployer: number;
+  totalPfEmployee?: number;
+  totalPfEmployer: number;
+  totalCit?: number;
+  totalTds: number;
+  totalSst: number;
+  totalNetPay: number;
+  paymentAccountId?: string;
+  journalEntryId?: string;
+  journalEntryNumber?: string;
+  tdsPushedToLedger?: boolean;
+  postedBy?: string;
+  postedAt?: string;
+  createdAt: string;
+}
+
+// ============================================================================
+// ०८ TDS (SUPPLIER, EXPENSE, SALARY & LOAN INTEREST) & ETDS
+// ============================================================================
+
+export interface TdsRateConfig {
+  code: string;
+  label: string;
+  section: string; // e.g. 'Sec 88', 'Sec 89'
+  vatRegisteredRatePct: number; // e.g. 1.5%
+  nonVatRatePct: number; // e.g. 15%
+  thresholdNpr: number; // e.g. 50000 for contract
+  revenueCode: string; // IRD ETDS revenue code e.g. '11111', '11122'
+}
+
+export interface TdsLedgerEntry {
+  id: string;
+  entryNumber: string;
+  dateAd: string;
+  dateBs: string;
+  bsMonthKey: string; // YYYY-MM BS
+  fiscalYear: string;
+  sourceType: 'Purchase Bill' | 'Expense' | 'Supplier Payment' | 'Payroll Salary' | 'Loan Interest';
+  sourceRefNumber: string;
+  partyName: string;
+  partyPan?: string;
+  partyVatRegistered: boolean;
+  tdsCategoryCode: string;
+  tdsCategoryLabel: string;
+  revenueCode: string;
+  grossPaymentAmount: number;
+  tdsRatePct: number;
+  tdsAmount: number;
+  netPaidToParty: number;
+  dueDateBs: string; // 25th of next BS month
+  status: 'Pending Deposit' | 'Deposited';
+  depositVoucherId?: string;
+  depositVoucherNo?: string;
+  depositedDateAd?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface TdsDepositVoucher {
+  id: string;
+  voucherNumber: string;
+  bsMonthKey: string;
+  fiscalYear: string;
+  depositDateAd: string;
+  depositDateBs: string;
+  irdReceiptNo: string;
+  revenueCode: string;
+  totalAmount: number;
+  entryIds: string[];
+  financialAccountId?: string;
+  journalEntryId?: string;
+  journalEntryNumber?: string;
+  recordedBy: string;
+  createdAt: string;
+}
+
+// ============================================================================
+// ०६ EXCISE DUTY (SCHEDULE 13 SELF-RELEASE)
+// ============================================================================
+
+export interface ExciseRateConfig {
+  id: string;
+  code: string;
+  productCategory: string;
+  hsnCode: string;
+  mode: 'percent' | 'per_unit';
+  rate: number; // % or NPR per unit
+  unit: string;
+  updatedAt: string;
+}
+
+export interface ExciseLedgerEntry {
+  id: string;
+  entryNumber: string;
+  dateAd: string;
+  dateBs: string;
+  bsMonthKey: string;
+  fiscalYear: string;
+  direction: 'Output (Sale)' | 'Input (Domestic Material)' | 'Input (Import Customs)';
+  refDocNumber: string;
+  partyName: string;
+  partyPan?: string;
+  itemName: string;
+  quantity: number;
+  unit: string;
+  baseValue: number;
+  exciseMode: 'percent' | 'per_unit';
+  exciseRate: number;
+  exciseAmount: number;
+  vatBaseAfterExcise: number;
+  createdAt: string;
+}
+
+export interface ExciseReturnFiling {
+  id: string;
+  bsMonthKey: string;
+  fiscalYear: string;
+  filedAt: string;
+  filedBy: string;
+  outputExcise: number;
+  inputExciseCredit: number;
+  openingCredit: number;
+  netPayable: number;
+  closingCreditCarryForward: number;
+  lastModifiedAfterFiling?: boolean;
+  modifiedAfterFilingAt?: string;
+}
+
+// ============================================================================
+// १० ADVANCE INCOME TAX (POUSH / CHAITRA / ASHADH)
+// ============================================================================
+
+export interface AdvanceTaxInstallment {
+  id: string;
+  fiscalYear: string;
+  instalmentTerm: 'Poush (40%)' | 'Chaitra (70%)' | 'Ashadh (100%)';
+  paymentDateAd: string;
+  paymentDateBs: string;
+  voucherNumber: string;
+  amount: number;
+  financialAccountId?: string;
+  journalEntryId?: string;
+  journalEntryNumber?: string;
+  notes?: string;
+  recordedBy: string;
+  createdAt: string;
+}
+
+export interface CustomerTdsCredit {
+  id: string;
+  fiscalYear: string;
+  dateAd: string;
+  dateBs: string;
+  customerName: string;
+  customerPan?: string;
+  invoiceNumber?: string;
+  tdsCertificateNo: string;
+  amount: number;
+  recordedBy: string;
+  createdAt: string;
+}
+
+// ============================================================================
+// ०४ & ०५ MANUFACTURING (BOM + PRODUCTION), FIFO, BATCHES/EXPIRY & SERIALS/IMEI
+// ============================================================================
+
+export interface BomMaterialItem {
+  partId: string;
+  sku: string;
+  partName: string;
+  quantityPerUnit: number;
+  unit: string;
+}
+
+export interface BillOfMaterial {
+  id: string;
+  bomCode: string;
+  finishedPartId: string;
+  finishedPartSku: string;
+  finishedPartName: string;
+  outputUnit: string;
+  materials: BomMaterialItem[];
+  overheadCostPerUnit: number;
+  notes?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ProductionRun {
+  id: string;
+  runNumber: string;
+  dateAd: string;
+  dateBs: string;
+  bomId: string;
+  bomCode: string;
+  finishedPartId: string;
+  finishedPartSku: string;
+  finishedPartName: string;
+  quantityProduced: number;
+  outputBatchNumber?: string;
+  outputExpiryDate?: string;
+  materialsConsumed: {
+    partId: string;
+    sku: string;
+    partName: string;
+    quantityUsed: number;
+    fifoUnitCost: number;
+    totalCost: number;
+    batchNumber?: string;
+  }[];
+  totalMaterialCost: number;
+  totalOverheadCost: number;
+  unitFinishedCost: number;
+  totalFinishedCost: number;
+  journalEntryId?: string;
+  journalEntryNumber?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface StockBatch {
+  id: string;
+  partId: string;
+  sku: string;
+  partName: string;
+  batchNumber: string;
+  mfgDate?: string;
+  expiryDate: string; // YYYY-MM-DD AD
+  expiryDateBs?: string;
+  supplierName: string;
+  sourceDocNumber: string;
+  receivedDateAd: string;
+  unitCost: number;
+  initialQty: number;
+  remainingQty: number;
+  status: 'Active' | 'Depleted' | 'Expired' | 'Written Off' | 'Returned to Supplier';
+  writeOffReason?: string;
+  allocations: {
+    id: string;
+    dateAd: string;
+    type: 'Sale' | 'Production' | 'Credit Note Return' | 'Write-Off' | 'Supplier Return';
+    refNumber: string;
+    partyName: string;
+    quantity: number;
+    reason?: string;
+  }[];
+  createdAt: string;
+}
+
+export interface SerialUnitMovement {
+  id: string;
+  dateAd: string;
+  type: 'Purchased' | 'Sold' | 'Returned (Credit Note)' | 'Warranty Claim' | 'Supplier Return';
+  refNumber: string;
+  partyName: string;
+  note?: string;
+}
+
+export interface SerialUnitRecord {
+  id: string;
+  serialNumber: string; // Unique IMEI or Serial #
+  partId: string;
+  sku: string;
+  partName: string;
+  supplierName: string;
+  purchaseDocNumber: string;
+  purchaseDateAd: string;
+  unitCost: number;
+  status: 'In Stock' | 'Sold' | 'Returned to Stock' | 'Returned to Supplier' | 'Scrapped';
+  customerName?: string;
+  saleInvoiceNumber?: string;
+  saleDateAd?: string;
+  warrantyMonths: number;
+  warrantyEndDateAd?: string;
+  movements: SerialUnitMovement[];
+  createdAt: string;
+}
+
+// ============================================================================
+// ०७, ११ & १२ OPENING BALANCES, VAT FILING LOCKS, YEAR-END & NFRS AUDIT REPORT
+// ============================================================================
+
+export interface OpeningBalanceLine {
+  id: string;
+  accountCode: string;
+  accountName: string;
+  accountType: 'Asset' | 'Liability' | 'Equity' | 'Customer AR' | 'Supplier AP' | 'VAT Credit Carry-Forward';
+  partyName?: string;
+  debit: number;
+  credit: number;
+  settledAmount?: number; // For customer/supplier opening balance receipts/payments
+  settlementHistory?: {
+    id: string;
+    dateAd: string;
+    amount: number;
+    financialAccountId?: string;
+    reference?: string;
+    isReversed?: boolean;
+    reversalReason?: string;
+  }[];
+}
+
+export interface OpeningBalancesState {
+  booksStartDateAd: string;
+  booksStartDateBs: string;
+  fiscalYear: string;
+  priorVatCreditCarryForward: number;
+  priorRetainedEarnings: number;
+  lines: OpeningBalanceLine[];
+  postedJournalNumber?: string;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface VatPeriodFiling {
+  id: string;
+  bsMonthKey: string; // e.g. '2083-08'
+  bsMonthLabel?: string;
+  fiscalYear: string;
+  filedOutputVat: number;
+  filedInputVat: number;
+  filedNetPayable: number;
+  submissionNumber?: string;
+  filedDateAd?: string;
+  filedDateBs?: string;
+  isLocked: boolean; // Blocks entering/changing/cancelling bills in this BS month
+  lockedAt?: string;
+  lockedBy?: string;
+  filedBy?: string;
+}
+
+export interface AuditReportConfig {
+  entityType: 'Private Limited Company' | 'Proprietorship Firm' | 'Partnership Firm';
+  reportingStandard: 'NFRS for SMEs' | 'Full NFRS' | 'NAS for Micro Entities';
+  corporateTaxRatePct: number;
+  accountingPolicies: string;
+  customNotes: string;
+  directorSignatoryName: string;
+  directorSignatoryTitle: string;
+  auditorFirmName: string;
+  auditorName: string;
+  auditorMembershipNo: string;
+  priorYearComparatives?: {
+    revenue: number;
+    cogs: number;
+    operatingExpenses: number;
+    netProfit: number;
+    totalAssets: number;
+    totalLiabilities: number;
+    totalEquity: number;
+    cashClosing: number;
+  };
+  updatedAt: string;
+}
+
+// ============================================================================
+// १४ UNIVERSAL DOCUMENTS VAULT & AUTOMATIC DAILY BACKUPS
+// ============================================================================
+
+export interface DocumentAttachment {
+  id: string;
+  title: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  entityType: 'Invoice' | 'Purchase Bill' | 'Expense' | 'Loan' | 'Fixed Asset' | 'Payroll' | 'Tax Filing' | 'General';
+  entityId: string;
+  entityRef: string;
+  dataUrl: string; // Base64 / data URL for scan/PDF/photo preview (size-guarded)
+  uploadedBy: string;
+  uploadedAt: string;
+  isTrashed?: boolean;
+  trashedAt?: string;
+}
+
+export interface AutoBackupSnapshot {
+  id: string;
+  backupDate: string; // YYYY-MM-DD
+  createdAt: string;
+  trigger: 'Auto Daily' | 'Manual';
+  recordCount: number;
+  documentCount: number;
+  sizeBytes: number;
+  notes?: string;
+}
+
 

@@ -95,6 +95,12 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       isActive:
         activeTab === 'fixed_assets' ||
         activeTab === 'loans' ||
+        activeTab === 'payroll' ||
+        activeTab === 'tax_compliance' ||
+        activeTab === 'manufacturing' ||
+        activeTab === 'year_end_audit' ||
+        activeTab === 'documents' ||
+        activeTab === 'invoice_designer' ||
         activeTab === 'accounting' ||
         activeTab === 'inventory' ||
         activeTab === 'reports' ||

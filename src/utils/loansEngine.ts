@@ -105,7 +105,10 @@ export const generateLoanSchedule = (params: GenerateScheduleParams): LoanInstal
     let principalPart: number;
     let emiAmt: number;
 
-    if (params.loanType === 'Overdraft / Working capital') {
+    if (
+      params.loanType === 'Overdraft / Working capital' ||
+      params.loanType === 'Interest-only loan'
+    ) {
       // Interest-only monthly servicing with bullet principal on final period
       principalPart = i === n - 1 ? balance : 0;
       emiAmt = round2(principalPart + interest);
@@ -516,4 +519,245 @@ export const buildLoanYearEndInterestJournalEntry = (
     totalAmount: totalInterest,
     lines,
   };
+};
+
+/**
+ * Applies an interest rate change to an existing loan, preserving all paid instalments
+ * and rebuilding all remaining unpaid instalments at the new annual rate.
+ */
+export const applyLoanRateChange = (
+  loan: LoanAccount,
+  newAnnualRatePct: number,
+  effectiveDateBs: string,
+  effectiveDateAd: string,
+  note?: string
+): LoanAccount => {
+  const paid = (loan.schedule || []).filter((i) => i.status === 'Paid');
+  const unpaid = (loan.schedule || []).filter((i) => i.status !== 'Paid');
+  if (unpaid.length === 0) {
+    return {
+      ...loan,
+      interestRateAnnualPct: newAnnualRatePct,
+      rateChanges: [
+        ...(loan.rateChanges || []),
+        {
+          id: generateUniqueId('LRC'),
+          effectiveDateBs,
+          effectiveDateAd,
+          previousRatePct: loan.interestRateAnnualPct,
+          newRatePct: newAnnualRatePct,
+          note,
+        },
+      ],
+    };
+  }
+
+  const remainingPrincipal = round2(unpaid.reduce((s, i) => s + (Number(i.principalComponent) || 0), 0));
+  const rebuilt = generateLoanSchedule({
+    principal: remainingPrincipal,
+    annualRatePct: newAnnualRatePct,
+    tenureMonths: unpaid.length,
+    firstInstallmentDueBs: unpaid[0].dueDateBs,
+    tdsRatePct: loan.tdsRatePct,
+    loanType: loan.loanType,
+  }).map((inst, idx) => ({
+    ...inst,
+    installmentNumber: paid.length + idx + 1,
+  }));
+
+  const newEmi = rebuilt[0]?.emiAmount || loan.monthlyEmi;
+
+  return {
+    ...loan,
+    interestRateAnnualPct: newAnnualRatePct,
+    monthlyEmi: newEmi,
+    schedule: [...paid, ...rebuilt],
+    rateChanges: [
+      ...(loan.rateChanges || []),
+      {
+        id: generateUniqueId('LRC'),
+        effectiveDateBs,
+        effectiveDateAd,
+        previousRatePct: loan.interestRateAnnualPct,
+        newRatePct: newAnnualRatePct,
+        note,
+      },
+    ],
+  };
+};
+
+/**
+ * Applies an extra lump-sum principal prepayment, rebuilds the remaining amortization schedule
+ * (reducing remaining instalments or EMI), and builds the corresponding GL payment journal entry.
+ */
+export const applyLoanExtraRepayment = (
+  loan: LoanAccount,
+  amount: number,
+  dateBs: string,
+  dateAd: string,
+  financialAccountId: string | undefined,
+  financialAccounts: FinancialAccount[],
+  existingEntriesCount: number,
+  createdBy: string,
+  note?: string
+): { updatedLoan: LoanAccount; journalEntry: GLJournalEntry | null } => {
+  const paid = (loan.schedule || []).filter((i) => i.status === 'Paid');
+  const unpaid = (loan.schedule || []).filter((i) => i.status !== 'Paid');
+  const remainingPrincipal = round2(unpaid.reduce((s, i) => s + (Number(i.principalComponent) || 0), 0));
+  const prepayAmount = round2(Math.min(remainingPrincipal, Math.max(0, Number(amount) || 0)));
+
+  if (prepayAmount <= 0) {
+    return { updatedLoan: loan, journalEntry: null };
+  }
+
+  const newRemaining = round2(Math.max(0, remainingPrincipal - prepayAmount));
+  let rebuilt: LoanInstallment[] = [];
+  if (newRemaining > 0.01 && unpaid.length > 0) {
+    rebuilt = generateLoanSchedule({
+      principal: newRemaining,
+      annualRatePct: loan.interestRateAnnualPct,
+      tenureMonths: unpaid.length,
+      firstInstallmentDueBs: unpaid[0].dueDateBs,
+      tdsRatePct: loan.tdsRatePct,
+      loanType: loan.loanType,
+    }).map((inst, idx) => ({
+      ...inst,
+      installmentNumber: paid.length + idx + 1,
+    }));
+  }
+
+  const ledger = resolveFinancialAccountLedger(financialAccountId, financialAccounts, 'Bank');
+  const seq = String(existingEntriesCount + 1).padStart(5, '0');
+  const entryDate = dateAd.slice(0, 10);
+
+  const journalEntry: GLJournalEntry = {
+    id: generateUniqueId('JV-LPRE'),
+    entryNumber: `LPRE-${entryDate.slice(0, 4)}-${seq}`,
+    date: entryDate,
+    sourceDocument: `${loan.loanNumber}-PREPAY`,
+    documentSource: 'manual_journal',
+    postingKey: makePostingKey('manual_journal', `LOAN-PREPAY-${loan.id}-${Date.now()}`),
+    voucherType: ledger.accountType === 'cash' ? 'Cash Payment' : 'Bank Payment',
+    financialAccountId: ledger.financialAccountId,
+    narration: `Extra principal prepayment on ${loan.loanNumber} (${loan.lenderName}) — Rs. ${formatNepaliDecimal(prepayAmount)}${note ? ` · ${note}` : ''}`,
+    createdBy,
+    totalAmount: prepayAmount,
+    lines: [
+      {
+        accountCode: newRemaining <= 0.01 ? '2210' : '2510',
+        accountName:
+          newRemaining <= 0.01
+            ? 'Short-Term Borrowings & Current Portion of Loans'
+            : 'Long-Term Borrowings & Term Loans',
+        debit: prepayAmount,
+        credit: 0,
+      },
+      {
+        accountCode: ledger.accountCode,
+        accountName: ledger.accountName,
+        debit: 0,
+        credit: prepayAmount,
+      },
+    ],
+  };
+
+  const updatedLoan: LoanAccount = {
+    ...loan,
+    status: newRemaining <= 0.01 ? 'Closed' : 'Active',
+    monthlyEmi: rebuilt[0]?.emiAmount || loan.monthlyEmi,
+    schedule: [...paid, ...rebuilt],
+    extraRepayments: [
+      ...(loan.extraRepayments || []),
+      {
+        id: generateUniqueId('LEX'),
+        dateBs,
+        dateAd: entryDate,
+        amount: prepayAmount,
+        financialAccountId: ledger.financialAccountId,
+        journalEntryId: journalEntry.id,
+        note,
+      },
+    ],
+  };
+
+  return { updatedLoan, journalEntry };
+};
+
+export const downloadLoansReportExcel = (
+  companyName: string,
+  panVatNumber: string,
+  loans: LoanAccount[],
+  fiscalYear: string
+): void => {
+  const esc = (v: string | number | undefined) =>
+    String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  const cell = (v: string | number, t: 'String' | 'Number' = 'String', s?: string) =>
+    `<Cell${s ? ` ss:StyleID="${s}"` : ''}><Data ss:Type="${t}">${esc(v)}</Data></Cell>`;
+
+  const summaryRows = loans
+    .map((loan) => {
+      const split = computeLoanNfrsSplit(loan);
+      return `<Row>
+        ${cell(loan.loanNumber)}
+        ${cell(loan.lenderName)}
+        ${cell(loan.loanType)}
+        ${cell(loan.receivedDateBs)}
+        ${cell(loan.interestRateAnnualPct, 'Number', 'num')}
+        ${cell(loan.loanAmount, 'Number', 'num')}
+        ${cell(split.totalPaidPrincipal, 'Number', 'num')}
+        ${cell(split.totalPaidInterest, 'Number', 'num')}
+        ${cell(split.totalPaidTds, 'Number', 'num')}
+        ${cell(split.currentPortionShortTerm, 'Number', 'num')}
+        ${cell(split.nonCurrentPortionLongTerm, 'Number', 'num')}
+        ${cell(split.outstandingPrincipal, 'Number', 'num')}
+        ${cell(loan.status)}
+      </Row>`;
+    })
+    .join('');
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Styles>
+    <Style ss:ID="title"><Font ss:Bold="1" ss:Size="13"/></Style>
+    <Style ss:ID="hdr"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#2450E6" ss:Pattern="Solid"/></Style>
+    <Style ss:ID="num"><NumberFormat ss:Format="#,##0.00"/></Style>
+  </Styles>
+  <Worksheet ss:Name="Loans NFRS Summary">
+    <Table>
+      <Row>${cell(`${companyName} — Loans & Borrowings Schedule (NFRS) — FY ${fiscalYear}`, 'String', 'title')}</Row>
+      <Row>${cell(`PAN/VAT: ${panVatNumber || 'N/A'}`)}</Row>
+      <Row/>
+      <Row>
+        ${cell('Loan #', 'String', 'hdr')}
+        ${cell('Lender', 'String', 'hdr')}
+        ${cell('Type', 'String', 'hdr')}
+        ${cell('Received (BS)', 'String', 'hdr')}
+        ${cell('Rate (%)', 'String', 'hdr')}
+        ${cell('Principal (Rs)', 'String', 'hdr')}
+        ${cell('Paid Principal', 'String', 'hdr')}
+        ${cell('Paid Interest', 'String', 'hdr')}
+        ${cell('TDS Withheld', 'String', 'hdr')}
+        ${cell('Short-Term <=12m', 'String', 'hdr')}
+        ${cell('Long-Term >12m', 'String', 'hdr')}
+        ${cell('Closing Principal', 'String', 'hdr')}
+        ${cell('Status', 'String', 'hdr')}
+      </Row>
+      ${summaryRows}
+    </Table>
+  </Worksheet>
+</Workbook>`;
+
+  const blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Loans_Report_${fiscalYear.replace(/[^0-9]/g, '_')}.xls`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 };

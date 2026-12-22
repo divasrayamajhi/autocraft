@@ -28,6 +28,7 @@ import {
   calculateMonthlyEmi,
   computeLoanNfrsSplit,
   computeYearEndLoanInterest,
+  downloadLoansReportExcel,
   generateLoanSchedule,
   getDefaultTdsRateForLender,
 } from '../../utils/loansEngine';
@@ -65,6 +66,21 @@ interface LoansModuleProps {
   ) => { success: boolean; message: string };
   onDeleteLoan?: (loanId: string) => void;
   onPostYearEndInterest: (fiscalYear: string) => { success: boolean; message: string };
+  onApplyRateChange?: (
+    loanId: string,
+    newRatePct: number,
+    effectiveDateBs: string,
+    effectiveDateAd: string,
+    note?: string
+  ) => { success: boolean; message: string };
+  onApplyExtraRepayment?: (
+    loanId: string,
+    amount: number,
+    dateBs: string,
+    dateAd: string,
+    financialAccountId?: string,
+    note?: string
+  ) => { success: boolean; message: string };
 }
 
 const VALID_SUBTABS: LoansSubTab[] = ['loans_list', 'year_end_interest'];
@@ -80,6 +96,7 @@ const LOAN_TYPE_DESCRIPTIONS: Record<LoanFacilityType, string> = {
   'Term loan (EMI)': 'Equal monthly instalments of principal and interest',
   'Hire purchase': 'Vehicle or equipment financed via fixed monthly instalments',
   'Overdraft / Working capital': 'Interest serviced monthly with revolving or bullet principal',
+  'Interest-only loan': 'Interest paid monthly with full principal due at maturity',
   'Loan from a person': 'Private, director or related-party loan with 15% interest TDS',
 };
 
@@ -95,6 +112,8 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
   onRecordInstallmentPayment,
   onDeleteLoan,
   onPostYearEndInterest,
+  onApplyRateChange,
+  onApplyExtraRepayment,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<LoansSubTab>(() =>
     externalSubTab && VALID_SUBTABS.includes(externalSubTab as LoansSubTab)
@@ -169,8 +188,19 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
   const [payAccountId, setPayAccountId] = useState('');
   const [payReference, setPayReference] = useState('');
 
+  // Change Interest Rate & Extra Principal Repayment Modals
+  const [rateChangeLoan, setRateChangeLoan] = useState<LoanAccount | null>(null);
+  const [newRateInput, setNewRateInput] = useState('');
+  const [rateNoteInput, setRateNoteInput] = useState('');
+  const [extraRepayLoan, setExtraRepayLoan] = useState<LoanAccount | null>(null);
+  const [extraAmountInput, setExtraAmountInput] = useState('');
+  const [extraAccountId, setExtraAccountId] = useState('');
+  const [extraNoteInput, setExtraNoteInput] = useState('');
+
   useEscapeKey(isAddModalOpen, () => setIsAddModalOpen(false));
   useEscapeKey(Boolean(payModal), () => setPayModal(null));
+  useEscapeKey(Boolean(rateChangeLoan), () => setRateChangeLoan(null));
+  useEscapeKey(Boolean(extraRepayLoan), () => setExtraRepayLoan(null));
 
   // Auto-calculate EMI live whenever amount, rate, tenure, or facility type changes (unless user manually overrode EMI)
   useEffect(() => {
@@ -440,14 +470,31 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={openAddLoanModal}
-          className="w-full sm:w-auto min-h-[42px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#2450e6] hover:bg-[#1d42c4] text-white transition whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add loan</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              downloadLoansReportExcel(
+                profile?.name || 'Business',
+                profile?.panVatNumber || '',
+                loans,
+                selectedFy
+              )
+            }
+            disabled={loans.length === 0}
+            className="min-h-[40px] px-3.5 py-2 rounded-lg border border-[#D0D5DD] bg-white hover:bg-[#F8F9FB] text-xs font-semibold text-[#374151] inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+          >
+            <span>Loans Report (.xls)</span>
+          </button>
+          <button
+            type="button"
+            onClick={openAddLoanModal}
+            className="w-full sm:w-auto min-h-[42px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#2450e6] hover:bg-[#1d42c4] text-white transition whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add loan</span>
+          </button>
+        </div>
       </div>
 
       {/* Sub-Tabs: Loans | Year-end interest */}
@@ -672,6 +719,33 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
                                 <ChevronDown className="w-3.5 h-3.5" />
                               )}
                             </button>
+                            {loan.status !== 'Closed' && onApplyRateChange && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRateChangeLoan(loan);
+                                  setNewRateInput(String(loan.interestRateAnnualPct));
+                                  setRateNoteInput('Bank base rate revision');
+                                }}
+                                className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-[#D0D5DD] bg-white hover:bg-[#F8F9FB] text-xs font-semibold text-[#374151] whitespace-nowrap cursor-pointer"
+                              >
+                                Rate %
+                              </button>
+                            )}
+                            {loan.status !== 'Closed' && onApplyExtraRepayment && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExtraRepayLoan(loan);
+                                  setExtraAmountInput('');
+                                  setExtraAccountId(loan.receivedFinancialAccountId || defaultBankAccount?.id || '');
+                                  setExtraNoteInput('Lump-sum principal prepayment');
+                                }}
+                                className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-[#D0D5DD] bg-white hover:bg-[#F8F9FB] text-xs font-semibold text-[#2450e6] whitespace-nowrap cursor-pointer"
+                              >
+                                Extra Repay
+                              </button>
+                            )}
                             {onDeleteLoan && split.paidCount === 0 && (
                               <button
                                 type="button"
@@ -1477,6 +1551,150 @@ export const LoansModule: React.FC<LoansModuleProps> = ({
                   className="min-h-[40px] px-4 rounded-lg bg-[#2450e6] hover:bg-[#1d42c4] text-xs font-semibold text-white cursor-pointer"
                 >
                   Post EMI payment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CHANGE INTEREST RATE MODAL */}
+      {rateChangeLoan && onApplyRateChange && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-[#E8EBF0] w-full max-w-md shadow-xl">
+            <div className="px-5 py-4 border-b border-[#E8EBF0] flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#111827]">
+                Change Interest Rate · {rateChangeLoan.lenderName}
+              </h3>
+              <button type="button" onClick={() => setRateChangeLoan(null)}>
+                <X className="w-4 h-4 text-[#6B7280]" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const rateVal = Number(newRateInput);
+                if (isNaN(rateVal) || rateVal < 0) return;
+                const todayAd = getTodayAd();
+                const res = onApplyRateChange(
+                  rateChangeLoan.id,
+                  rateVal,
+                  adToBs(todayAd).formatted,
+                  todayAd,
+                  rateNoteInput.trim() || undefined
+                );
+                setBanner({ tone: res.success ? 'success' : 'error', text: res.message });
+                setRateChangeLoan(null);
+              }}
+              className="p-5 space-y-3.5 text-xs"
+            >
+              <p className="text-[#6B7280]">
+                Current rate: <strong>{rateChangeLoan.interestRateAnnualPct}%</strong>. Rebuilds all remaining unpaid instalments from today forward while preserving paid history.
+              </p>
+              <div>
+                <label className="block font-semibold text-[#111827] mb-1">New Annual Interest Rate (%) *</label>
+                <input
+                  type="number"
+                  step="0.05"
+                  min="0"
+                  required
+                  value={newRateInput}
+                  onChange={(e) => setNewRateInput(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-[#D0D5DD] font-mono tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#111827] mb-1">Note</label>
+                <input
+                  value={rateNoteInput}
+                  onChange={(e) => setRateNoteInput(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-[#D0D5DD]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setRateChangeLoan(null)} className="px-4 py-2 rounded-lg border border-[#D0D5DD] font-semibold">
+                  Cancel
+                </button>
+                <button type="submit" className="px-4 py-2 rounded-lg bg-[#2450e6] text-white font-semibold">
+                  Apply New Rate
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EXTRA PRINCIPAL REPAYMENT MODAL */}
+      {extraRepayLoan && onApplyExtraRepayment && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-[#E8EBF0] w-full max-w-md shadow-xl">
+            <div className="px-5 py-4 border-b border-[#E8EBF0] flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#111827]">
+                Extra Principal Repayment · {extraRepayLoan.lenderName}
+              </h3>
+              <button type="button" onClick={() => setExtraRepayLoan(null)}>
+                <X className="w-4 h-4 text-[#6B7280]" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const amt = Number(extraAmountInput);
+                if (isNaN(amt) || amt <= 0) return;
+                const todayAd = getTodayAd();
+                const res = onApplyExtraRepayment(
+                  extraRepayLoan.id,
+                  amt,
+                  adToBs(todayAd).formatted,
+                  todayAd,
+                  extraAccountId || defaultBankAccount?.id,
+                  extraNoteInput.trim() || undefined
+                );
+                setBanner({ tone: res.success ? 'success' : 'error', text: res.message });
+                setExtraRepayLoan(null);
+              }}
+              className="p-5 space-y-3.5 text-xs"
+            >
+              <div>
+                <label className="block font-semibold text-[#111827] mb-1">Principal Prepayment Amount (Rs) *</label>
+                <input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  required
+                  value={extraAmountInput}
+                  onChange={(e) => setExtraAmountInput(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-[#D0D5DD] font-mono tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#111827] mb-1">Paid From Bank / Cash</label>
+                <select
+                  value={extraAccountId}
+                  onChange={(e) => setExtraAccountId(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-[#D0D5DD] bg-white"
+                >
+                  {activeFinancialAccounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.displayName} ({acc.glAccountCode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-[#111827] mb-1">Note</label>
+                <input
+                  value={extraNoteInput}
+                  onChange={(e) => setExtraNoteInput(e.target.value)}
+                  className="w-full h-10 px-3 rounded-lg border border-[#D0D5DD]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setExtraRepayLoan(null)} className="px-4 py-2 rounded-lg border border-[#D0D5DD] font-semibold">
+                  Cancel
+                </button>
+                <button type="submit" className="px-4 py-2 rounded-lg bg-[#2450e6] text-white font-semibold">
+                  Post Extra Repayment
                 </button>
               </div>
             </form>
