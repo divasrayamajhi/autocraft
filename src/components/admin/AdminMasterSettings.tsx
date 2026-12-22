@@ -30,9 +30,11 @@ import {
   Customer, 
   SparePart,
   UserRole,
+  BillingTemplateConfig,
   getDefaultPermissionsForRole
 } from '../../types';
 import { useEscapeKey } from '../../hooks/useKeyboardShortcuts';
+import { InvoiceDesignerModule } from '../billing/InvoiceDesignerModule';
 
 interface AdminMasterSettingsProps {
   profile: WorkshopProfile;
@@ -55,11 +57,21 @@ interface AdminMasterSettingsProps {
   onUpdatePriceBook: (priceBook: ServicePriceItem[]) => void;
   onUpdateBays: (bays: WorkshopBay[]) => void;
   onUpdateTechnicians: (technicians: Technician[]) => void;
+  showInvoiceDesigner?: boolean;
+  billingTemplateConfig?: BillingTemplateConfig;
+  onSaveBillingTemplateConfig?: (config: BillingTemplateConfig) => void;
 }
 
-type AdminSubTab = 'staff' | 'services' | 'bays' | 'technicians' | 'profile';
+type AdminSubTab = 'staff' | 'services' | 'bays' | 'technicians' | 'profile' | 'invoice_designer';
 
-const VALID_ADMIN_SUBTABS: AdminSubTab[] = ['staff', 'services', 'bays', 'technicians', 'profile'];
+const VALID_ADMIN_SUBTABS: AdminSubTab[] = [
+  'staff',
+  'services',
+  'bays',
+  'technicians',
+  'profile',
+  'invoice_designer',
+];
 
 export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
   profile,
@@ -75,29 +87,47 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
   onUpdateUsers,
   onUpdatePriceBook,
   onUpdateBays,
-  onUpdateTechnicians
+  onUpdateTechnicians,
+  showInvoiceDesigner = false,
+  billingTemplateConfig,
+  onSaveBillingTemplateConfig,
 }) => {
   const safeUsers = Array.isArray(users) ? users : [];
   const safePriceBook = Array.isArray(priceBook) ? priceBook : [];
   const safeBays = Array.isArray(bays) ? bays : [];
   const safeTechnicians = Array.isArray(technicians) ? technicians : [];
 
-  const [activeSubTab, setActiveSubTab] = useState<AdminSubTab>(() =>
-    externalSubTab && VALID_ADMIN_SUBTABS.includes(externalSubTab as AdminSubTab)
-      ? (externalSubTab as AdminSubTab)
-      : 'staff'
-  );
+  const [activeSubTab, setActiveSubTab] = useState<AdminSubTab>(() => {
+    if (
+      externalSubTab &&
+      VALID_ADMIN_SUBTABS.includes(externalSubTab as AdminSubTab) &&
+      (externalSubTab !== 'invoice_designer' || showInvoiceDesigner)
+    ) {
+      return externalSubTab as AdminSubTab;
+    }
+    return 'staff';
+  });
   const [profileForm, setProfileForm] = useState<WorkshopProfile>(profile);
   const [savedSuccess, setSavedSuccess] = useState<string | null>(null);
   const [viewReadOnly, setViewReadOnly] = useState(false);
 
   React.useEffect(() => {
-    if (externalSubTab && VALID_ADMIN_SUBTABS.includes(externalSubTab as AdminSubTab)) {
+    if (
+      externalSubTab &&
+      VALID_ADMIN_SUBTABS.includes(externalSubTab as AdminSubTab) &&
+      (externalSubTab !== 'invoice_designer' || showInvoiceDesigner)
+    ) {
       setActiveSubTab((prev) =>
         prev === externalSubTab ? prev : (externalSubTab as AdminSubTab)
       );
     }
-  }, [externalSubTab]);
+  }, [externalSubTab, showInvoiceDesigner]);
+
+  React.useEffect(() => {
+    if (!showInvoiceDesigner && activeSubTab === 'invoice_designer') {
+      setActiveSubTab('staff');
+    }
+  }, [showInvoiceDesigner, activeSubTab]);
 
   const handleSelectSubTab = (tab: AdminSubTab) => {
     setActiveSubTab(tab);
@@ -281,28 +311,61 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Compact Active Sub-Tab Heading */}
-      <div className="bg-[#FFFFFF] px-4 py-3 rounded-xl border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
-          {
-            (
-              {
-                staff: 'Staff & Roles (RBAC)',
-                services: 'Labor Price Book',
-                bays: 'Workshop Bays & Lifts',
-                technicians: 'Technician Master',
-                profile: 'Workshop Profile',
-              } as Record<AdminSubTab, string>
-            )[activeSubTab]
-          }
-        </h2>
+      {/* Compact Active Sub-Tab Heading + Sub-Tab Strip */}
+      <div className="bg-[#FFFFFF] rounded-xl border border-[#E2E8F0] overflow-hidden">
+        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-bold text-[#0F172A] tracking-tight">
+            {
+              (
+                {
+                  staff: 'Staff & Roles (RBAC)',
+                  services: 'Labor Price Book',
+                  bays: 'Workshop Bays & Lifts',
+                  technicians: 'Technician Master',
+                  profile: 'Workshop Profile',
+                  invoice_designer: 'Invoice Designer (60 Layouts)',
+                } as Record<AdminSubTab, string>
+              )[activeSubTab]
+            }
+          </h2>
 
-        {savedSuccess && (
-          <div className="bg-green-50 border border-green-200 text-[#16A34A] px-3 py-1.5 rounded-lg text-xs flex items-center space-x-2">
-            <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
-            <span className="font-semibold">{savedSuccess}</span>
-          </div>
-        )}
+          {savedSuccess && (
+            <div className="bg-green-50 border border-green-200 text-[#16A34A] px-3 py-1.5 rounded-lg text-xs flex items-center space-x-2">
+              <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="font-semibold">{savedSuccess}</span>
+            </div>
+          )}
+        </div>
+        <div className="px-4 border-t border-slate-100 flex items-center gap-4 overflow-x-auto">
+          {(
+            [
+              { id: 'staff', label: 'Staff & Roles' },
+              { id: 'services', label: 'Labor Price Book' },
+              { id: 'bays', label: 'Bays & Lifts' },
+              { id: 'technicians', label: 'Technicians' },
+              { id: 'profile', label: 'Workshop Profile' },
+              ...(showInvoiceDesigner
+                ? [{ id: 'invoice_designer' as AdminSubTab, label: 'Invoice Designer' }]
+                : []),
+            ] as { id: AdminSubTab; label: string }[]
+          ).map((tab) => {
+            const isActive = activeSubTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleSelectSubTab(tab.id)}
+                className={`py-2 text-xs font-medium border-b-2 transition whitespace-nowrap ${
+                  isActive
+                    ? 'border-[#2450e6] text-[#2450e6] font-semibold'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* SUBTAB 1: STAFF & USER ROLES (RBAC) — Modeled on Reference Image 1 */}
@@ -1019,6 +1082,19 @@ export const AdminMasterSettings: React.FC<AdminMasterSettingsProps> = ({
             </button>
           </div>
         </form>
+      )}
+
+      {/* SUBTAB 6: INVOICE DESIGNER (60 LAYOUTS) */}
+      {activeSubTab === 'invoice_designer' && showInvoiceDesigner && onSaveBillingTemplateConfig && (
+        <InvoiceDesignerModule
+          workshopProfile={profile}
+          templateConfig={billingTemplateConfig}
+          onSaveTemplateConfig={(cfg) => {
+            onSaveBillingTemplateConfig(cfg);
+            showNotification('Invoice template layout saved');
+          }}
+          embedded
+        />
       )}
 
       {/* MODAL: STAFF USER EDIT / CREATE EXTRA USER (ADMIN ONLY) */}

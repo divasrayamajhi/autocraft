@@ -396,13 +396,13 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+          <h2 className="text-lg font-bold text-[#111827] tracking-tight">
             Year-End Filing, NFRS Audit &amp; Opening Balances
-          </h1>
-          <p className="text-sm text-slate-600 mt-0.5">
+          </h2>
+          <p className="text-xs text-[#6B7280] mt-0.5 leading-snug">
             VAT Period Locks &amp; Recon · Annex 13 (&gt; Rs 1L) · Income Tax Computation · NFRS Statements &amp; Auditor Excel Pack
           </p>
         </div>
@@ -410,7 +410,7 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
           <select
             value={selectedFy}
             onChange={(e) => setSelectedFy(e.target.value)}
-            className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-medium"
+            className="h-9 px-2.5 border border-slate-300 rounded-lg text-xs bg-white font-medium"
           >
             {NEPAL_FISCAL_YEARS.map((fy) => (
               <option key={fy} value={fy}>FY {fy}</option>
@@ -429,23 +429,23 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
                 poolOpenings
               )
             }
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2450e6] text-white text-sm font-semibold hover:bg-[#1d42c4]"
+            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold hover:bg-[#1d42c4]"
           >
-            <FileSpreadsheet className="w-4 h-4" />
+            <FileSpreadsheet className="w-3.5 h-3.5" />
             Auditor Year-End Pack (.xls)
           </button>
         </div>
       </div>
 
       {banner && (
-        <div className="flex items-center justify-between px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm">
+        <div className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
           <span>{banner}</span>
-          <button onClick={() => setBanner(null)}><X className="w-4 h-4" /></button>
+          <button onClick={() => setBanner(null)}><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
 
       {/* Sub-Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+      <div className="flex items-center gap-1 border-b border-[#E8EBF0] overflow-x-auto">
         {(
           [
             { id: 'vat_filing', label: 'VAT Recon & Period Locks', icon: Lock },
@@ -460,11 +460,13 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors ${
-                active ? 'bg-[#2450e6] text-white' : 'text-slate-600 hover:bg-slate-100'
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
+                active
+                  ? 'border-[#2450e6] text-[#2450e6]'
+                  : 'border-transparent text-[#6B7280] hover:text-[#111827] hover:border-slate-300'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-3.5 h-3.5" />
               {t.label}
             </button>
           );
@@ -474,20 +476,20 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
       {/* ================= TAB 1: VAT RECON & PERIOD LOCKS ================= */}
       {activeTab === 'vat_filing' && (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+          <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 text-[11px] text-slate-600">
             Locking a filed Bikram Sambat month prevents issuing, modifying, or cancelling tax invoices in that period so filed IRD VAT returns always reconcile 100% with your books.
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="border-b border-slate-200 text-xs text-slate-600">
+            <table className="w-full text-xs">
+              <thead className="border-b border-slate-200 text-[11px] text-slate-600">
                 <tr>
-                  <th className="text-left px-4 py-3 font-semibold">BS Month</th>
-                  <th className="text-right px-3 py-3 font-semibold">Books Output VAT</th>
-                  <th className="text-right px-3 py-3 font-semibold">Books Input VAT</th>
-                  <th className="text-right px-3 py-3 font-semibold">Books Net VAT</th>
-                  <th className="text-right px-3 py-3 font-semibold">Filed Net VAT</th>
-                  <th className="text-right px-3 py-3 font-semibold">Variance</th>
-                  <th className="text-right px-4 py-3 font-semibold">Filing &amp; Lock</th>
+                  <th className="text-left px-3.5 py-2.5 font-semibold">BS Month</th>
+                  <th className="text-right px-3 py-2.5 font-semibold">Books Output VAT</th>
+                  <th className="text-right px-3 py-2.5 font-semibold">Books Input VAT</th>
+                  <th className="text-right px-3 py-2.5 font-semibold">Books Net VAT</th>
+                  <th className="text-right px-3 py-2.5 font-semibold">Filed Net VAT</th>
+                  <th className="text-right px-3 py-2.5 font-semibold">Variance</th>
+                  <th className="text-right px-3.5 py-2.5 font-semibold">Filing &amp; Lock</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -495,26 +497,26 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
                   const monthKey = `${row.bsYear}-${String(row.bsMonth).padStart(2, '0')}`;
                   return (
                     <tr key={monthKey} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-semibold text-slate-900">{row.monthLabel}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{formatNepaliDecimal(row.booksOutputVat)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{formatNepaliDecimal(row.booksInputVat)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums font-semibold">{formatNepaliDecimal(row.booksNetVat)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums">{row.isFiled ? formatNepaliDecimal(row.filedNetVat) : '—'}</td>
-                      <td className={`px-3 py-3 text-right tabular-nums font-semibold ${Math.abs(row.variance) > 0.5 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                      <td className="px-3.5 py-2.5 font-semibold text-slate-900">{row.monthLabel}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{formatNepaliDecimal(row.booksOutputVat)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{formatNepaliDecimal(row.booksInputVat)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{formatNepaliDecimal(row.booksNetVat)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{row.isFiled ? formatNepaliDecimal(row.filedNetVat) : '—'}</td>
+                      <td className={`px-3 py-2.5 text-right tabular-nums font-semibold ${Math.abs(row.variance) > 0.5 ? 'text-rose-600' : 'text-emerald-700'}`}>
                         {row.isFiled ? formatNepaliDecimal(row.variance) : '—'}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-3.5 py-2.5 text-right">
                         {!row.isFiled ? (
                           <button
                             onClick={() => handleMarkVatMonthFiled(row)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#2450e6] text-white font-semibold hover:bg-[#1d42c4]"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#2450e6] text-white text-[11px] font-semibold hover:bg-[#1d42c4]"
                           >
                             <Lock className="w-3 h-3" /> Mark Filed &amp; Lock
                           </button>
                         ) : (
                           <button
                             onClick={() => onToggleVatPeriodLock(monthKey, !row.isLocked)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold ${
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border text-[11px] font-semibold ${
                               row.isLocked
                                 ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
                                 : 'border-amber-300 bg-amber-50 text-amber-800'
@@ -536,11 +538,11 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
 
       {/* ================= TAB 2: ANNEX 13 & INCOME TAX ================= */}
       {activeTab === 'annex13_tax' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Income Tax Computation */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3.5">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">Income Tax Computation (FY {selectedFy})</h2>
+              <h3 className="text-sm font-bold text-slate-900">Income Tax Computation (FY {selectedFy})</h3>
               <button
                 onClick={handlePostTaxProvision}
                 disabled={incomeTax.estimatedTaxLiability <= 0}
@@ -551,27 +553,27 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-600 mb-1">Tax Rate (%)</label>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tax Rate (%)</label>
                 <input
                   type="number"
                   step="0.5"
                   value={configDraft.corporateTaxRatePct}
                   onChange={(e) => setConfigDraft({ ...configDraft, corporateTaxRatePct: Number(e.target.value) || 0 })}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg tabular-nums"
+                  className="h-9 w-full px-2.5 border border-slate-300 rounded-lg text-xs tabular-nums"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-600 mb-1">Non-Deductible Add-Backs (Rs)</label>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Non-Deductible Add-Backs (Rs)</label>
                 <input
                   type="number"
                   min={0}
                   value={nonDeductibleAddBacks}
                   onChange={(e) => setNonDeductibleAddBacks(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg tabular-nums"
+                  className="h-9 w-full px-2.5 border border-slate-300 rounded-lg text-xs tabular-nums"
                 />
               </div>
             </div>
-            <div className="divide-y divide-slate-100 text-sm">
+            <div className="divide-y divide-slate-100 text-xs">
               {[
                 { label: 'Accounting Profit Before Tax', val: incomeTax.accountingProfitBeforeTax },
                 { label: 'Add: Book Depreciation Disallowed', val: incomeTax.bookDepreciationAddBack },
@@ -586,7 +588,7 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
               ].map((row) => (
                 <div key={row.label} className={`py-2 flex justify-between ${row.bold ? 'font-bold' : ''}`}>
                   <span className="text-slate-700">{row.label}</span>
-                  <span className={`tabular-nums ${row.accent ? 'text-[#2450e6]' : 'text-slate-900'}`}>
+                  <span className={`font-mono tabular-nums ${row.accent ? 'text-[#2450e6]' : 'text-slate-900'}`}>
                     Rs. {formatNepaliDecimal(row.val)}
                   </span>
                 </div>
@@ -596,10 +598,10 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
 
           {/* Annex 13 Parties >= Rs 1 Lakh */}
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <h2 className="text-base font-bold text-slate-900">Annex 13 — Parties &gt;= Rs. 1,00,000</h2>
-                <p className="text-xs text-slate-500">Missing 9-digit PANs are flagged in red prior to IRD e-filing.</p>
+                <h3 className="text-sm font-bold text-slate-900">Annex 13 — Parties &gt;= Rs. 1,00,000</h3>
+                <p className="text-[11px] text-slate-500">Missing 9-digit PANs are flagged in red prior to IRD e-filing.</p>
               </div>
               <span className="text-xs font-semibold text-slate-600">{annex13.length} parties</span>
             </div>
@@ -646,10 +648,10 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
 
       {/* ================= TAB 3: NFRS AUDIT REPORT & PRE-AUDIT CHECKS ================= */}
       {activeTab === 'nfrs_audit' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Pre-Audit Checks */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
-            <h2 className="text-base font-bold text-slate-900 mb-3">Automated Pre-Audit Checks</h2>
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <h3 className="text-sm font-bold text-slate-900 mb-3">Automated Pre-Audit Checks</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {nfrsReport.preAuditChecks.map((chk) => (
                 <div
@@ -670,20 +672,20 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
                     )}
                     {chk.title}
                   </div>
-                  <div className="text-slate-600 mt-1">{chk.detail}</div>
+                  <div className="text-[11px] text-slate-600 mt-1">{chk.detail}</div>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Statement of Financial Position & Statement of Profit or Loss */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {[
               { title: `Statement of Financial Position (as at ${nfrsReport.endBs} BS)`, lines: nfrsReport.balanceSheet },
               { title: `Statement of Profit or Loss (FY ${nfrsReport.fiscalYear})`, lines: nfrsReport.profitAndLoss },
             ].map((stmt) => (
               <div key={stmt.title} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 text-sm font-bold text-slate-900">
+                <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-900">
                   {stmt.title}
                 </div>
                 <table className="w-full text-xs">
@@ -787,27 +789,27 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
 
       {/* ================= TAB 4: OPENING BALANCES & AUTO-REVERSING JVs ================= */}
       {activeTab === 'opening_balances' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Opening Balances */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-slate-900">Unified Opening Balances (Prior BS &amp; VAT Credit B/F)</h2>
-                <p className="text-xs text-slate-500">
+                <h3 className="text-sm font-bold text-slate-900">Unified Opening Balances (Prior BS &amp; VAT Credit B/F)</h3>
+                <p className="text-[11px] text-slate-500">
                   Enter opening Assets, Liabilities, Equity, old VAT credit carry-forward, and Customer/Supplier opening dues. Total Dr must equal Total Cr.
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleSaveOpeningBalances(false)}
-                  className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700"
+                  className="h-9 px-3 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700"
                 >
                   Save Draft
                 </button>
                 <button
                   onClick={() => handleSaveOpeningBalances(true)}
                   disabled={obDraft.lines.length === 0 || Math.abs(obTotals.diff) > 0.05}
-                  className="px-4 py-2 rounded-lg bg-[#2450e6] text-white text-xs font-semibold disabled:opacity-40"
+                  className="h-9 px-3.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold disabled:opacity-40"
                 >
                   Post Opening Balances JV
                 </button>
@@ -930,10 +932,10 @@ export const YearEndAuditModule: React.FC<YearEndAuditModuleProps> = ({
           </div>
 
           {/* Year-End Adjustment JV Templates with 1 Shrawan Auto-Reversal */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3.5">
             <div>
-              <h2 className="text-base font-bold text-slate-900">Year-End Adjustment JVs with 1 Shrawan Auto-Reversal</h2>
-              <p className="text-xs text-slate-500">
+              <h3 className="text-sm font-bold text-slate-900">Year-End Adjustment JVs with 1 Shrawan Auto-Reversal</h3>
+              <p className="text-[11px] text-slate-500">
                 Post Ashadh-end accruals or prepayments and automatically schedule their exact reversing journal on 1 Shrawan of the next fiscal year.
               </p>
             </div>

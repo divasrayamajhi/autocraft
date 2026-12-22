@@ -205,10 +205,75 @@ export const CORE_TENANT_MODULES: TenantModuleKey[] = ALL_TENANT_MODULES
   .filter((m) => m.category === 'core')
   .map((m) => m.key);
 
+export const NEW_SIX_MODULES: TenantModuleKey[] = [
+  'payroll',
+  'tax_compliance',
+  'manufacturing',
+  'year_end_audit',
+  'documents',
+  'invoice_designer',
+];
+
+// Any tenant record last saved before this rollout timestamp automatically receives the 6 new modules;
+// subsequent Developer Portal module edits after this timestamp are respected verbatim.
+const NEW_SIX_MODULES_ACTIVATION_CUTOFF_ISO = '2026-12-22T11:25:00.000Z';
+const DEMO_NEW_SIX_MIGRATION_KEY = 'autocraft_new6_modules_migrated_v1';
+const MIRROR_NEW_SIX_MIGRATION_KEY = 'autocraft_mirror_new6_migrated_v1';
+const DEV_CUSTOM_MODULES_TENANTS_KEY = 'autocraft_dev_custom_modules_tenants_v1';
+
 export const DEFAULT_ENABLED_MODULES: TenantModuleKey[] = ALL_TENANT_MODULES.map((m) => m.key);
-export const ONBOARDING_DEFAULT_MODULES: TenantModuleKey[] = ['jobcards', 'customers', 'inventory'];
+export const ONBOARDING_DEFAULT_MODULES: TenantModuleKey[] = [
+  'jobcards',
+  'customers',
+  'inventory',
+  ...NEW_SIX_MODULES,
+];
 
 const VALID_MODULE_KEY_SET = new Set<string>(DEFAULT_ENABLED_MODULES);
+
+function getDevCustomModuleSubdomains(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(DEV_CUSTOM_MODULES_TENANTS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map((s) => String(s).toLowerCase())) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function markTenantModulesCustomizedByDev(subdomain: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const next = getDevCustomModuleSubdomains();
+    next.add(subdomain.trim().toLowerCase());
+    window.localStorage.setItem(DEV_CUSTOM_MODULES_TENANTS_KEY, JSON.stringify(Array.from(next)));
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+function applyNewSixActivationIfLegacy(
+  subdomain: string,
+  rawModules: TenantModuleKey[],
+  updatedAtIso?: string
+): TenantModuleKey[] {
+  if (rawModules.length === 0) return [...DEFAULT_ENABLED_MODULES];
+  const explicitlyCustomized = getDevCustomModuleSubdomains().has(subdomain.trim().toLowerCase());
+  if (explicitlyCustomized) {
+    return enforceModuleDependencies(rawModules);
+  }
+  const hasAnyNewSix = NEW_SIX_MODULES.some((m) => rawModules.includes(m));
+  const wasTruncatedAtTen =
+    rawModules.length === 10 && rawModules[rawModules.length - 1] === 'tax_compliance';
+  const isLegacyRecord =
+    !updatedAtIso || updatedAtIso < NEW_SIX_MODULES_ACTIVATION_CUTOFF_ISO;
+  if (!hasAnyNewSix || wasTruncatedAtTen || isLegacyRecord) {
+    return enforceModuleDependencies([...rawModules, ...NEW_SIX_MODULES]);
+  }
+  return enforceModuleDependencies(rawModules);
+}
 
 /**
  * Enforces AutoCraft Pro module rules:
@@ -668,7 +733,25 @@ export function readLiveTenantsMirror(): TenantRecord[] {
       window.sessionStorage.getItem(LIVE_TENANTS_MIRROR_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as TenantRecord[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    const tenants = parsed as TenantRecord[];
+    if (window.localStorage.getItem(MIRROR_NEW_SIX_MIGRATION_KEY) !== '1') {
+      const upgraded = tenants.map((t) => ({
+        ...t,
+        enabledModules: enforceModuleDependencies([
+          ...(Array.isArray(t.enabledModules) ? t.enabledModules : []),
+          ...NEW_SIX_MODULES,
+        ]),
+      }));
+      writeLiveTenantsMirror(upgraded);
+      try {
+        window.localStorage.setItem(MIRROR_NEW_SIX_MIGRATION_KEY, '1');
+      } catch {
+        // Ignore storage restrictions
+      }
+      return upgraded;
+    }
+    return tenants;
   } catch {
     return [];
   }
@@ -1138,6 +1221,7 @@ function toIsoDate(ts: unknown): string {
 function normalizeTenantDoc(docId: string, data: Record<string, unknown>): TenantRecord {
   const subdomain = String(data.subdomain || docId);
   const validModuleSet = new Set<string>(DEFAULT_ENABLED_MODULES);
+  const updatedAtIso = toIsoDate(data.updatedAt);
   const rawModules = Array.isArray(data.enabledModules)
     ? data.enabledModules
         .map((m) => String(m))
@@ -1165,7 +1249,7 @@ function normalizeTenantDoc(docId: string, data: Record<string, unknown>): Tenan
     maxStaffUsers: Number(data.maxStaffUsers ?? 25),
     maintenanceMode: Boolean(data.maintenanceMode ?? false),
     maintenanceMessage: data.maintenanceMessage ? String(data.maintenanceMessage) : undefined,
-    enabledModules: rawModules.length > 0 ? enforceModuleDependencies(rawModules) : DEFAULT_ENABLED_MODULES,
+    enabledModules: applyNewSixActivationIfLegacy(subdomain, rawModules, updatedAtIso),
     notes: data.notes ? String(data.notes) : undefined,
     storageUsedBytes: Number(data.storageUsedBytes ?? 0),
     bandwidthUsedBytes: Number(data.bandwidthUsedBytes ?? 0),
@@ -1177,7 +1261,7 @@ function normalizeTenantDoc(docId: string, data: Record<string, unknown>): Tenan
     isActive: data.isActive !== false,
     ownerUid: String(data.ownerUid || `tenant_${subdomain}`),
     createdAt: toIsoDate(data.createdAt),
-    updatedAt: toIsoDate(data.updatedAt),
+    updatedAt: updatedAtIso,
   };
 }
 
@@ -1357,7 +1441,15 @@ function getDefaultDemoTenants(): TenantRecord[] {
       bandwidthQuotaGb: 50,
       maxStaffUsers: 10,
       maintenanceMode: false,
-      enabledModules: ['jobcards', 'customers', 'inventory', 'billing', 'accounting', 'analytics'],
+      enabledModules: [
+        'jobcards',
+        'customers',
+        'inventory',
+        'billing',
+        'accounting',
+        'analytics',
+        ...NEW_SIX_MODULES,
+      ],
       notes: 'Dedicated EV battery & high-voltage diagnostic workshop in Pokhara.',
       storageUsedBytes: Math.round(localStats.storageUsedBytes * 0.45),
       bandwidthUsedBytes: 28_940_000,
@@ -1401,11 +1493,33 @@ function readDemoTenants(): TenantRecord[] {
     if (raw === null) {
       const defaults = getDefaultDemoTenants();
       writeDemoTenants(defaults);
+      try {
+        window.localStorage.setItem(DEMO_NEW_SIX_MIGRATION_KEY, '1');
+      } catch {
+        // Ignore storage restrictions
+      }
       return defaults;
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      return parsed as TenantRecord[];
+      const tenants = parsed as TenantRecord[];
+      if (window.localStorage.getItem(DEMO_NEW_SIX_MIGRATION_KEY) !== '1') {
+        const upgraded = tenants.map((t) => ({
+          ...t,
+          enabledModules: enforceModuleDependencies([
+            ...(Array.isArray(t.enabledModules) ? t.enabledModules : []),
+            ...NEW_SIX_MODULES,
+          ]),
+        }));
+        writeDemoTenants(upgraded);
+        try {
+          window.localStorage.setItem(DEMO_NEW_SIX_MIGRATION_KEY, '1');
+        } catch {
+          // Ignore storage restrictions
+        }
+        return upgraded;
+      }
+      return tenants;
     }
   } catch {
     // Fallback to defaults only if storage is corrupted
@@ -2678,6 +2792,9 @@ export const apiClient = {
       const next: TenantRecord = {
         ...list[idx],
         ...updates,
+        ...(updates.enabledModules !== undefined
+          ? { enabledModules: enforceModuleDependencies(updates.enabledModules) }
+          : {}),
         updatedAt: new Date().toISOString(),
       };
       list[idx] = next;
@@ -2722,7 +2839,8 @@ export const apiClient = {
     if (updates.maintenanceMessage !== undefined)
       patch.maintenanceMessage = updates.maintenanceMessage.trim().slice(0, 240);
     if (updates.enabledModules !== undefined) {
-      patch.enabledModules = enforceModuleDependencies(updates.enabledModules).slice(0, 10);
+      markTenantModulesCustomizedByDev(cleanSub);
+      patch.enabledModules = enforceModuleDependencies(updates.enabledModules).slice(0, 30);
     }
     if (updates.notes !== undefined) patch.notes = updates.notes.trim().slice(0, 500);
     if (updates.isActive !== undefined) patch.isActive = Boolean(updates.isActive);

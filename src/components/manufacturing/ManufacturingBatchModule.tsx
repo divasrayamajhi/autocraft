@@ -578,38 +578,38 @@ export const ManufacturingBatchModule: React.FC<ManufacturingBatchModuleProps> =
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+          <h2 className="text-lg font-bold text-[#111827] tracking-tight">
             Manufacturing, Batches, Serials &amp; Barcodes
-          </h1>
-          <p className="text-sm text-slate-600 mt-0.5">
+          </h2>
+          <p className="text-xs text-[#6B7280] mt-0.5 leading-snug">
             FIFO COGS &amp; BOM Production · FEFO Expiry &amp; Recall Trace · Unique Serial/IMEI &amp; Warranty · A4/Thermal Barcode Studio
           </p>
         </div>
         <div className="text-right">
-          <div className="text-xs text-slate-500">Total Stock Value (FIFO)</div>
-          <div className="text-lg font-bold text-[#2450e6] tabular-nums">Rs. {formatNepaliDecimal(totalFifoStockValue)}</div>
+          <div className="text-[11px] font-medium text-slate-500">Total Stock Value (FIFO)</div>
+          <div className="text-base font-bold font-mono text-[#2450e6] tabular-nums">Rs. {formatNepaliDecimal(totalFifoStockValue)}</div>
         </div>
       </div>
 
       {banner && (
         <div
-          className={`flex items-center justify-between px-4 py-3 rounded-lg border text-sm ${
+          className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg border text-xs ${
             banner.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
               : 'bg-rose-50 border-rose-200 text-rose-900'
           }`}
         >
           <span>{banner.text}</span>
-          <button onClick={() => setBanner(null)}><X className="w-4 h-4" /></button>
+          <button onClick={() => setBanner(null)}><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
 
       {/* Sub-tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+      <div className="flex items-center gap-1 border-b border-[#E8EBF0] overflow-x-auto">
         {(
           [
             { id: 'production', label: `Manufacturing & BOM (${productionRuns.length})`, icon: Factory },
@@ -624,11 +624,13 @@ export const ManufacturingBatchModule: React.FC<ManufacturingBatchModuleProps> =
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors ${
-                active ? 'bg-[#2450e6] text-white' : 'text-slate-600 hover:bg-slate-100'
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
+                active
+                  ? 'border-[#2450e6] text-[#2450e6]'
+                  : 'border-transparent text-[#6B7280] hover:text-[#111827] hover:border-slate-300'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-3.5 h-3.5" />
               {t.label}
             </button>
           );
@@ -869,12 +871,12 @@ export const ManufacturingBatchModule: React.FC<ManufacturingBatchModuleProps> =
           {/* Expiry & Batch Register */}
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             {expiryReportRows.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">
+              <div className="p-8 text-center text-xs text-slate-500">
                 No batches expiring within {expiryWindowDays} days. Assign batch numbers &amp; expiry dates from purchase bills or existing stock to enforce FEFO and block expired sales.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                     <tr>
                       <th className="text-left px-4 py-3 font-semibold">Item &amp; Batch</th>
@@ -944,7 +946,7 @@ export const ManufacturingBatchModule: React.FC<ManufacturingBatchModuleProps> =
                 value={serialLookup}
                 onChange={(e) => setSerialLookup(e.target.value)}
                 placeholder="Scan or enter Serial # / IMEI to check supplier, buyer & warranty status…"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
+                className="h-9 w-full px-3 border border-slate-300 rounded-lg text-xs font-mono"
               />
             </div>
             <button
@@ -1020,12 +1022,12 @@ export const ManufacturingBatchModule: React.FC<ManufacturingBatchModuleProps> =
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             {serialUnits.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">
+              <div className="p-8 text-center text-xs text-slate-500">
                 No serialized units registered yet. Scan serial numbers / IMEIs on purchase intake to track unit-level warranty and prevent duplicate stock.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                     <tr>
                       <th className="text-left px-4 py-3 font-semibold">Serial / IMEI</th>
@@ -1091,10 +1093,10 @@ export const ManufacturingBatchModule: React.FC<ManufacturingBatchModuleProps> =
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             {parts.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">Add products in Inventory to generate &amp; print barcode labels.</div>
+              <div className="p-8 text-center text-xs text-slate-500">Add products in Inventory to generate &amp; print barcode labels.</div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                     <tr>
                       <th className="text-left px-4 py-3 font-semibold">Product</th>
@@ -1142,7 +1144,7 @@ export const ManufacturingBatchModule: React.FC<ManufacturingBatchModuleProps> =
               <h3 className="text-sm font-bold text-slate-900">Create Bill of Materials (BOM)</h3>
               <button onClick={() => setShowBomModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleSaveBomSubmit} className="p-5 space-y-3.5 text-sm max-h-[80vh] overflow-y-auto">
+            <form onSubmit={handleSaveBomSubmit} className="p-5 space-y-3 text-xs max-h-[80vh] overflow-y-auto">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">BOM Code</label>
@@ -1235,7 +1237,7 @@ export const ManufacturingBatchModule: React.FC<ManufacturingBatchModuleProps> =
               <h3 className="text-sm font-bold text-slate-900">Post Production Run (FIFO Costing)</h3>
               <button onClick={() => setShowRunModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleRunProductionSubmit} className="p-5 space-y-3.5 text-sm">
+            <form onSubmit={handleRunProductionSubmit} className="p-5 space-y-3 text-xs">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Bill of Materials *</label>
                 <select value={runForm.bomId} onChange={(e) => setRunForm({ ...runForm, bomId: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
@@ -1281,7 +1283,7 @@ export const ManufacturingBatchModule: React.FC<ManufacturingBatchModuleProps> =
               <h3 className="text-sm font-bold text-slate-900">Assign / Receive Stock Batch &amp; Expiry</h3>
               <button onClick={() => setShowBatchModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleCreateBatchSubmit} className="p-5 space-y-3.5 text-sm">
+            <form onSubmit={handleCreateBatchSubmit} className="p-5 space-y-3 text-xs">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Product *</label>
                 <select value={batchForm.partId} onChange={(e) => setBatchForm({ ...batchForm, partId: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
@@ -1331,7 +1333,7 @@ export const ManufacturingBatchModule: React.FC<ManufacturingBatchModuleProps> =
               <h3 className="text-sm font-bold text-slate-900">Write Off / Return Batch {writeOffTarget.batchNumber}</h3>
               <button onClick={() => setWriteOffTarget(null)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleWriteOffBatchSubmit} className="p-5 space-y-3.5 text-sm">
+            <form onSubmit={handleWriteOffBatchSubmit} className="p-5 space-y-3 text-xs">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Action</label>
                 <select value={writeOffForm.action} onChange={(e) => setWriteOffForm({ ...writeOffForm, action: e.target.value as 'Written Off' | 'Returned to Supplier' })} className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
@@ -1360,7 +1362,7 @@ export const ManufacturingBatchModule: React.FC<ManufacturingBatchModuleProps> =
               <h3 className="text-sm font-bold text-slate-900">Register Unique Serial / IMEI</h3>
               <button onClick={() => setShowSerialModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleSaveSerialSubmit} className="p-5 space-y-3.5 text-sm">
+            <form onSubmit={handleSaveSerialSubmit} className="p-5 space-y-3 text-xs">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Product *</label>
                 <select value={serialForm.partId} onChange={(e) => setSerialForm({ ...serialForm, partId: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">

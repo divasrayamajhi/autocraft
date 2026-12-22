@@ -30,7 +30,6 @@ import {
   Factory,
   FileCheck2,
   FolderLock,
-  Palette,
 } from 'lucide-react';
 import { UserRole, WorkshopProfile, UserAccount } from '../types';
 import {
@@ -191,9 +190,6 @@ export const MODULE_SUBTABS: Partial<Record<TabType, NavigationSubTabConfig[]>> 
     { id: 'vault', label: 'Document Vault' },
     { id: 'backups', label: 'Auto-Backups & Restore' },
   ],
-  invoice_designer: [
-    { id: 'designer', label: '60-Layout Designer' },
-  ],
   reports: [
     { id: 'finance', label: 'Finance & Accounting' },
     { id: 'sales', label: 'Sales' },
@@ -235,6 +231,7 @@ export const MODULE_SUBTABS: Partial<Record<TabType, NavigationSubTabConfig[]>> 
     { id: 'bays', label: 'Workshop Bays & Lifts' },
     { id: 'technicians', label: 'Technician Master' },
     { id: 'profile', label: 'Workshop Profile' },
+    { id: 'invoice_designer', label: 'Invoice Designer' },
   ],
 };
 
@@ -289,12 +286,14 @@ export const Navigation: React.FC<NavigationProps> = ({
 }) => {
   const [navSearch, setNavSearch] = useState('');
   const [expandedModule, setExpandedModule] = useState<TabType | null>(() => {
-    const normalized = activeTab === 'admin' ? 'admin_settings' : activeTab;
+    const normalized =
+      activeTab === 'admin' || activeTab === 'invoice_designer' ? 'admin_settings' : activeTab;
     return MODULE_SUBTABS[normalized]?.length ? normalized : null;
   });
 
   useEffect(() => {
-    const normalized = activeTab === 'admin' ? 'admin_settings' : activeTab;
+    const normalized =
+      activeTab === 'admin' || activeTab === 'invoice_designer' ? 'admin_settings' : activeTab;
     setExpandedModule(MODULE_SUBTABS[normalized]?.length ? normalized : null);
   }, [activeTab]);
 
@@ -418,13 +417,6 @@ export const Navigation: React.FC<NavigationProps> = ({
       allowedRoles: ['Admin', 'Cashier']
     },
     {
-      id: 'invoice_designer',
-      label: 'Invoice Designer',
-      group: 'Finance & Controls',
-      icon: Palette,
-      allowedRoles: ['Admin', 'Cashier']
-    },
-    {
       id: 'documents',
       label: 'Documents & Backups',
       group: 'System',
@@ -507,7 +499,6 @@ export const Navigation: React.FC<NavigationProps> = ({
     hasTenantModule(activeTenant, 'payroll') ||
     hasTenantModule(activeTenant, 'tax_compliance') ||
     hasTenantModule(activeTenant, 'year_end_audit') ||
-    hasTenantModule(activeTenant, 'invoice_designer') ||
     hasTenantModule(activeTenant, 'security_audit_vat') ||
     hasTenantModule(activeTenant, 'trade_reports') ||
     hasTenantModule(activeTenant, 'analytics');
@@ -567,7 +558,13 @@ export const Navigation: React.FC<NavigationProps> = ({
                 sub.id as 'finance' | 'sales' | 'purchase' | 'inventory' | 'service'
               )
             )
-          : rawSubTabs;
+          : itemId === 'admin_settings'
+            ? rawSubTabs.filter((sub) =>
+                sub.id === 'invoice_designer'
+                  ? hasTenantModule(activeTenant, 'invoice_designer')
+                  : true
+              )
+            : rawSubTabs;
     if (!trimmedSearch) return resolved;
     return resolved.filter((s) => s.label.toLowerCase().includes(trimmedSearch));
   };

@@ -170,20 +170,20 @@ export const DocumentsVaultModule: React.FC<DocumentsVaultModuleProps> = ({
   const activeCount = documents.filter((d) => !d.isTrashed).length;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Documents Vault &amp; Backups</h1>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <h2 className="text-lg font-bold text-[#111827] tracking-tight">Documents Vault &amp; Backups</h2>
+          <p className="text-xs text-[#6B7280] mt-0.5 leading-snug">
             Attach scans, PDFs &amp; photos to any bill, expense, loan or asset · Automatic daily backups &amp; 1-click full restore
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setShowAttachModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#2450e6] text-white text-sm font-semibold hover:bg-[#1d42c4]"
+            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold hover:bg-[#1d42c4]"
           >
-            <Paperclip className="w-4 h-4" />
+            <Paperclip className="w-3.5 h-3.5" />
             Attach Document
           </button>
         </div>
@@ -191,19 +191,19 @@ export const DocumentsVaultModule: React.FC<DocumentsVaultModuleProps> = ({
 
       {banner && (
         <div
-          className={`flex items-center justify-between px-4 py-3 rounded-lg border text-sm ${
+          className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg border text-xs ${
             banner.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
               : 'bg-rose-50 border-rose-200 text-rose-900'
           }`}
         >
           <span>{banner.text}</span>
-          <button onClick={() => setBanner(null)}><X className="w-4 h-4" /></button>
+          <button onClick={() => setBanner(null)}><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
 
       {/* Sub-tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+      <div className="flex items-center gap-1 border-b border-[#E8EBF0] overflow-x-auto">
         {(
           [
             { id: 'vault', label: `Documents Vault (${activeCount})`, icon: FolderArchive },
@@ -217,11 +217,13 @@ export const DocumentsVaultModule: React.FC<DocumentsVaultModuleProps> = ({
             <button
               key={t.id}
               onClick={() => setViewMode(t.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors ${
-                active ? 'bg-[#2450e6] text-white' : 'text-slate-600 hover:bg-slate-100'
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
+                active
+                  ? 'border-[#2450e6] text-[#2450e6]'
+                  : 'border-transparent text-[#6B7280] hover:text-[#111827] hover:border-slate-300'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-3.5 h-3.5" />
               {t.label}
             </button>
           );
@@ -260,7 +262,7 @@ export const DocumentsVaultModule: React.FC<DocumentsVaultModuleProps> = ({
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             {filteredDocs.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">
+              <div className="p-8 text-center text-xs text-slate-500">
                 {viewMode === 'trash'
                   ? 'Trash is empty.'
                   : 'No documents attached yet. Click Attach Document to store supplier bills, tax vouchers, loan agreements, or receipts.'}
@@ -292,7 +294,7 @@ export const DocumentsVaultModule: React.FC<DocumentsVaultModuleProps> = ({
                             </button>
                           </div>
                         ) : (
-                          <div className="font-semibold text-sm text-slate-900">{doc.title}</div>
+                          <div className="font-semibold text-xs text-slate-900">{doc.title}</div>
                         )}
                         <div className="text-xs text-slate-500 mt-0.5">
                           {doc.entityType} · Ref {doc.entityRef} · {doc.fileName} · {formatBytes(doc.sizeBytes)} · Uploaded by {doc.uploadedBy}
@@ -347,10 +349,10 @@ export const DocumentsVaultModule: React.FC<DocumentsVaultModuleProps> = ({
       {viewMode === 'backups' && (
         <div className="space-y-5">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <HardDrive className="w-5 h-5 text-[#2450e6]" />
-                <h2 className="text-base font-bold text-slate-900">Your Data, Your Computer (Full Backup &amp; Restore)</h2>
+                <HardDrive className="w-4 h-4 text-[#2450e6]" />
+                <h3 className="text-sm font-bold text-slate-900">Your Data, Your Computer (Full Backup &amp; Restore)</h3>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Automatic daily snapshots are taken locally on this device, and you can export or restore a complete portable JSON bundle containing every ledger, bill, payroll run, fixed asset, loan, and attached document.
@@ -361,21 +363,21 @@ export const DocumentsVaultModule: React.FC<DocumentsVaultModuleProps> = ({
                     onCreateManualBackup();
                     setBanner({ type: 'success', text: 'Created local backup snapshot.' });
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   <HardDrive className="w-3.5 h-3.5" />
                   Take Snapshot Now
                 </button>
                 <button
                   onClick={onExportFullBackupJson}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] text-white text-xs font-semibold hover:bg-[#1d42c4]"
+                  className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold hover:bg-[#1d42c4]"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Export Full Backup (.json)
                 </button>
                 <button
                   onClick={() => restoreInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#2450e6] text-[#2450e6] text-xs font-semibold hover:bg-blue-50"
+                  className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-[#2450e6] text-[#2450e6] text-xs font-semibold hover:bg-blue-50"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   Restore from Backup File
@@ -390,10 +392,10 @@ export const DocumentsVaultModule: React.FC<DocumentsVaultModuleProps> = ({
               </div>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <Cloud className="w-5 h-5 text-[#2450e6]" />
-                <h2 className="text-base font-bold text-slate-900">Cloud Sync &amp; Google Drive Backup</h2>
+                <Cloud className="w-4 h-4 text-[#2450e6]" />
+                <h3 className="text-sm font-bold text-slate-900">Cloud Sync &amp; Google Drive Backup</h3>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
                 All ERP data automatically persists to your secured cloud database in real time and snapshots daily in browser storage. Want scheduled exports directly into your personal Google Drive folder? Ask anytime to enable live Google Drive OAuth sync.
@@ -441,7 +443,7 @@ export const DocumentsVaultModule: React.FC<DocumentsVaultModuleProps> = ({
               <h3 className="text-sm font-bold text-slate-900">Attach Scan / PDF / Photo</h3>
               <button onClick={() => setShowAttachModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleAttachSubmit} className="p-5 space-y-3.5 text-sm">
+            <form onSubmit={handleAttachSubmit} className="p-5 space-y-3 text-xs">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Attach To</label>
                 <select value={attachForm.entityType} onChange={(e) => setAttachForm({ ...attachForm, entityType: e.target.value as DocumentAttachment['entityType'] })} className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">

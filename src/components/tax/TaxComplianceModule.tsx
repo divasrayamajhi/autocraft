@@ -473,20 +473,20 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
   const pendingTdsForDeposit = tdsEntries.filter((t) => t.status !== 'Deposited');
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">TDS, Excise &amp; Advance Tax</h1>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <h2 className="text-lg font-bold text-[#111827] tracking-tight">TDS, Excise &amp; Advance Tax</h2>
+          <p className="text-xs text-[#6B7280] mt-0.5 leading-snug">
             IRD monthly TDS &amp; ETDS (25th due date) · Schedule 13 Excise Duty · Advance Income Tax (Poush / Chaitra / Ashadh)
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <label className="text-xs font-semibold text-slate-500">Fiscal Year</label>
+          <label className="text-[11px] font-semibold text-slate-500">Fiscal Year</label>
           <select
             value={selectedFy}
             onChange={(e) => setSelectedFy(e.target.value)}
-            className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white font-medium"
+            className="h-9 px-2.5 border border-slate-300 rounded-lg text-xs bg-white font-medium"
           >
             {NEPAL_FISCAL_YEARS.map((fy) => (
               <option key={fy} value={fy}>
@@ -498,14 +498,14 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
       </div>
 
       {banner && (
-        <div className="flex items-center justify-between px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm">
+        <div className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
           <span>{banner}</span>
-          <button onClick={() => setBanner(null)}><X className="w-4 h-4" /></button>
+          <button onClick={() => setBanner(null)}><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
 
       {/* Sub-Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+      <div className="flex items-center gap-1 border-b border-[#E8EBF0] overflow-x-auto">
         {(
           [
             { id: 'tds', label: 'TDS & ETDS', icon: Receipt },
@@ -519,11 +519,13 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors ${
-                active ? 'bg-[#2450e6] text-white' : 'text-slate-600 hover:bg-slate-100'
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
+                active
+                  ? 'border-[#2450e6] text-[#2450e6]'
+                  : 'border-transparent text-[#6B7280] hover:text-[#111827] hover:border-slate-300'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-3.5 h-3.5" />
               {t.label}
             </button>
           );
@@ -532,34 +534,34 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
 
       {/* ================= TAB 1: TDS & ETDS ================= */}
       {activeTab === 'tds' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-xs text-slate-500">Total TDS Withheld</div>
-              <div className="text-lg font-bold text-slate-900 mt-1 tabular-nums">Rs. {formatNepaliDecimal(tdsKpis.total)}</div>
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">Total TDS Withheld</div>
+              <div className="text-base font-bold font-mono text-slate-900 mt-0.5 tabular-nums">Rs. {formatNepaliDecimal(tdsKpis.total)}</div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-xs text-slate-500">Pending Deposit (Due 25th)</div>
-              <div className="text-lg font-bold text-[#2450e6] mt-1 tabular-nums">Rs. {formatNepaliDecimal(tdsKpis.pending)}</div>
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">Pending Deposit (Due 25th)</div>
+              <div className="text-base font-bold font-mono text-[#2450e6] mt-0.5 tabular-nums">Rs. {formatNepaliDecimal(tdsKpis.pending)}</div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-xs text-slate-500">Overdue Past 25th</div>
-              <div className={`text-lg font-bold mt-1 tabular-nums ${tdsKpis.overdue > 0 ? 'text-rose-600' : 'text-slate-900'}`}>
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">Overdue Past 25th</div>
+              <div className={`text-base font-bold font-mono mt-0.5 tabular-nums ${tdsKpis.overdue > 0 ? 'text-rose-600' : 'text-slate-900'}`}>
                 Rs. {formatNepaliDecimal(tdsKpis.overdue)}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-xs text-slate-500">Deposited to IRD</div>
-              <div className="text-lg font-bold text-emerald-700 mt-1 tabular-nums">Rs. {formatNepaliDecimal(tdsKpis.deposited)}</div>
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">Deposited to IRD</div>
+              <div className="text-base font-bold font-mono text-emerald-700 mt-0.5 tabular-nums">Rs. {formatNepaliDecimal(tdsKpis.deposited)}</div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2">
               <select
                 value={tdsMonthFilter}
                 onChange={(e) => setTdsMonthFilter(e.target.value)}
-                className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                className="h-9 px-2.5 border border-slate-300 rounded-lg text-xs bg-white"
               >
                 <option value="ALL">All BS Months ({selectedFy})</option>
                 {FY_MONTH_ORDER.map((m) => {
@@ -577,7 +579,7 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
                   setEditableTdsRates(activeTdsRates);
                   setShowTdsRatesModal(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 Finance Act TDS Rates
@@ -586,7 +588,7 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={handleExportEtdsCsv}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <Download className="w-3.5 h-3.5" />
                 ETDS Sheet (CSV)
@@ -600,14 +602,14 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
                   setShowDepositModal(true);
                 }}
                 disabled={pendingTdsForDeposit.length === 0}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#2450e6] text-[#2450e6] bg-white text-xs font-semibold hover:bg-blue-50 disabled:opacity-40"
+                className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-[#2450e6] text-[#2450e6] bg-white text-xs font-semibold hover:bg-blue-50 disabled:opacity-40"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Record Deposit Voucher
               </button>
               <button
                 onClick={() => setShowTdsModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] text-white text-xs font-semibold hover:bg-[#1d42c4]"
+                className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold hover:bg-[#1d42c4]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Record TDS Entry
@@ -617,21 +619,21 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             {filteredTdsEntries.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">
+              <div className="p-8 text-center text-xs text-slate-500">
                 No TDS deductions recorded for this period yet. TDS from Supplier Purchase Bills, Expenses, Loans, and Monthly Payroll automatically populate here.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] text-slate-600">
                     <tr>
-                      <th className="text-left px-4 py-3 font-semibold">Date (BS) &amp; Ref</th>
-                      <th className="text-left px-3 py-3 font-semibold">Party / PAN</th>
-                      <th className="text-left px-3 py-3 font-semibold">TDS Heading &amp; Rev Code</th>
-                      <th className="text-right px-3 py-3 font-semibold">Gross</th>
-                      <th className="text-right px-3 py-3 font-semibold">Rate</th>
-                      <th className="text-right px-3 py-3 font-semibold">TDS</th>
-                      <th className="text-left px-4 py-3 font-semibold">Due 25th / Status</th>
+                      <th className="text-left px-3.5 py-2.5 font-semibold">Date (BS) &amp; Ref</th>
+                      <th className="text-left px-3 py-2.5 font-semibold">Party / PAN</th>
+                      <th className="text-left px-3 py-2.5 font-semibold">TDS Heading &amp; Rev Code</th>
+                      <th className="text-right px-3 py-2.5 font-semibold">Gross</th>
+                      <th className="text-right px-3 py-2.5 font-semibold">Rate</th>
+                      <th className="text-right px-3 py-2.5 font-semibold">TDS</th>
+                      <th className="text-left px-3.5 py-2.5 font-semibold">Due 25th / Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -639,28 +641,28 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
                       const overdue = isTdsDepositOverdue(entry.dueDateBs, entry.status);
                       return (
                         <tr key={entry.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-3 text-xs">
+                          <td className="px-3.5 py-2.5">
                             <div className="font-semibold text-slate-900">{entry.dateBs}</div>
-                            <div className="text-slate-500">{entry.sourceType} · {entry.sourceRefNumber}</div>
+                            <div className="text-[11px] text-slate-500">{entry.sourceType} · {entry.sourceRefNumber}</div>
                           </td>
-                          <td className="px-3 py-3 text-xs">
+                          <td className="px-3 py-2.5">
                             <div className="font-semibold text-slate-800">{entry.partyName}</div>
-                            <div className="text-slate-500">
+                            <div className="text-[11px] text-slate-500">
                               PAN: {entry.partyPan || 'Missing'} · {entry.partyVatRegistered ? 'VAT Reg' : 'Non-VAT'}
                             </div>
                           </td>
-                          <td className="px-3 py-3 text-xs">
+                          <td className="px-3 py-2.5">
                             <div className="text-slate-800">{entry.tdsCategoryLabel}</div>
-                            <div className="text-slate-400">Rev {entry.revenueCode}</div>
+                            <div className="text-[11px] text-slate-400">Rev {entry.revenueCode}</div>
                           </td>
-                          <td className="px-3 py-3 text-right tabular-nums text-slate-700">
+                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
                             {formatNepaliDecimal(entry.grossPaymentAmount)}
                           </td>
-                          <td className="px-3 py-3 text-right tabular-nums text-slate-600">{entry.tdsRatePct}%</td>
-                          <td className="px-3 py-3 text-right tabular-nums font-bold text-slate-900">
+                          <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{entry.tdsRatePct}%</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums font-bold text-slate-900">
                             Rs. {formatNepaliDecimal(entry.tdsAmount)}
                           </td>
-                          <td className="px-4 py-3 text-xs">
+                          <td className="px-3.5 py-2.5">
                             {entry.status === 'Deposited' ? (
                               <span className="text-emerald-700 font-semibold">
                                 Deposited · {entry.depositVoucherNo}
@@ -684,15 +686,15 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
 
       {/* ================= TAB 2: EXCISE DUTY (SCHEDULE 13) ================= */}
       {activeTab === 'excise' && (
-        <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div className="flex flex-wrap items-end gap-4">
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-col md:flex-row md:items-end justify-between gap-3">
+            <div className="flex flex-wrap items-end gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">BS Month</label>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">BS Month</label>
                 <select
                   value={selectedBsMonth}
                   onChange={(e) => setSelectedBsMonth(Number(e.target.value))}
-                  className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                  className="h-9 px-2.5 border border-slate-300 rounded-lg text-xs bg-white"
                 >
                   {FY_MONTH_ORDER.map((m) => (
                     <option key={m} value={m}>
@@ -702,13 +704,13 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Opening Credit B/F (Rs)</label>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Opening Credit B/F (Rs)</label>
                 <input
                   type="number"
                   min={0}
                   value={exciseOpeningCredit}
                   onChange={(e) => setExciseOpeningCredit(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-36 px-3 py-2 border border-slate-300 rounded-lg text-sm tabular-nums"
+                  className="h-9 w-36 px-2.5 border border-slate-300 rounded-lg text-xs tabular-nums"
                 />
               </div>
             </div>
@@ -718,28 +720,28 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
                   setEditableExciseRates(activeExciseRates);
                   setShowExciseRatesModal(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 Domestic Excise Rates
               </button>
               <button
                 onClick={handleExportExciseExcel}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 Export Excel
               </button>
               <button
                 onClick={handleMarkExciseFiled}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#2450e6] text-[#2450e6] text-xs font-semibold hover:bg-blue-50"
+                className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-[#2450e6] text-[#2450e6] text-xs font-semibold hover:bg-blue-50"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Mark Return Filed
               </button>
               <button
                 onClick={() => setShowExciseModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] text-white text-xs font-semibold hover:bg-[#1d42c4]"
+                className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold hover:bg-[#1d42c4]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Excise Entry
@@ -748,8 +750,8 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
           </div>
 
           {exciseSummary.modifiedAfterFiling && (
-            <div className="flex items-center gap-2.5 px-4 py-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-sm">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+            <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
               <span>
                 <strong>Modified After Filing:</strong> Excise entries for {activeBsMonthKey} changed after return ({exciseSummary.filing?.bsMonthKey}) was filed. Re-verify before revising with IRD.
               </span>
@@ -757,31 +759,31 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
           )}
 
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-xs text-slate-500">Output Excise (Sales)</div>
-              <div className="text-lg font-bold text-slate-900 mt-1 tabular-nums">Rs. {formatNepaliDecimal(exciseSummary.outputExcise)}</div>
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">Output Excise (Sales)</div>
+              <div className="text-base font-bold font-mono text-slate-900 mt-0.5 tabular-nums">Rs. {formatNepaliDecimal(exciseSummary.outputExcise)}</div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-xs text-slate-500">Input Credit (Dom + Import)</div>
-              <div className="text-lg font-bold text-emerald-700 mt-1 tabular-nums">Rs. {formatNepaliDecimal(exciseSummary.totalInputCredit)}</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">Input Credit (Dom + Import)</div>
+              <div className="text-base font-bold font-mono text-emerald-700 mt-0.5 tabular-nums">Rs. {formatNepaliDecimal(exciseSummary.totalInputCredit)}</div>
+              <div className="text-[10px] text-slate-400 mt-0.5">
                 Dom {formatNepaliDecimal(exciseSummary.domesticInputExcise)} · Imp {formatNepaliDecimal(exciseSummary.importInputExcise)}
               </div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-xs text-slate-500">Net Excise Payable</div>
-              <div className="text-lg font-bold text-[#2450e6] mt-1 tabular-nums">Rs. {formatNepaliDecimal(exciseSummary.netPayable)}</div>
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">Net Excise Payable</div>
+              <div className="text-base font-bold font-mono text-[#2450e6] mt-0.5 tabular-nums">Rs. {formatNepaliDecimal(exciseSummary.netPayable)}</div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-xs text-slate-500">Credit Carried Forward</div>
-              <div className="text-lg font-bold text-slate-800 mt-1 tabular-nums">Rs. {formatNepaliDecimal(exciseSummary.closingCreditCarryForward)}</div>
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">Credit Carried Forward</div>
+              <div className="text-base font-bold font-mono text-slate-800 mt-0.5 tabular-nums">Rs. {formatNepaliDecimal(exciseSummary.closingCreditCarryForward)}</div>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="text-xs text-slate-500">25th Return Due · Late Fee</div>
-              <div className={`text-sm font-bold mt-1 ${exciseSummary.isOverdue ? 'text-rose-600' : 'text-slate-900'}`}>
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-medium text-slate-500">25th Return Due · Late Fee</div>
+              <div className={`text-sm font-bold font-mono mt-0.5 ${exciseSummary.isOverdue ? 'text-rose-600' : 'text-slate-900'}`}>
                 {exciseSummary.dueDateBs} BS
               </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
+              <div className="text-[10px] text-slate-500 mt-0.5">
                 {exciseSummary.filing
                   ? `Filed ${(exciseSummary.filing.filedAt || '').slice(0, 10)}`
                   : exciseSummary.isOverdue
@@ -793,44 +795,44 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             {monthExciseEntries.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">
+              <div className="p-8 text-center text-xs text-slate-500">
                 No Schedule 13 Excise entries recorded for {activeBsMonthKey}. Apply percentage or fixed per-unit Excise before 13% VAT.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] text-slate-600">
                     <tr>
-                      <th className="text-left px-4 py-3 font-semibold">Date (BS) &amp; Doc</th>
-                      <th className="text-left px-3 py-3 font-semibold">Direction</th>
-                      <th className="text-left px-3 py-3 font-semibold">Product / Party</th>
-                      <th className="text-right px-3 py-3 font-semibold">Base Value</th>
-                      <th className="text-right px-3 py-3 font-semibold">Excise</th>
-                      <th className="text-right px-3 py-3 font-semibold">VAT Base</th>
-                      <th className="text-right px-4 py-3 font-semibold">VAT 13%</th>
+                      <th className="text-left px-3.5 py-2.5 font-semibold">Date (BS) &amp; Doc</th>
+                      <th className="text-left px-3 py-2.5 font-semibold">Direction</th>
+                      <th className="text-left px-3 py-2.5 font-semibold">Product / Party</th>
+                      <th className="text-right px-3 py-2.5 font-semibold">Base Value</th>
+                      <th className="text-right px-3 py-2.5 font-semibold">Excise</th>
+                      <th className="text-right px-3 py-2.5 font-semibold">VAT Base</th>
+                      <th className="text-right px-3.5 py-2.5 font-semibold">VAT 13%</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {monthExciseEntries.map((entry) => (
                       <tr key={entry.id}>
-                        <td className="px-4 py-3 text-xs">
+                        <td className="px-3.5 py-2.5">
                           <div className="font-semibold text-slate-900">{entry.dateBs}</div>
-                          <div className="text-slate-500">{entry.refDocNumber}</div>
+                          <div className="text-[11px] text-slate-500">{entry.refDocNumber}</div>
                         </td>
-                        <td className="px-3 py-3 text-xs font-medium text-slate-700">{entry.direction}</td>
-                        <td className="px-3 py-3 text-xs">
+                        <td className="px-3 py-2.5 font-medium text-slate-700">{entry.direction}</td>
+                        <td className="px-3 py-2.5">
                           <div className="font-semibold text-slate-800">{entry.itemName}</div>
-                          <div className="text-slate-500">{entry.partyName} · Qty {entry.quantity}</div>
+                          <div className="text-[11px] text-slate-500">{entry.partyName} · Qty {entry.quantity}</div>
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums">{formatNepaliDecimal(entry.baseValue)}</td>
-                        <td className="px-3 py-3 text-right tabular-nums font-bold text-[#2450e6]">
+                        <td className="px-3 py-2.5 text-right tabular-nums">{formatNepaliDecimal(entry.baseValue)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums font-bold text-[#2450e6]">
                           {formatNepaliDecimal(entry.exciseAmount)}
-                          <div className="text-[11px] font-normal text-slate-400">
+                          <div className="text-[10px] font-normal text-slate-400">
                             {entry.exciseMode === 'percent' ? `${entry.exciseRate}%` : `Rs.${entry.exciseRate}/unit`}
                           </div>
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums">{formatNepaliDecimal(entry.vatBaseAfterExcise)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{formatNepaliDecimal(round2(entry.vatBaseAfterExcise * 0.13))}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{formatNepaliDecimal(entry.vatBaseAfterExcise)}</td>
+                        <td className="px-3.5 py-2.5 text-right tabular-nums">{formatNepaliDecimal(round2(entry.vatBaseAfterExcise * 0.13))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -843,10 +845,10 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
 
       {/* ================= TAB 3: ADVANCE INCOME TAX ================= */}
       {activeTab === 'advance_tax' && (
-        <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                 Estimated Annual Profit (Rs) · GL: {formatNepaliDecimal(glEstimatedProfit)}
               </label>
               <input
@@ -854,36 +856,36 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
                 placeholder={String(glEstimatedProfit)}
                 value={manualEstimatedProfit}
                 onChange={(e) => setManualEstimatedProfit(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm tabular-nums"
+                className="h-9 w-full px-2.5 border border-slate-300 rounded-lg text-xs tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Applicable Income Tax Rate (%)</label>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Applicable Income Tax Rate (%)</label>
               <input
                 type="number"
                 step="0.5"
                 value={corporateTaxRatePct}
                 onChange={(e) => setCorporateTaxRatePct(Math.max(0, Number(e.target.value) || 0))}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm tabular-nums"
+                className="h-9 w-full px-2.5 border border-slate-300 rounded-lg text-xs tabular-nums"
               />
             </div>
             <div>
-              <div className="text-xs font-semibold text-slate-500">Estimated Annual Tax</div>
-              <div className="text-xl font-bold text-[#2450e6] tabular-nums mt-1">
+              <div className="text-[11px] font-semibold text-slate-500">Estimated Annual Tax</div>
+              <div className="text-base font-bold font-mono text-[#2450e6] tabular-nums mt-0.5">
                 Rs. {formatNepaliDecimal(totalEstimatedAnnualTax)}
               </div>
             </div>
             <div className="flex flex-wrap justify-end gap-2">
               <button
                 onClick={() => setShowCustTdsModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Customer TDS Credit
               </button>
               <button
                 onClick={() => setShowAdvTaxModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2450e6] text-white text-xs font-semibold hover:bg-[#1d42c4]"
+                className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#2450e6] text-white text-xs font-semibold hover:bg-[#1d42c4]"
               >
                 <CalendarClock className="w-3.5 h-3.5" />
                 Record Instalment
@@ -892,30 +894,30 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
+            <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
               Nepal Income Tax Act Sec 94 — Advance Tax Instalment Schedule (FY {selectedFy})
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="border-b border-slate-200 text-xs text-slate-600">
+              <table className="w-full text-xs">
+                <thead className="border-b border-slate-200 text-[11px] text-slate-600">
                   <tr>
-                    <th className="text-left px-4 py-3 font-semibold">Instalment</th>
-                    <th className="text-left px-3 py-3 font-semibold">Due Date (BS)</th>
-                    <th className="text-right px-3 py-3 font-semibold">Cumulative Required</th>
-                    <th className="text-right px-3 py-3 font-semibold">Paid This Term</th>
-                    <th className="text-right px-3 py-3 font-semibold">Cum. Paid + TDS Credits</th>
-                    <th className="text-right px-4 py-3 font-semibold">Balance Payable</th>
+                    <th className="text-left px-3.5 py-2.5 font-semibold">Instalment</th>
+                    <th className="text-left px-3 py-2.5 font-semibold">Due Date (BS)</th>
+                    <th className="text-right px-3 py-2.5 font-semibold">Cumulative Required</th>
+                    <th className="text-right px-3 py-2.5 font-semibold">Paid This Term</th>
+                    <th className="text-right px-3 py-2.5 font-semibold">Cum. Paid + TDS Credits</th>
+                    <th className="text-right px-3.5 py-2.5 font-semibold">Balance Payable</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {advanceSchedule.map((row) => (
                     <tr key={row.term}>
-                      <td className="px-4 py-3 font-semibold text-slate-900">{row.term}</td>
-                      <td className="px-3 py-3 text-xs text-slate-600">{row.dueBs} BS</td>
-                      <td className="px-3 py-3 text-right tabular-nums">Rs. {formatNepaliDecimal(row.cumRequired)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums text-emerald-700">Rs. {formatNepaliDecimal(row.termPaid)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums text-slate-700">Rs. {formatNepaliDecimal(row.cumPaid)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums font-bold text-[#2450e6]">
+                      <td className="px-3.5 py-2.5 font-semibold text-slate-900">{row.term}</td>
+                      <td className="px-3 py-2.5 text-slate-600">{row.dueBs} BS</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">Rs. {formatNepaliDecimal(row.cumRequired)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700">Rs. {formatNepaliDecimal(row.termPaid)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">Rs. {formatNepaliDecimal(row.cumPaid)}</td>
+                      <td className="px-3.5 py-2.5 text-right tabular-nums font-bold text-[#2450e6]">
                         Rs. {formatNepaliDecimal(row.balanceDue)}
                       </td>
                     </tr>
@@ -927,16 +929,16 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <h3 className="text-sm font-bold text-slate-900 mb-3">Recorded Advance Tax Vouchers ({fyAdvancePayments.length})</h3>
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide mb-2.5">Recorded Advance Tax Vouchers ({fyAdvancePayments.length})</h3>
               {fyAdvancePayments.length === 0 ? (
                 <p className="text-xs text-slate-500">No instalments recorded for FY {selectedFy} yet.</p>
               ) : (
                 <div className="divide-y divide-slate-100 text-xs">
                   {fyAdvancePayments.map((p) => (
-                    <div key={p.id} className="py-2.5 flex items-center justify-between">
+                    <div key={p.id} className="py-2 flex items-center justify-between">
                       <div>
                         <div className="font-semibold text-slate-800">{p.instalmentTerm} · {p.voucherNumber}</div>
-                        <div className="text-slate-500">{p.paymentDateBs} BS {p.journalEntryNumber ? `· GL ${p.journalEntryNumber}` : ''}</div>
+                        <div className="text-[11px] text-slate-500">{p.paymentDateBs} BS {p.journalEntryNumber ? `· GL ${p.journalEntryNumber}` : ''}</div>
                       </div>
                       <span className="font-bold tabular-nums text-slate-900">Rs. {formatNepaliDecimal(p.amount)}</span>
                     </div>
@@ -946,7 +948,7 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
             </div>
 
             <div className="bg-white border border-slate-200 rounded-xl p-4">
-              <h3 className="text-sm font-bold text-slate-900 mb-3">
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide mb-2.5">
                 Customer-Withheld TDS Credits ({fyCustomerTdsCredits.length} · Total Rs. {formatNepaliDecimal(totalCustTdsCredit)})
               </h3>
               {fyCustomerTdsCredits.length === 0 ? (
@@ -954,10 +956,10 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
               ) : (
                 <div className="divide-y divide-slate-100 text-xs">
                   {fyCustomerTdsCredits.map((c) => (
-                    <div key={c.id} className="py-2.5 flex items-center justify-between">
+                    <div key={c.id} className="py-2 flex items-center justify-between">
                       <div>
                         <div className="font-semibold text-slate-800">{c.customerName}</div>
-                        <div className="text-slate-500">Cert #{c.tdsCertificateNo} · {c.dateBs} BS</div>
+                        <div className="text-[11px] text-slate-500">Cert #{c.tdsCertificateNo} · {c.dateBs} BS</div>
                       </div>
                       <span className="font-bold tabular-nums text-emerald-700">Rs. {formatNepaliDecimal(c.amount)}</span>
                     </div>
@@ -977,7 +979,7 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
               <h3 className="text-sm font-bold text-slate-900">Record TDS Deduction (Credit Bill / Expense / Supplier)</h3>
               <button onClick={() => setShowTdsModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleCreateTdsEntry} className="p-5 space-y-3.5 text-sm">
+            <form onSubmit={handleCreateTdsEntry} className="p-5 space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Party Name *</label>
@@ -1059,7 +1061,7 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
               <h3 className="text-sm font-bold text-slate-900">Record IRD TDS Deposit Voucher &amp; Post GL</h3>
               <button onClick={() => setShowDepositModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleRecordDepositSubmit} className="p-5 space-y-3.5 text-sm">
+            <form onSubmit={handleRecordDepositSubmit} className="p-5 space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">IRD EBP / Bank Receipt # *</label>
@@ -1172,7 +1174,7 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
               <h3 className="text-sm font-bold text-slate-900">Record Schedule 13 Excise Entry</h3>
               <button onClick={() => setShowExciseModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleCreateExciseEntry} className="p-5 space-y-3.5 text-sm">
+            <form onSubmit={handleCreateExciseEntry} className="p-5 space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Direction</label>
@@ -1309,7 +1311,7 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
               <h3 className="text-sm font-bold text-slate-900">Record Advance Income Tax Instalment</h3>
               <button onClick={() => setShowAdvTaxModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleRecordAdvanceTaxSubmit} className="p-5 space-y-3.5 text-sm">
+            <form onSubmit={handleRecordAdvanceTaxSubmit} className="p-5 space-y-3 text-xs">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Instalment Term</label>
                 <select value={advTaxForm.instalmentTerm} onChange={(e) => setAdvTaxForm({ ...advTaxForm, instalmentTerm: e.target.value as AdvanceTaxInstallment['instalmentTerm'] })} className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
@@ -1357,7 +1359,7 @@ export const TaxComplianceModule: React.FC<TaxComplianceModuleProps> = ({
               <h3 className="text-sm font-bold text-slate-900">Record Customer-Withheld TDS Credit</h3>
               <button onClick={() => setShowCustTdsModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleAddCustomerTdsSubmit} className="p-5 space-y-3.5 text-sm">
+            <form onSubmit={handleAddCustomerTdsSubmit} className="p-5 space-y-3 text-xs">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Customer Name *</label>
                 <input required value={custTdsForm.customerName} onChange={(e) => setCustTdsForm({ ...custTdsForm, customerName: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />

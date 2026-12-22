@@ -69,7 +69,6 @@ import { TaxComplianceModule, TaxComplianceSubTab } from './components/tax/TaxCo
 import { ManufacturingBatchModule, ManufacturingSubTab } from './components/manufacturing/ManufacturingBatchModule';
 import { YearEndAuditModule, YearEndSubTab } from './components/yearEnd/YearEndAuditModule';
 import { DocumentsVaultModule } from './components/documents/DocumentsVaultModule';
-import { InvoiceDesignerModule } from './components/billing/InvoiceDesignerModule';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { ReportsModule } from './components/reports/ReportsModule';
 import type { ReportCategory } from './reports/types';
@@ -6471,7 +6470,7 @@ export default function App() {
 
   // Automatic silent daily local backup snapshot (Your Data, Your Computer)
   useEffect(() => {
-    if (surfaceMode !== 'workspace') return;
+    if (surfaceMode !== 'tenant_workspace') return;
     const todayStr = new Date().toISOString().slice(0, 10);
     const existingSnaps = db.autoBackupSnapshots || [];
     const hasTodayAuto = existingSnaps.some(
@@ -7390,15 +7389,6 @@ export default function App() {
             />
           )}
 
-          {/* TAB 8ID: 60-Layout Invoice Designer */}
-          {activeTab === 'invoice_designer' && hasTenantModule(activeTenant, 'invoice_designer') && (
-            <InvoiceDesignerModule
-              workshopProfile={effectiveProfile}
-              templateConfig={db.billingTemplateConfig}
-              onSaveTemplateConfig={handleSaveBillingTemplateConfig}
-            />
-          )}
-
           {/* TAB 8DC: Documents Vault & Local Auto-Backups */}
           {activeTab === 'documents' && hasTenantModule(activeTenant, 'documents') && (
             <DocumentsVaultModule
@@ -7581,10 +7571,10 @@ export default function App() {
             />
           )}
 
-          {/* TAB 10: Admin Master Settings (Staff, Rates, Bays, Profile) */}
-          {(activeTab === 'admin_settings' || activeTab === 'admin') && (
+          {/* TAB 10: Admin Master Settings (Staff, Rates, Bays, Profile, Invoice Designer) */}
+          {(activeTab === 'admin_settings' || activeTab === 'admin' || activeTab === 'invoice_designer') && (
             <AdminMasterSettings
-              profile={db.profile}
+              profile={effectiveProfile}
               users={db.users || []}
               customers={db.customers || []}
               parts={db.parts || []}
@@ -7593,8 +7583,15 @@ export default function App() {
               technicians={db.technicians || []}
               userRole={currentUser.role}
               currentUser={currentUser}
-              externalSubTab={activeSubTabs.admin_settings}
-              onSubTabChange={(sub) => handleModuleSubTabChange('admin_settings', sub)}
+              externalSubTab={
+                activeTab === 'invoice_designer' ? 'invoice_designer' : activeSubTabs.admin_settings
+              }
+              onSubTabChange={(sub) => {
+                if (activeTab === 'invoice_designer') {
+                  setActiveTab('admin_settings');
+                }
+                handleModuleSubTabChange('admin_settings', sub);
+              }}
               targetOwnerUid={activeWorkspaceOwnerUid || undefined}
               onSwitchUser={handleSwitchUser}
               onUpdateProfile={handleUpdateProfile}
@@ -7604,6 +7601,9 @@ export default function App() {
               onUpdatePriceBook={(priceBook) => updateDb({ servicePriceBook: priceBook, servicePriceList: priceBook })}
               onUpdateBays={handleUpdateBays}
               onUpdateTechnicians={handleUpdateTechnicians}
+              showInvoiceDesigner={hasTenantModule(activeTenant, 'invoice_designer')}
+              billingTemplateConfig={db.billingTemplateConfig}
+              onSaveBillingTemplateConfig={handleSaveBillingTemplateConfig}
             />
           )}
         </main>
